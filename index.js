@@ -20,6 +20,7 @@ import { renderError } from './helpers/errors.js';
 import { maybeAutoOpen } from './helpers/autoopen.js';
 import { registerPrefsApi } from './helpers/prefs_api.js';
 import { register as registerSerialTools } from './tools/serial.js';
+import { register as registerLoopbackTools } from './tools/loopback.js';
 import { register as registerControlTools } from './tools/control.js';
 import { register as registerDaemonTools } from './tools/daemon.js';
 import { register as registerWebTools } from './tools/web.js';
@@ -230,6 +231,7 @@ export function apply(ctx, config = {}) {
   // 互相之间不共享任何状态（每个 execute 独立跑一次 CLI）。
   const toolCtx = { register, runCli, sceneParam, logRoot };
   registerSerialTools(toolCtx);
+  registerLoopbackTools(toolCtx);
   registerControlTools(toolCtx);
   registerDaemonTools(toolCtx);
   registerWebTools(toolCtx);

@@ -13,7 +13,7 @@
  */
 
 import { spawn } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 
 /** 哪些子命令算"真的在动这块板子"。纯查询 / 后台观察 / 开关自身都不算。 */
@@ -28,7 +28,7 @@ export function maybeAutoOpen({ argv, python, env, entry, runtimeRoot } = {}) {
   try {
     if (!AUTO_OPEN_SUBS.includes(String(argv?.[0] ?? ''))) return;
     if (!readAutoOpen(runtimeRoot)) return;
-    const scene = pickScene(argv);
+    const scene = pickScene(argv, runtimeRoot);
     if (!scene) return;
 
     const child = spawn(
@@ -74,9 +74,60 @@ function readAutoOpen(runtimeRoot) {
   }
 }
 
-/** 从 argv 里原样取 `--scene` 的值；没有就返回空串（调用方据此不触发）。 */
-function pickScene(argv) {
+/** 从 argv 里取场景名。
+ *
+ * 先看显式 `--scene`；没有就**按端口反查**（1.87 下半）：
+ * `serial_loopback` 这类工具只有 `--from/--to`，没有场景名，
+ * 于是以前永远弹不出页面。反查只认**唯一匹配**，多义就返回空（绝不猜）。
+ */
+export function pickScene(argv, runtimeRoot) {
   const index = argv.indexOf('--scene');
-  if (index < 0) return '';
-  return String(argv[index + 1] ?? '').trim();
+  if (index >= 0) {
+    const explicit = String(argv[index + 1] ?? '').trim();
+    if (explicit) return explicit;
+  }
+  const port = pickPort(argv);
+  if (!port) return '';
+  return inferSceneFromPort(runtimeRoot, port);
+}
+
+function pickPort(argv) {
+  for (const flag of ['--from', '--com']) {
+    const at = argv.indexOf(flag);
+    if (at >= 0) {
+      const value = String(argv[at + 1] ?? '').trim();
+      if (value) return value;
+    }
+  }
+  return '';
+}
+
+/** 端口 → 场景：只读 `<runtime_root>/state/*.json` 里的 `port` 字段。
+ *
+ *  为什么读状态文件而不是问 Python：这是**顺带开个网页**的路径，
+ *  不能为它再起一个进程（一次工具调用不能被拖慢）。状态文件本来就是
+ *  "场景 → 上次用的口"的唯一记录。
+ *  多义（两个场景都记着同一个口）→ 返回空串，宁可不开也不猜。
+ */
+export function inferSceneFromPort(runtimeRoot, port) {
+  try {
+    const wanted = String(port || '').trim().toUpperCase();
+    if (!wanted) return '';
+    const dir = path.join(runtimeRoot, 'state');
+    const entries = readdirSync(dir).filter(
+      (name) => name.endsWith('.json') && !name.endsWith('.web.json'),
+    );
+    const hits = new Set();
+    for (const name of entries) {
+      try {
+        const raw = JSON.parse(readFileSync(path.join(dir, name), 'utf8').replace(/^\uFEFF/, ''));
+        if (String(raw?.port ?? '').trim().toUpperCase() === wanted) {
+          hits.add(name.slice(0, -'.json'.length));
+        }
+      } catch { /* 单个文件坏了不影响别的 */ }
+    }
+    return hits.size === 1 ? [...hits][0] : '';
+  } catch {
+    return '';
+  }
 }

@@ -20,8 +20,11 @@ bridge.py 里"会开串口"的子命令  ⊆  AUTO_OPEN_SUBS
 任一边新增而另一边没跟上 → 红。
 """
 
+import io
+import json
 import os
 import re
+import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -68,6 +71,92 @@ def auto_subs():
     return set(re.findall(r"'([a-z_]+)'", match.group(1)))
 
 
+# ── 1.87 下半：白名单里的子命令，**真的能拿到 scene** 吗？ ─────────────────────
+#
+# 对面上次重启 DSH 后实测："白名单里有 loopback，但还是不弹页面"。
+# 因为 pickScene 只看 `--scene`，而 loopback 的 argv 里根本没有它。
+# 这条子检查用 node 直接调 pickScene，逐个构造**真实 argv**：
+#   有 --scene 的 → 抄 --scene；
+#   没有的（loopback）→ 用 --from 反查状态文件，必须能反查到唯一场景。
+
+PICK_SCENE_PROBE = r"""
+import { pickScene, inferSceneFromPort } from './helpers/autoopen.js';
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+const root = mkdtempSync(path.join(tmpdir(), 'autopen-'));
+mkdirSync(path.join(root, 'state'), { recursive: true });
+writeFileSync(path.join(root, 'state', '蓝牙AT.json'),
+  JSON.stringify({ scene: '蓝牙AT', port: 'COM7' }));
+
+const cases = [
+  { name: 'send',     argv: ['send', '--scene', '蓝牙AT', '--command', 'V'] },
+  { name: 'read',     argv: ['read', '--scene', '蓝牙AT'] },
+  { name: 'control',  argv: ['control', '--scene', '蓝牙AT', '--action', 'ai'] },
+  { name: 'loopback', argv: ['loopback', '--from', 'COM7', '--to', 'COM10', '--data', 'PING'] },
+  { name: 'daemon',   argv: ['daemon', '--scene', '蓝牙AT'] },
+  { name: 'watch',    argv: ['watch', '--scene', '蓝牙AT', '--command', 'P'] },
+];
+
+const out = cases.map((item) => ({ name: item.name, scene: pickScene(item.argv, root) }));
+// 反查必须"唯一才用"：两个场景都记 COM7 时应当拿不到
+writeFileSync(path.join(root, 'state', '另一个.json'), JSON.stringify({ scene: '另一个', port: 'COM7' }));
+const ambiguous = inferSceneFromPort(root, 'COM7');
+
+console.log(JSON.stringify({ out, ambiguous }));
+"""
+
+
+def check_pick_scene():
+    node = _node()
+    if not node:
+        print("  SKIP 找不到 node，跳过 pickScene 检查")
+        return []
+    script = os.path.join(HERE, "_autopen_probe.mjs")
+    with io.open(script, "w", encoding="utf-8") as handle:
+        handle.write(PICK_SCENE_PROBE)
+    try:
+        proc = subprocess.run([node, script], capture_output=True, text=True,
+                              encoding="utf-8", timeout=60, cwd=HERE)
+    finally:
+        try:
+            os.remove(script)
+        except OSError:
+            pass
+    problems = []
+    payload = {}
+    for line in (proc.stdout or "").splitlines():
+        line = line.strip()
+        if line.startswith("{"):
+            try:
+                payload = json.loads(line)
+            except ValueError:
+                pass
+    if not payload:
+        detail = (proc.stderr or "").strip().splitlines()
+        return ["pickScene 探针跑不起来：%s" % (detail[-1] if detail else "无输出")]
+    for item in payload.get("out") or []:
+        if not item.get("scene"):
+            problems.append("%r 的 argv 拿不到 scene（这条子命令永远不会弹页面）" % item.get("name"))
+        else:
+            print("  PASS %-10s pickScene → %s" % (item.get("name"), item.get("scene")))
+    if payload.get("ambiguous"):
+        problems.append("两个场景记同一个口时反查应返回空，实际 %r" % payload.get("ambiguous"))
+    else:
+        print("  PASS 反查只在唯一匹配时给结果（多义返回空）")
+    return problems
+
+
+def _node():
+    for item in (os.environ.get("DSH_NODE", ""),
+                 r"C:\Users\Lenovo\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\node\bin\node.exe"):
+        if item and os.path.isfile(item):
+            return item
+    import shutil
+    return shutil.which("node") or ""
+
+
 def main():
     print("=" * 70)
     print("自检：会开串口的子命令都在自动弹页面白名单里")
@@ -95,6 +184,11 @@ def main():
             print("  FAIL %r 会开串口，但不在 AUTO_OPEN_SUBS 里（用串口不会弹页面）" % name)
         else:
             print("  PASS %-10s 在白名单里" % name)
+
+    print("\n[2] 白名单里的子命令能否真的拿到 scene（1.87 下半）")
+    for item in check_pick_scene():
+        fails += 1
+        print("  FAIL %s" % item)
 
     for name in sorted(white - set(TOUCHES_SERIAL) - NO_SERIAL - SELF_OPENS_PAGE):
         fails += 1
