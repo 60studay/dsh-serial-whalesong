@@ -491,11 +491,50 @@ def cmd_send(paths, args):
             except Exception:
                 pass
         if exc.kind == "no_response":
-            others = same_model_ports(resolved["device"])
+            # 1.104：配置/记忆里写了位置，但那个位置没回话 → 对其它同型号口做一次
+            # **只读探活**（只发 V，不改任何配置），回答"板子搬到哪了"。
+            wanted_loc = str(cfg.get("match_location") or cfg.get("_last_location") or "")
+            if wanted_loc:
+                try:
+                    from .ports import same_model_with_locations
+                    moved = []
+                    for item in same_model_with_locations(resolved["device"]):
+                        probe_cfg = dict(cfg)
+                        probe_cfg["com"] = item["device"]
+                        probe_cfg["_override_com"] = item["device"]
+                        probe_cfg["timeout_read_ms"] = 250
+                        probe_cfg["wait_first_byte_ms"] = 500
+                        try:
+                            got = serial_io.transact(probe_cfg, item["device"], "V")
+                        except BridgeError:
+                            continue
+                        if (got.get("rx_text") or "").strip():
+                            moved.append((item, got["rx_text"].strip()))
+                    if moved:
+                        item, reply = moved[0]
+                        loc = str(item.get("location") or "")
+                        raise BridgeError(
+                            "location_changed_maybe",
+                            "这块设备现在在 %s（USB 位置 %s），配置里写的是 %s；"
+                            "看起来是把它换了个 USB 口。" % (item["device"], loc, wanted_loc),
+                            hint=[
+                                "它在那里回了：%r" % reply[:40],
+                                "把场景 config.json 的 match_location 改成 %s"
+                                % (loc or "（该口无位置信息）"),
+                                "或者清空 match_location，让它在下次成功收发时重新学",
+                            ],
+                        )
+                except BridgeError as inner:
+                    if inner.kind == "location_changed_maybe":
+                        raise
+            others = same_model_with_locations(resolved["device"]) or same_model_ports(resolved["device"])
             if others:
-                names = "、".join(item["device"] for item in others)
+                names = "、".join(
+                    "%s%s" % (item["device"],
+                              "（位置 %s）" % item["location"] if item.get("location") else "")
+                    for item in others)
                 exc.hint = list(exc.hint or []) + [
-                    "本机还有一个同型号口 %s；如果这块设备不在 %s，"
+                    "本机还有同型号口 %s；如果这块设备不在 %s，"
                     "用 serial_list 看场景落到哪个口，或 --com %s 指定"
                     % (names, resolved["device"], others[0]["device"])
                 ]

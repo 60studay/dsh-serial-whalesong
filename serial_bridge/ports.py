@@ -505,3 +505,33 @@ def match_candidates(scene, ports=None):
         return [port_label(item)["device"] for item in hits]
     except Exception:
         return []
+
+
+def same_model_with_locations(device, ports=None):
+    """和 `device` 同型号的**其它**口，带 location（1.104 诊断用）。
+
+    为什么需要：换 USB 口后，配置里的位置指向一个空口 —— 用户看到的是
+    "设备无响应"，而真正有板子的口可能就在旁边。要先能列出候选，
+    才知道该探谁。
+    """
+    listing = ports if ports is not None else scan_ports()
+    mine = None
+    for item in listing:
+        if str(item.get("device") or "").upper() == str(device or "").upper():
+            mine = item
+            break
+    if mine is None:
+        return []
+    target_vid = _normalize_vid_pid(mine.get("vid_pid") or "")
+    desc = str(mine.get("description") or "")
+    out = []
+    for item in listing:
+        if str(item.get("device") or "").upper() == str(device or "").upper():
+            continue
+        if not str(item.get("vid_pid") or "").strip():
+            continue                      # 只比真实 USB 串口
+        if target_vid and _normalize_vid_pid(item.get("vid_pid")) == target_vid:
+            out.append(item)
+        elif not target_vid and desc and str(item.get("description") or "") == desc:
+            out.append(item)
+    return out
