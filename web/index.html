@@ -1,4 +1,5 @@
-<!doctype html>
+
+        <!doctype html>
 <!-- data-theme 留空 = 跟随系统（CSS 里用 prefers-color-scheme）；
      设成 dark/light 就是用户手动覆盖，存 localStorage。 -->
 <html lang="zh-CN">
@@ -220,6 +221,7 @@
     <div class="divider"></div>
     <button class="ghost" id="btnPausePort">暂停并释放串口</button>
     <div class="hint" id="pauseHint">网页仍可用，只是把串口让给串口助手。</div>
+    <button class="ghost" id="btnWaitPort" hidden>等它松手，自动接管</button>
     <button class="danger" id="btnExit">彻底退出</button>
     <div class="hint" data-tipify>退出会停服务并关闭串口，之后网页无法访问。</div>
   </aside>

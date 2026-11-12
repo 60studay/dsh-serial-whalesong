@@ -202,6 +202,11 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 return self._json(self.ctx["save_theme_image"](raw, name))
 
             body = self._body()
+            if path == "/port/wait":
+                # 1.90：等别的程序松手（30 秒上限、抢到就停、绝不杀进程）
+                return self._json(self.ctx["wait_for_port"](
+                    seconds=float(body.get("seconds") or 30)))
+
             if path == "/send":
                 return self._json(self.ctx["send"](
                     str(body.get("text") or ""),

@@ -496,6 +496,7 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin):
             "get_rules": self.get_rules,
             "pause_port": self.pause_port,
             "probe_port": self.probe_port,
+            "wait_for_port": self.wait_for_port,
             "clear_alerts": self.clear_alerts,
             "resume_port": self.resume_port,
             "reconnect": self.reconnect,

@@ -283,3 +283,25 @@ class PortMixin(object):
     def request_shutdown(self):
         self.shutdown_event.set()
         threading.Thread(target=self._shutdown_worker, name="shutdown", daemon=True).start()
+
+    def wait_for_port(self, seconds=30.0):
+        """等占用者松手，一松就接管（1.90）。
+
+        只重试"打开"这一件事：**不杀任何进程**（占用者可能是烧录工具）。
+        抢到就停、最多一个等待者、30 秒上限 —— 三条都在 waiter.wait_for_port 里。
+        """
+        from .. import waiter
+        resolved = self.current_device()
+        device = str(resolved.get("device") or "")
+        if not device:
+            return {"ok": False, "reason": "no_device",
+                    "message": "还没解析出串口，先选一个口再等。"}
+        result = waiter.wait_for_port(self.effective_cfg(), device,
+                                      timeout_s=min(30.0, max(1.0, float(seconds))))
+        if result.get("ok"):
+            # 接管成功：把状态刷一遍，页面上的"被占用"要立刻消失
+            self._port_owner_cache = {}
+            return {"ok": True, "waited_ms": result.get("waited_ms", 0),
+                    "attempts": result.get("attempts", 0), "device": device,
+                    "note": "已接管；第一次发送会稍慢（要等设备起来）"}
+        return result

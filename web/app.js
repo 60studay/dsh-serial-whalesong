@@ -163,6 +163,7 @@ var countdownTimer = null;
     // 轻模式下后端**不探测**（打开 CH340 会拉 DTR/RTS，可能给板子来一次复位），
     // 只显示"状态未知"；想知道真答案就点这个胶囊，走 /port/probe 主动试一次。
     var owner = data.port_owner || {};
+    refreshWaitButton(data.port_owner);
     var oe = $('portOwner');
     var OWNER_LABEL = { ours: '被本网页占用', other: '被其他程序占用', free: '可用', unknown: '状态未知' };
     var shown = owner;
@@ -464,6 +465,47 @@ var startedOnce = false;
     return sel && sel.value ? sel.value : (localStorage.getItem(ENC_KEY) || 'auto');
   }
 
+  // 1.90：等别的程序松手。上限 30 秒、抢到就停、绝不杀进程。
+  var waitTimer = null;
+  function refreshWaitButton(owner) {
+    var button = $('btnWaitPort');
+    if (!button) return;
+    var occupied = owner && owner.owner === 'other';
+    if (occupied && !waitTimer) {
+      button.hidden = false;
+      button.textContent = '等它松手，自动接管（最多 30 秒）';
+    } else if (!occupied) {
+      button.hidden = true;
+    }
+  }
+
+  function startWaiting() {
+    var button = $('btnWaitPort');
+    if (!button || waitTimer) return;
+    var left = 30;
+    button.disabled = true;
+    button.textContent = '等待中… ' + left + ' 秒';
+    pushEvent('', '等占用者松手（最多 30 秒，抢到就停，不杀进程）');
+    waitTimer = setInterval(function () {
+      left -= 1;
+      if (left > 0) button.textContent = '等待中… ' + left + ' 秒';
+    }, 1000);
+    post('/port/wait', { seconds: 30 }).then(function (data) {
+      clearInterval(waitTimer); waitTimer = null;
+      button.disabled = false; button.hidden = true;
+      if (data.ok) {
+        pushEvent('', '已接管（等了 ' + Math.round((data.waited_ms || 0) / 100) / 10 + ' 秒）');
+        tick();
+      } else {
+        pushEvent('bad', '没等到：' + (data.message || (data.error && data.error.message) || data.reason || '超时'));
+      }
+    }).catch(function () {
+      clearInterval(waitTimer); waitTimer = null;
+      button.disabled = false; button.hidden = true;
+      pushEvent('bad', '等待失败（请求没通）');
+    });
+  }
+
   function send() {
     var raw = $('cmd').value;
     if (!raw.trim()) return;
@@ -587,6 +629,10 @@ var startedOnce = false;
     tick();
     startPolling();
   consoleView.setupFontZoom();
+  (function bindWait() {
+    var button = $('btnWaitPort');
+    if (button) button.addEventListener('click', startWaiting);
+  })();
   (function initEncoding() {
     var sel = document.getElementById('encSel');
     if (!sel) return;
