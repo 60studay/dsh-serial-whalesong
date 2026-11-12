@@ -108,6 +108,24 @@ def _try_create(path, payload):
     return fd
 
 
+def _pid_alive(pid):
+    """这个 pid 还活着吗（Windows 专用，查不到就当活着 —— 宁可保守）。
+
+    为什么要这条：进程被强杀时锁文件会留下来（里面还写着那个死 pid）。
+    以前只按"文件多久没动"判存活，于是一个刚被杀的进程能把口锁住好几分钟，
+    用户看到的是"明明没人在用却说被占用"（1.91 复现时踩到）。
+    """
+    try:
+        import ctypes
+        handle = ctypes.windll.kernel32.OpenProcess(0x1000, False, int(pid))
+        if not handle:
+            return False
+        ctypes.windll.kernel32.CloseHandle(handle)
+        return True
+    except Exception:
+        return True
+
+
 def acquire(device, runtime_root=None, timeout_s=None, stale_s=None):
     """拿锁。成功返回 (path, fd)；拿不到抛 BridgeError(port_busy)。"""
     timeout_s = LOCK_TIMEOUT_S if timeout_s is None else float(timeout_s)
@@ -127,6 +145,17 @@ def acquire(device, runtime_root=None, timeout_s=None, stale_s=None):
         try:
             return path, _try_create(path, payload)
         except FileExistsError:
+            # 1.91：锁里的 pid 已经不在了 → 立刻算死锁，直接偷（不必等 stale_s 超时）
+            try:
+                # utf-8-sig：锁文件可能被别的工具写成带 BOM 的（PowerShell 默认），
+                # 用 utf-8 读会 UnicodeDecodeError → 死锁判不出来（实测踩过）
+                with open(path, encoding="utf-8-sig") as handle:
+                    payload_old = json.load(handle)
+                if not _pid_alive(payload_old.get("pid")):
+                    os.remove(path)
+                    continue
+            except Exception:
+                pass
             # 有锁：先看是不是死的
             if _lock_age(path) > stale_s:
                 try:
