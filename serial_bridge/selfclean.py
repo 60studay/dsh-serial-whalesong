@@ -86,6 +86,24 @@ def _alive_holders(runtime_root):
                 continue
     state_dir = os.path.join(runtime_root, "state")
     if os.path.isdir(state_dir):
+        # 1.99：`send --hold` 走的是 session，**既不写锁也不是页面实例**，
+        # 以前完全识别不到 → 报错只会说"其他程序"。
+        for name in os.listdir(state_dir):
+            if not (name.startswith("session-") and name.endswith(".json")):
+                continue
+            try:
+                with open(os.path.join(state_dir, name), encoding="utf-8-sig") as handle:
+                    payload = json.load(handle)
+                pid = int(payload.get("pid") or 0)
+                if pid:
+                    alive.setdefault(pid, {
+                        "why": "CLI 的 --hold 会话",
+                        "scene": "",
+                        "how_to_close": "等它 idle 超时，或关掉那个终端",
+                    })
+            except Exception:
+                continue
+    if os.path.isdir(state_dir):
         for name in os.listdir(state_dir):
             if not name.endswith(".web.json"):
                 continue
@@ -105,16 +123,32 @@ def inspect(plugin_root, runtime_root):
     """返回 {"alive": [...], "stale": [...]}；只读，不改任何东西。"""
     alive_map = _alive_holders(runtime_root)
     alive, stale = [], []
+    seen = set()
     for pid, cmdline in own_processes(plugin_root):
+        seen.add(pid)
         if pid == os.getpid():
             continue
         meta = alive_map.get(pid) or ""
         if isinstance(meta, dict):
             why, scene = meta.get("why", ""), meta.get("scene", "")
+            how = meta.get("how_to_close", "")
         else:
-            why, scene = meta, ""
-        item = {"pid": pid, "why": why, "scene": scene, "cmd": cmdline[:120]}
+            why, scene, how = meta, "", ""
+        item = {"pid": pid, "why": why, "scene": scene, "how_to_close": how,
+                "cmd": cmdline[:120]}
         (alive if item["why"] else stale).append(item)
+    # 1.99 补漏：session / 页面实例登记过的 pid，即使命令行里没有本插件绝对路径
+    # （用户可能用相对路径 `bridge.py send --hold` 起会话），也**算自家**。
+    # 依据是"我们自己写的登记文件"，比命令行更可靠。
+    for pid, meta in alive_map.items():
+        if pid in seen or pid == os.getpid():
+            continue
+        if not isinstance(meta, dict):
+            continue
+        alive.append({"pid": pid, "why": meta.get("why") or "自家会话",
+                      "scene": meta.get("scene") or "",
+                      "how_to_close": meta.get("how_to_close") or "",
+                      "cmd": ""})
     return {"alive": alive, "stale": stale}
 
 
@@ -146,6 +180,13 @@ def describe_holders(info):
         return ""
     parts = []
     for item in alive:
-        scene = item.get("scene") or "（未知场景）"
-        parts.append("pid %s「%s」%s" % (item.get("pid"), scene, item.get("why") or "在用"))
+        why = item.get("why") or "在用"
+        scene = item.get("scene") or ""
+        piece = "pid %s %s" % (item.get("pid"), why)
+        if scene:
+            piece += "「%s」" % scene
+        how = item.get("how_to_close") or ""
+        if how:
+            piece += "（%s）" % how
+        parts.append(piece)
     return "占用者属于本插件：" + "、".join(parts)
