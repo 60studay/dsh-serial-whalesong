@@ -86,7 +86,10 @@ def main():
         import inspect
         for name in ("transact", "send_only", "drain"):
             src = inspect.getsource(getattr(sio, name))
-            check("%s 里有 port_lock" % name, "port_lock(" in src, src[:60])
+            # L1：写路径现在统一走 registry.acquire()（内部还是同一把 port_lock），
+            # 所以断言"有锁"要认两种写法之一。
+            check("%s 里有锁（port_lock 或 registry.acquire）" % name,
+            ("port_lock(" in src) or ("registry" in src and "acquire(" in src), src[:60])
         # 实现体里不该再套一层（会自己锁自己）
         for name in ("_transact_impl", "_send_only_impl", "_drain_impl"):
             impl = getattr(sio, name, None)
