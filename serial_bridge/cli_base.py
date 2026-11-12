@@ -104,7 +104,14 @@ def _fail(error):
 
 
 def _scene(paths, name):
-    return load_scene(paths["common_config"], paths["protocol_root"], name)
+    scene = load_scene(paths["common_config"], paths["protocol_root"], name)
+    # 1.89：把"显示/发送编码"接进来（场景显式写了就听场景的）
+    try:
+        from .uiprefs import apply_encoding
+        apply_encoding(paths, scene.cfg)
+    except Exception:
+        pass
+    return scene
 
 
 def _coerce(text):

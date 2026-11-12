@@ -457,6 +457,13 @@ var startedOnce = false;
   }
 
   /* ── 事件 ─────────────────────────────────────────────── */
+  // 1.89：显示/发送编码。选择存在 localStorage，发送时带 encoding（后端按次生效）。
+  var ENC_KEY = 'sb.textEncoding';
+  function textEncoding() {
+    var sel = document.getElementById('encSel');
+    return sel && sel.value ? sel.value : (localStorage.getItem(ENC_KEY) || 'auto');
+  }
+
   function send() {
     var raw = $('cmd').value;
     if (!raw.trim()) return;
@@ -469,7 +476,8 @@ var startedOnce = false;
     // 先发，成功了才把这条命令打到回显区。
     // 否则被拒绝（控制权/被占用/格式错）时界面也显示成"发过了"，看起来像成功了（Bug 9b）。
     post('/send', {
-    client: 'page', text: text, mode: dispMode, actor: 'human' }).then(function (data) {
+    client: 'page', text: text, mode: dispMode, actor: 'human',
+    encoding: textEncoding() }).then(function (data) {
       if (!data.ok) {
         pushEvent('bad', '发送失败：' + errLine(data.error));
         return;
@@ -579,6 +587,17 @@ var startedOnce = false;
     tick();
     startPolling();
   consoleView.setupFontZoom();
+  (function initEncoding() {
+    var sel = document.getElementById('encSel');
+    if (!sel) return;
+    var saved = localStorage.getItem(ENC_KEY);
+    if (saved) sel.value = saved;
+    sel.addEventListener('change', function () {
+      try { localStorage.setItem(ENC_KEY, sel.value); } catch (e) {}
+      // 同时写进 ui-prefs，工具侧（CLI / AI）也跟着用
+      post('/prefs', { text_encoding: sel.value }).catch(function () {});
+    });
+  })();
     startCountdown();
     setInterval(renewWhileComposing, 4000);
     startViewerHeartbeat({ onDead: markPageDead });

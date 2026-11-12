@@ -214,6 +214,8 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     # 1.45：本次调用的端口/波特率覆盖（不落盘，只作用于这一条）
                     com=str(body.get("com") or ""),
                     baud=int(body.get("baud") or 0),
+                    # 1.89：本次这条用什么编码（auto / utf-8 / gbk），hex 模式会被忽略
+                    encoding=str(body.get("encoding") or ""),
                 ))
             if path == "/frames":
                 # 1.52：**页面之外**的发送者（会话进程 / CLI 直发）把帧投进来，

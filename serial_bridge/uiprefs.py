@@ -25,8 +25,11 @@ PREFS_NAME = "ui-prefs.json"
 # 未知键直接报错，不静默吞掉：拼错了要立刻看得见（bili-watch 吃过静默丢 patch 的亏）。
 # 默认 **开**（用户 2026-11-09 决定）：用串口就顺手把网页带上，看得见发生了什么。
 # 想要安静的人可以在设置页关掉；关过之后这个文件里就是 False，永远优先于默认值。
-DEFAULTS = {"auto_open_browser": True, "human_hold_seconds": 10}
+DEFAULTS = {"auto_open_browser": True, "human_hold_seconds": 10,
+            "text_encoding": "auto"}
 _BOOL_KEYS = frozenset(["auto_open_browser"])
+# 1.89：显示/发送的字符集。只认这三档（GB18030 归在 gbk 名下）
+_CHOICE_KEYS = {"text_encoding": ("auto", "utf-8", "gbk")}
 _INT_KEYS = frozenset(["human_hold_seconds"])
 # 1.49：整数键的范围（越界明确报错，不静默夹紧 —— 用户要的是"能填数字"，不是"猜"
 _INT_RANGES = {"human_hold_seconds": (5, 120)}
@@ -57,6 +60,11 @@ def read_prefs(paths):
         return data
     for key in DEFAULTS:
         if key not in raw:
+            continue
+        if key in _CHOICE_KEYS:
+            value = str(raw[key] or "").strip().lower()
+            if value in _CHOICE_KEYS[key]:
+                data[key] = value
             continue
         if key in _INT_KEYS:
             # 1.49：整数键不能走 bool 解析（否则 5 会被读成 True）
@@ -91,6 +99,16 @@ def write_prefs(paths, patch):
 
     merged = read_prefs(paths)
     for key, value in patch.items():
+        if key in _CHOICE_KEYS:
+            picked = str(value or "").strip().lower()
+            if picked not in _CHOICE_KEYS[key]:
+                raise BridgeError(
+                    "config",
+                    "%s 只能是 %s，收到 %r" % (key, " / ".join(_CHOICE_KEYS[key]), value),
+                    hint=["例如 --set text_encoding=gbk"],
+                )
+            merged[key] = picked
+            continue
         if key in _INT_KEYS:
             merged[key] = _coerce_int(key, value)
             continue
@@ -162,3 +180,17 @@ def _coerce_int(key, value):
             hint=["倒计时太短会来不及点[人类接管]；太长则 AI 干等"],
         )
     return number
+
+
+def apply_encoding(paths, cfg):
+    """把偏好里的编码写进场景配置（1.89）。
+
+    优先级：场景 config.json 里**显式写了** `encoding` 就听它的（设备知识），
+    否则用用户在设置里选的（`ui-prefs.json` 的 `text_encoding`，默认 auto）。
+    """
+    if not isinstance(cfg, dict):
+        return cfg
+    if str(cfg.get("encoding") or "").strip():
+        return cfg
+    cfg["encoding"] = read_prefs(paths).get("text_encoding", "auto")
+    return cfg

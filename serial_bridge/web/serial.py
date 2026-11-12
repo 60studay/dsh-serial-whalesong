@@ -48,7 +48,7 @@ class SerialMixin(object):
         return out
 
     def send(self, text, mode="text", actor="human", source="web", from_page=False,
-             com="", baud=0):
+             com="", baud=0, encoding=""):
         """发一条命令。
 
         source 表示"谁发的"：web(页面按钮) / ai(插件 serial_send 转发过来)。
@@ -190,6 +190,11 @@ class SerialMixin(object):
                 hint=["等一下再试", "如果串口换了/拔了，点[回到自动识别]重新找口",
                       "实在卡住就点[暂停并释放串口]让它放开"],
             )
+        # 1.89：页面可以按次指定编码；hex 模式完全绕过编码层（下面 raw_bytes 优先）
+        if encoding:
+            from ..codec import normalize_mode
+            cfg = dict(cfg)
+            cfg["encoding"] = normalize_mode(encoding)
         try:
             result = serial_io.transact(
                 cfg, resolved["device"], command,

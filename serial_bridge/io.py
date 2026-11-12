@@ -129,7 +129,7 @@ def _transact_impl(cfg, device, payload, baud=None, raw_bytes=None):
         return {
             "tx": str(payload),
             "rx_bytes": out,
-            "rx_text": out.decode("utf-8", errors="replace"),
+            "rx_text": _decode_rx(cfg, out),
             "rx_hex": " ".join("%02X" % byte for byte in out),
             "bytes": len(out),
             "elapsed_ms": int((time.time() - started) * 1000),
@@ -211,7 +211,7 @@ def _drain_impl(cfg, device, duration_ms=400, baud=None):
             time.sleep(0.01)
         return {
             "rx_bytes": out,
-            "rx_text": out.decode("utf-8", errors="replace"),
+            "rx_text": _decode_rx(cfg, out),
             "rx_hex": " ".join("%02X" % byte for byte in out),
             "bytes": len(out),
             "elapsed_ms": int((time.time() - started) * 1000),
@@ -302,6 +302,19 @@ def drain(cfg, device, duration_ms=400, baud=None):
     """
     with port_lock(cfg, device):
         return _drain_impl(cfg, device, duration_ms, baud)
+
+
+def _decode_rx(cfg, raw):
+    """把收到的字节解成文字（1.89）。
+
+    以前是 `raw.decode("utf-8", errors="replace")`：一次 read 停在汉字中间
+    （`E4 B8` 缺 `AD`）就立刻变成 `�`，而且再也拼不回去。
+    现在交给 `codec.StreamDecoder`：**增量解码**，凑不齐的字节先攒着；
+    `auto` 模式下严格 UTF-8 失败才退 GB18030，并如实回报用的是哪种。
+    """
+    from . import codec
+    text, used = codec.decode_all(raw, cfg.get("encoding", "auto"))
+    return text
 
 
 def parse_hex_text(text):
