@@ -13,7 +13,7 @@
  */
 
 import { spawn } from 'node:child_process';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 
 /** 哪些子命令算"真的在动这块板子"。纯查询 / 后台观察 / 开关自身都不算。 */
@@ -117,16 +117,22 @@ export function inferSceneFromPort(runtimeRoot, port) {
     const entries = readdirSync(dir).filter(
       (name) => name.endsWith('.json') && !name.endsWith('.web.json'),
     );
-    const hits = new Set();
+    const hits = [];
     for (const name of entries) {
+      const file = path.join(dir, name);
       try {
-        const raw = JSON.parse(readFileSync(path.join(dir, name), 'utf8').replace(/^\uFEFF/, ''));
+        const raw = JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
         if (String(raw?.port ?? '').trim().toUpperCase() === wanted) {
-          hits.add(name.slice(0, -'.json'.length));
+          hits.push({ scene: name.slice(0, -'.json'.length), at: statSync(file).mtimeMs });
         }
       } catch { /* 单个文件坏了不影响别的 */ }
     }
-    return hits.size === 1 ? [...hits][0] : '';
+    if (hits.length === 0) return '';
+    if (hits.length === 1) return hits[0].scene;
+    // 用户 11-12 拍板（选项 B）：同一口对应多个场景时，取**状态文件最新**的那个
+    // = "最近真的用过这个口的场景"。这是按事实排序，不是猜。
+    hits.sort((a, b) => b.at - a.at);
+    return hits[0].scene;
   } catch {
     return '';
   }

@@ -100,8 +100,12 @@ const cases = [
 ];
 
 const out = cases.map((item) => ({ name: item.name, scene: pickScene(item.argv, root) }));
-// 反查必须"唯一才用"：两个场景都记 COM7 时应当拿不到
-writeFileSync(path.join(root, 'state', '另一个.json'), JSON.stringify({ scene: '另一个', port: 'COM7' }));
+// 用户拍板选项 B：同一口多个场景时，取**状态文件最新**的那个（= 最近真的用过）
+import { utimesSync } from 'node:fs';
+const older = path.join(root, 'state', '另一个.json');
+writeFileSync(older, JSON.stringify({ scene: '另一个', port: 'COM7' }));
+const past = new Date(Date.now() - 3600 * 1000);
+utimesSync(older, past, past);            // 让它比 蓝牙AT 旧
 const ambiguous = inferSceneFromPort(root, 'COM7');
 
 console.log(JSON.stringify({ out, ambiguous }));
@@ -141,10 +145,11 @@ def check_pick_scene():
             problems.append("%r 的 argv 拿不到 scene（这条子命令永远不会弹页面）" % item.get("name"))
         else:
             print("  PASS %-10s pickScene → %s" % (item.get("name"), item.get("scene")))
-    if payload.get("ambiguous"):
-        problems.append("两个场景记同一个口时反查应返回空，实际 %r" % payload.get("ambiguous"))
+    if payload.get("ambiguous") != "蓝牙AT":
+        problems.append("同一口两个场景时应返回**最近用过的那个**（蓝牙AT），实际 %r"
+                        % payload.get("ambiguous"))
     else:
-        print("  PASS 反查只在唯一匹配时给结果（多义返回空）")
+        print("  PASS 同一口多场景 → 取状态文件最新的那个（最近真的用过）")
     return problems
 
 
