@@ -69,6 +69,9 @@ def scan_ports(force=False):
             "description": getattr(port, "description", "") or "",
             "vid_pid": vid_pid,
             "serial_number": getattr(port, "serial_number", "") or "",
+            # 1.102：两个 CH340 克隆片没有序列号，**USB 物理位置**是唯一稳定的身份
+            "location": str(getattr(port, "location", "") or ""),
+            "hwid": str(getattr(port, "hwid", "") or ""),
         })
     result.sort(key=lambda item: _port_sort_key(item["device"]))
     _SCAN_CACHE["at"] = time.time()
@@ -89,6 +92,18 @@ def _normalize_vid_pid(value):
         left, right = text.split(":", 1)
         return "%s:%s" % (left.strip(), right.strip())
     return text
+
+
+def _match_by_location(ports, wanted):
+    """按 USB 物理位置匹配（`LOCATION=1-9` 里的 `1-9`）。
+
+    为什么需要：CH340 克隆片没有序列号，`match_vid_pid` 只能"拒答"；
+    但同一根线插同一个 USB 口，位置永远不变 —— 这是唯一稳的身份。
+    """
+    target = str(wanted or "").strip()
+    if not target:
+        return []
+    return [p for p in ports if str(p.get("location") or "").strip() == target]
 
 
 def _match_by_vid_pid(ports, wanted):
@@ -223,6 +238,29 @@ def resolve_port(cfg):
         if len(pinned) == 1:
             return _resolved(pinned[0], "override", "")
 
+    # 0.5) **按 USB 物理位置**（1.102）：CH340 克隆片没序列号，这是唯一稳的身份。
+    #      两种来源：场景配置 `match_location`，或上次成功收发时记住的 `last_location`。
+    wanted_location = str(cfg.get("match_location") or "").strip()
+    if not wanted_location:
+        wanted_location = str(cfg.get("_last_location") or "").strip()
+        location_from = "记忆"
+    else:
+        location_from = "配置"
+    if wanted_location:
+        hits = _match_by_location(ports, wanted_location)
+        if len(hits) == 1:
+            return _resolved(hits[0], "match_location", wanted_com)
+        if not hits and str(cfg.get("_last_location") or "").strip():
+            # 记住的位置**不在了** → 明确说"位置变了"，不许静默错配
+            from .errors import BridgeError
+            raise BridgeError(
+                "location_changed",
+                "上次这个场景用 USB 位置 %s，现在没有哪个串口在那个位置了。" % wanted_location,
+                hint=["是不是把线换到别的 USB 口了？",
+                      "用 serial_list 看现在的 location，再把 config 的 match_location 改掉（或清空，让它重新学）"],
+            )
+        if len(hits) > 1:
+            raise _ambiguous(wanted_location, "match_location", hits, ports)
     # 1) VID:PID 精确匹配
     if wanted_vid_pid:
         hits = _match_by_vid_pid(ports, wanted_vid_pid)
@@ -237,11 +275,13 @@ def resolve_port(cfg):
             pinned = _narrow_by_com(hits, wanted_com)
             if len(pinned) == 1:
                 return _resolved(pinned[0], "com", wanted_com)
-            preferred = _prefer_last_port(cfg, hits)
+            # 1.102 优先级：记住的 USB 位置高于"上次用的口号"
+            # （口号会随插拔顺序变，位置不会；两者冲突时以位置为准）
+            preferred = (None if str(cfg.get("_last_location") or "").strip()
+                         else _prefer_last_port(cfg, hits))
             if preferred is not None:
                 return _resolved(preferred, "preferred:last_port", wanted_com)
             raise _ambiguous(wanted_vid_pid, "match_vid_pid", hits, ports)
-        preferred = None
         raise _ambiguous(wanted_vid_pid, "match_vid_pid", hits, ports)
         raise BridgeError(
             "no_device",
@@ -263,7 +303,10 @@ def resolve_port(cfg):
             pinned = _narrow_by_com(hits, wanted_com)
             if len(pinned) == 1:
                 return _resolved(pinned[0], "com", wanted_com)
-            preferred = _prefer_last_port(cfg, hits)
+            # 1.102 优先级：记住的 USB 位置高于"上次用的口号"
+            # （口号会随插拔顺序变，位置不会；两者冲突时以位置为准）
+            preferred = (None if str(cfg.get("_last_location") or "").strip()
+                         else _prefer_last_port(cfg, hits))
             if preferred is not None:
                 return _resolved(preferred, "preferred:last_port", wanted_com)
             raise _ambiguous(wanted_serial, "match_serial", hits, ports)
@@ -284,7 +327,10 @@ def resolve_port(cfg):
             pinned = _narrow_by_com(hits, wanted_com)
             if len(pinned) == 1:
                 return _resolved(pinned[0], "com", wanted_com)
-            preferred = _prefer_last_port(cfg, hits)
+            # 1.102 优先级：记住的 USB 位置高于"上次用的口号"
+            # （口号会随插拔顺序变，位置不会；两者冲突时以位置为准）
+            preferred = (None if str(cfg.get("_last_location") or "").strip()
+                         else _prefer_last_port(cfg, hits))
             if preferred is not None:
                 return _resolved(preferred, "preferred:last_port", wanted_com)
             raise _ambiguous(wanted_desc, "match", hits, ports)
@@ -375,6 +421,9 @@ def _narrow_by_com(hits, wanted_com):
 
 
 def _prefer_last_port(cfg, hits):
+    # 1.102：只要配置或记忆里给了 USB 位置，就不再按"上次的口号"猜
+    if str(cfg.get("_last_location") or "").strip():
+        return None
     """歧义时优先"这个场景上次成功的口"（1.71）。
 
     两块同型号 CH340 同时插着时，"按 match CH340"永远歧义 → 场景整个不能用

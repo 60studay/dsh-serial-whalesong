@@ -542,6 +542,17 @@ class SharedState(object):
             return 0
         return count
 
+    def remember_location(self, location):
+        """记住这个场景上次成功收发时，串口所在的 **USB 物理位置**（1.102）。
+
+        为什么记位置而不是口号：口号会随插拔顺序变，位置是"插在哪个 USB 口"，
+        同一根线插回去就不变。CH340 克隆片没有序列号，这是唯一稳的身份。
+        """
+        try:
+            self.update(last_location=str(location or ""))
+        except Exception:
+            pass
+
     def remember_port(self, device):
         """记住这个场景上次真正发成功过的口（1.71）。
 

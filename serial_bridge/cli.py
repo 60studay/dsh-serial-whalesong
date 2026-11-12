@@ -207,6 +207,14 @@ def cmd_send(paths, args):
     if adhoc_baud:
         cfg["baud"] = adhoc_baud
     state = SharedState(paths["runtime_root"], scene.name)
+    # 1.102：把记忆里的 USB 位置带进解析（场景显式写了 match_location 时以场景为准）
+    # ⚠️ 必须放在 state 创建之后 —— 放到前面会 NameError，被 except 吞掉（我踩过一次）
+    try:
+        saved_loc = str(state.read().get("last_location") or "").strip()
+        if saved_loc and not str(cfg.get("match_location") or "").strip():
+            cfg["_last_location"] = saved_loc
+    except Exception:
+        pass
     logger = Logger(paths["log_root"], scene.name)
 
     actor = (args.actor or "human").lower()
@@ -452,6 +460,16 @@ def cmd_send(paths, args):
         # 1.71：记住这个场景成功的口，下次歧义时优先它
         try:
             state.remember_port(resolved["device"])
+            # 1.102：同时记住 **USB 位置**（口号会变，位置不会）
+            loc = str(resolved.get("location") or "").strip()
+            if not loc:
+                from .ports import scan_ports
+                for item in scan_ports():
+                    if str(item.get("device") or "").upper() == str(resolved["device"]).upper():
+                        loc = str(item.get("location") or "")
+                        break
+            if loc:
+                state.remember_location(loc)
         except Exception:
             pass
     except BridgeError as exc:
