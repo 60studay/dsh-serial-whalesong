@@ -1,26 +1,39 @@
-# 鲸歌 · dsh-whalesong（测试版）
+# 鲸歌 · dsh-whalesong
 
-> **English**: a serial-port plugin for **DeepSeek Harness (DSH)** — 9 tools + a web UI,
-> so an AI agent and a human can share one UART line.
+> **English**: a serial-port plugin for **DeepSeek Harness (DSH)** — 11 tools + a web UI where
+> an AI agent and a human share one UART line. Windows only.
 > Keywords: `serial` · `serial port` · `COM port` · `UART` · `RS232` · `USB-serial` · `CH340` · `Modbus` · `AI agent`
 
 ## 一句话
 
-**让 AI 真的能动手 —— 不是点一下网页上的按钮，是把指令发进一根真实的线里。**
+**AI 自己写个 pyserial 脚本就能发字节 —— 难的是发得靠得住、事后说得清。**
+
+鲸歌把"发串口"这条路上一路的坑做成工具和护栏，再给一个看得见的窗口。
 
 ## 它解决的是哪件事
 
-你的板子就在桌上，AI 在屏幕里。中间只差一根 USB 线和**一个能让双方都说话的人**。
+| 别人踩的坑 | 鲸歌里是什么 |
+|---|---|
+| 打开串口那一下 DTR 一拉，板子复位，第一条命令吃到垃圾字节 | 打开后等设备稳定再发，首字节干净（实测 10/10） |
+| 两个 CH340 长得一模一样，场景落到哪个口全靠猜 | 按口/按描述匹配，分不清就明确说"有 2 个候选"而不瞎选 |
+| 危险命令（复位、恢复出厂）手一滑就发出去了 | 拦下来要你显式确认；**查询命令照常放行** |
+| 出问题只记得"刚才好像发过什么" | 每帧带**哪个口、几点、谁发的**（AI / 我 / 定时 / 规则） |
+| 网页关着那段时间的收发，事后一片空白 | 从磁盘日志补回来，标明"来自日志" |
+| 别人占着串口，只会报一句看不懂的错 | 说清"被谁占、占了多久"，还给下一步 |
 
-鲸歌就是那个"人"：**10 个工具 + 一个网页**，人和 AI 共用同一根串口线。
-谁发的命令、设备回了什么、哪条超时了，一行不落，两个方向都看得见。
+## 五条底线
 
-## 为什么值得装
+1. **认设备，不只发字节**：内置设备知识包（HC-05 / JDY / ESP-01 / GPS-NMEA / Modbus RTU / NRF 桥），插上就能问。
+2. **人优先**：默认 AI 托管，但**人一开口就收回控制权**；这条不是配置项。
+3. **看得见**：每一帧都有来源、时间、口号；出错只记日志，不吞。
+4. **拦得住**：危险操作要显式确认，`--yes` 才发。
+5. **不长期占口**：默认轻模式，开-发-关，能和串口助手/别的工具共存（已实测与 `dsh-serial-sifarcrt` 轮流用同一口）。
 
-别人演示硬件是"我发指令，它亮了"。
-你演示的是"**我说一句话，它自己发指令、读回显、发现不对、再问一句**"。
+## 11 个工具
 
-这就是 agent 和"高级串口助手"的区别：**它能闭环**。而闭环的第一步，是让它摸得到真实的字节。
+`serial_list` · `serial_send` · `serial_read` · `serial_info` · `serial_status` · `serial_close` ·
+`serial_loopback`（跨口环回：A 口写、B 口读，验证无线链路） · `serial_watch` · `serial_control` ·
+`serial_daemon` · `serial_web`
 
 ## 规则（就三条）
 
@@ -110,7 +123,7 @@ dsh --profile web --no-open --port 8905     # 拿它返回的带 token 的 URL �
 
 ### 设置面板出问题时：安全模式
 
-鲸歌的浏览器半端（DSH 里那个「自动打开网页」设置页）坏了，**不会影响 10 个工具**，但你可能想干脆不加载它：
+鲸歌的浏览器半端（DSH 里那个「自动打开网页」设置页）坏了，**不会影响 11 个工具**，但你可能想干脆不加载它：
 
 - 打开页面时在 URL 后面加 `?ws-safe=1`，或
 - 浏览器控制台执行 `localStorage.setItem('dsh-whalesong.safe', '1')`
@@ -118,7 +131,7 @@ dsh --profile web --no-open --port 8905     # 拿它返回的带 token 的 URL �
 这两种情况下，插件只注册工具、跳过面板。恢复：去掉 `?ws-safe=1` 或
 `localStorage.removeItem('dsh-whalesong.safe')`。
 
-## 10 个工具
+## 11 个工具
 
 | 工具 | 作用 |
 |---|---|

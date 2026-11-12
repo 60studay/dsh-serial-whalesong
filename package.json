@@ -1,7 +1,6 @@
 {
   "name": "dsh-whalesong",
-  "version": "2.2.6",
-  "private": true,
+  "version": "2.2.7",
   "type": "module",
   "license": "PolyForm-Noncommercial-1.0.0",
   "author": "刘实 (github.com/60studay)",
@@ -10,7 +9,7 @@
     "url": "https://github.com/60studay/dsh-serial-whalesong.git"
   },
   "homepage": "https://github.com/60studay/dsh-serial-whalesong#readme",
-  "description": "DeepSeek Harness 的串口插件：9 个工具 + 网页版，AI 与人共用一根串口线（自动匹配端口、结构化回显、定时发送、异常自动处置）",
+  "description": "给 AI 用的串口工具箱：自动认口、护栏与留痕，配一个看得见的网页窗口，人和 AI 共用一根串口线。",
   "keywords": [
     "dsh",
     "dsh-plugin",
