@@ -154,8 +154,11 @@ class SerialMixin(object):
             text = raw.decode("utf-8", errors="replace")
             if text:
                 self.logger.append("RX", text)
+            # ⚠️ 这条 watch 分支在 resolved 赋值**之前**就 return 了（1.94 修复）：
+            # 以前这里直接写 resolved["device"] → UnboundLocalError，
+            # 页面（哪怕轻模式）一旦走到这条路径就报 internal。
             return {"ok": True, "accepted": True, "mode": self.mode,
-                    "port": resolved["device"],
+                    "port": str((self.current_device() or {}).get("device") or ""),
                     "port_source": "override" if (com or self.override_com) else "auto",
                     "rx_text": text,
             **({"warning": danger_warning} if danger_warning else {}),
