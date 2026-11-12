@@ -126,7 +126,29 @@ class StatusMixin(object):
             data["needs_port_choice"] = len(data["port_choices"]) > 1
         # 1.68：**周期性探测**（3 秒最多一次）。用户问的是"别的程序占着口时页面能不能看出来"，
         # 不探测就永远"状态未知"，等于没回答。探测自带"3 秒内避让最近收发"保护（1.47）。
-        data["port_owner"] = self._owner_for_status()
+        owner = self._owner_for_status()
+        # L1：带上"谁在写、为什么、从什么时候"（registry 记的；没有就是 None）
+        try:
+            from ..registry import for_cfg
+            reg = for_cfg(dict(self.effective_cfg(), runtime_root=self.paths["runtime_root"]))
+            device = str((owner or {}).get("device") or self.current_device().get("device") or "")
+            live = reg.owner(device) if device else None
+            if live:
+                owner = dict(owner or {})
+                owner.update({"scene": live.get("scene") or "",
+                              "reason": live.get("reason") or "",
+                              "since": live.get("since")})
+            else:
+                # 没有活写者时，把"上一次是谁写的"附在 last_writer 里（只读展示用）
+                last = reg.snapshot().get(device)
+                if last:
+                    owner = dict(owner or {})
+                    owner["last_writer"] = {"scene": last.get("scene") or "",
+                                            "reason": last.get("reason") or "",
+                                            "since": last.get("since")}
+        except Exception:
+            pass
+        data["port_owner"] = owner
         return data
 
 

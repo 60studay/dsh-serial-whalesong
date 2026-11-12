@@ -273,6 +273,10 @@ class BridgeHandler(BaseHTTPRequestHandler):
             if path == "/reconnect":
                 return self._json(self.ctx["reconnect"](
                     str(body.get("com") or ""), int(body.get("baud") or 0)))
+            if path == "/select-port":
+                # L1：脚本/AI 也能"切口"（L4 的发送选口要靠它；以前只有 UI 能点）
+                return self._json(self.ctx["select_port"](
+                    str(body.get("com") or "")))
             if path == "/port/auto":
                 # 「回到自动识别」：清掉页面手动选的口，回到 config 的匹配规则（1.18）
                 return self._json(self.ctx["auto_port"]())

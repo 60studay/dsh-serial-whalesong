@@ -1,0 +1,194 @@
+# -*- coding: utf-8 -*-
+"""端口注册表（L1 步骤 1）：以**物理口**为键，记"谁在写、为什么、从什么时候开始"。
+
+## 为什么要有它
+
+以前所有权是"散着记"的：
+- `locks/<口>.lock` —— 跨进程互斥（只有 pid 和主机）
+- `state/<场景>.json` —— 场景自己的 port
+- `state/session-<口>.json` —— --hold 会话
+- `state/<场景>.web.json` —— 页面实例
+
+于是问"**现在这个口为什么被占**"没人答得上来，只能一个一个翻。L1 要把它们收成
+**一份以物理口为键的记录**。这一步只做"写者互斥 + 所有权信息"，不迁移历史文件（步骤 2）。
+
+## 边界（步骤 1 只做这些）
+
+- 写路径统一 `with registry.acquire(device, scene=..., reason=...)`：进程内 Lock + 跨进程锁文件
+- 读路径 `registry.owner(device)` / `registry.snapshot()`：只读，不加锁，允许多读者
+- `reason` 只允许 `manual / autosend / watch / tool / session / cli`（其它值一律归 `other`，
+  宁可粗一点，也别让调用方各起名字）
+
+## 和旧代码的关系
+
+`registry.acquire()` 内部**复用** `locking.port_lock`（同一把跨进程锁文件），
+所以老的 `port_lock` 调用点和新代码天然互斥 —— 这轮不要求一次全改完。
+"""
+
+import json
+import os
+import threading
+import time
+
+from .locking import lock_path, port_lock
+
+VALID_REASONS = ("manual", "autosend", "watch", "tool", "session", "cli", "other")
+
+_local_lock = threading.Lock()
+_local_owners = {}          # device -> {scene, reason, since, thread}
+
+
+def _norm_reason(reason):
+    text = str(reason or "").strip().lower()
+    return text if text in VALID_REASONS else "other"
+
+
+def owner_path(runtime_root, device):
+    safe = "".join(ch if ch.isalnum() else "-" for ch in str(device or ""))
+    return os.path.join(runtime_root, "locks", "%s.owner.json" % safe)
+
+
+def _write_owner(runtime_root, device, payload):
+    """写所有权信息（读路径会读它；写失败不影响收发）。"""
+    path = owner_path(runtime_root, device)
+    tmp = path + ".tmp%d" % os.getpid()
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(tmp, "w", encoding="utf-8", newline="\n") as handle:
+            json.dump(payload, handle, ensure_ascii=False)
+        os.replace(tmp, path)
+    except OSError:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+
+
+def _clear_owner(runtime_root, device, pid):
+    """释放后**不删**，只标 `active=False` + `released_at`。
+
+    为什么：`/status.port_owner` 要能回答"刚才这个口是谁在用、为什么"，
+    删掉就只剩空。读取方按 `active` 判断当前是否仍被占。
+    """
+    path = owner_path(runtime_root, device)
+    try:
+        with open(path, encoding="utf-8-sig") as handle:
+            payload = json.load(handle)
+        if int(payload.get("pid") or 0) != int(pid):
+            return                  # 已经被别人接手了，别动别人的
+    except (OSError, ValueError):
+        return
+    payload["active"] = False
+    payload["released_at"] = time.time()
+    _write_owner(runtime_root, device, payload)
+
+
+class _Held(object):
+    def __init__(self, registry, device, scene, reason):
+        self.registry = registry
+        self.device = device
+        self.scene = scene
+        self.reason = _norm_reason(reason)
+        self.ctx = None
+        self.since = 0.0
+
+    def __enter__(self):
+        with _local_lock:
+            current = _local_owners.get(self.device)
+            if current is not None:
+                # 同一个口被同一进程的第二个写者进来：明确报错，别静默排队到卡死
+                from .errors import BridgeError
+                raise BridgeError(
+                    "port_busy",
+                    "%s 正在被%s使用（%s），这次没发出去。" % (
+                        self.device, current.get("scene") or "本进程",
+                        current.get("reason") or "other"),
+                    hint=["等它完成再发；如果是卡住了，先关掉那个页面/会话"],
+                )
+            _local_owners[self.device] = {"scene": self.scene, "reason": self.reason,
+                                          "since": time.time()}
+        self.since = time.time()
+        self.ctx = port_lock(self.registry.cfg, self.device)
+        try:
+            self.ctx.__enter__()
+        except BaseException:
+            with _local_lock:
+                _local_owners.pop(self.device, None)
+            raise
+        _write_owner(self.registry.runtime_root, self.device, {
+            "device": self.device, "scene": self.scene, "reason": self.reason,
+            "since": self.since, "pid": os.getpid(), "active": True,
+            "host": os.uname().nodename if hasattr(os, "uname") else "",
+        })
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        try:
+            if self.ctx is not None:
+                self.ctx.__exit__(exc_type, exc, tb)
+        finally:
+            _clear_owner(self.registry.runtime_root, self.device, os.getpid())
+            with _local_lock:
+                _local_owners.pop(self.device, None)
+        return False
+
+
+class PortRegistry(object):
+    """一个进程一份；`cfg` 里要有 `runtime_root`（和锁文件同一个根）。"""
+
+    def __init__(self, cfg):
+        self.cfg = dict(cfg or {})
+        self.runtime_root = (self.cfg.get("runtime_root")
+                             or os.path.join(os.getcwd(), "logs", ".runtime"))
+
+    # ── 写路径 ────────────────────────────────────────────────────────────
+    def acquire(self, device, scene="", reason="other"):
+        return _Held(self, str(device or ""), str(scene or ""), reason)
+
+    # ── 读路径（不加锁，允许多读者）────────────────────────────────────────
+    def owner(self, device):
+        """现在谁在写这个口？没有就返回 None。"""
+        with _local_lock:
+            mine = _local_owners.get(device)
+        if mine:
+            return {"device": device, "scene": mine.get("scene"),
+                    "reason": mine.get("reason"), "since": mine.get("since"),
+                    "pid": os.getpid(), "local": True}
+        path = owner_path(self.runtime_root, device)
+        try:
+            with open(path, encoding="utf-8-sig") as handle:
+                payload = json.load(handle)
+        except (OSError, ValueError):
+            return None
+        if not isinstance(payload, dict) or not payload.get("active"):
+            return None
+        payload["local"] = False
+        return payload
+
+    def snapshot(self):
+        """所有已知所有权（给 /status 用）。"""
+        out = {}
+        with _local_lock:
+            for device, item in _local_owners.items():
+                out[device] = {"device": device, "scene": item.get("scene"),
+                               "reason": item.get("reason"), "since": item.get("since"),
+                               "pid": os.getpid(), "local": True}
+        lock_dir = os.path.join(self.runtime_root, "locks")
+        if os.path.isdir(lock_dir):
+            for name in os.listdir(lock_dir):
+                if not name.endswith(".owner.json"):
+                    continue
+                device = name[: -len(".owner.json")].replace("-", "")
+                try:
+                    with open(os.path.join(lock_dir, name), encoding="utf-8-sig") as handle:
+                        payload = json.load(handle)
+                except (OSError, ValueError):
+                    continue
+                if isinstance(payload, dict):
+                    out.setdefault(payload.get("device") or device, payload)
+        return out
+
+
+def for_cfg(cfg):
+    """给一个 cfg 造注册表（调用方每次现造，便宜且无状态）。"""
+    return PortRegistry(cfg)

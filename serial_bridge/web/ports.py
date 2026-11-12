@@ -35,6 +35,22 @@ class PortMixin(object):
                           override_baud=self.override_baud)
 
 
+    def select_port(self, com):
+        """选一个物理口（L1）：只改选择，不立刻重开。
+
+        脚本/AI 常常是"先选口，下一次发送再用"；页面上的 [AI 自动选择] 走 `auto_port()`。
+        """
+        device = str(com or "").strip().upper()
+        if not device:
+            return {"ok": False, "error": {"kind": "config",
+                                           "message": "要指定一个口号，例如 COM10"}}
+        self.override_com = device
+        try:
+            self.state.update(override_com=device)
+        except Exception:
+            pass
+        return {"ok": True, "port": device, "note": "已选 %s；下一次发送用它" % device}
+
     def reconnect(self, com, baud):
         # 选的口号**现在不存在**就不记（用户 22:5x："选不出来的问题不该锁死，要问人"）。
         # 以前这里先写 override 再回头看能不能解析 —— 写进去就"记住"了，用户只看到

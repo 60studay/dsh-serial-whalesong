@@ -197,6 +197,9 @@ def cmd_send(paths, args):
                   "例如 serial_send(com=\"COM10\", text=\"AT\")"],
         )
     cfg = dict(scene.cfg)
+    # L1：让 registry 记下"这个口是谁在用、为什么用"
+    cfg["_scene"] = scene.name
+    cfg["_reason"] = "tool" if str(getattr(args, "actor", "") or "").lower() == "ai" else "cli"
     # 1.38：临时覆盖 com/baud，**不写回配置**
     if adhoc_com:
         cfg["com"] = adhoc_com

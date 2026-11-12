@@ -293,14 +293,21 @@ def describe_no_response(resolved, cfg, baud=None):
 
 
 def transact(cfg, device, payload, baud=None, raw_bytes=None):
-    """发一条命令并读回显（实现见 _transact_impl，这里只加跨进程锁）。"""
-    with port_lock(cfg, device):
+    """发一条命令并读回显（实现见 _transact_impl，这里只加跨进程锁）。
+
+    L1：锁改走 `registry`（同一把锁文件），顺带记"谁在写这个口、为什么"。
+    """
+    from .registry import for_cfg
+    with for_cfg(cfg).acquire(device, scene=cfg.get("_scene") or "",
+                              reason=cfg.get("_reason") or "other"):
         return _transact_impl(cfg, device, payload, baud, raw_bytes)
 
 
 def send_only(cfg, device, payload, baud=None, raw_bytes=None):
     """只发不收（实现见 _send_only_impl，这里只加跨进程锁）。"""
-    with port_lock(cfg, device):
+    from .registry import for_cfg
+    with for_cfg(cfg).acquire(device, scene=cfg.get("_scene") or "",
+                              reason=cfg.get("_reason") or "other"):
         return _send_only_impl(cfg, device, payload, baud, raw_bytes)
 
 

@@ -503,6 +503,7 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin):
             "clear_alerts": self.clear_alerts,
             "resume_port": self.resume_port,
             "reconnect": self.reconnect,
+            "select_port": self.select_port,
             "auto_port": self.auto_port,
             "autodetect": self.autodetect,
             "set_mode": self.set_mode,

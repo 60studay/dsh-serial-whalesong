@@ -170,6 +170,8 @@ class SerialMixin(object):
         # 转发过来的命令带着调用方的 --com；实例必须用它，而不是拿场景重新解析
         # （双 CH340 时重新解析就歧义了 —— 命令明明有口却被判"分不清"）。
         cfg = dict(self.effective_cfg())
+        cfg["_scene"] = self.scene.name
+        cfg["_reason"] = "manual" if (from_page or source == "web") else "tool"
         if com:
             cfg["com"] = str(com)
             cfg["_override_com"] = str(com)
