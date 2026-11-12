@@ -81,7 +81,7 @@ def _alive_holders(runtime_root):
                 pid = int(payload.get("pid") or 0)
                 age = time.time() - float(payload.get("ts") or 0)
                 if pid and age < 120:            # 锁还在、且是最近写的 → 活的
-                    alive[pid] = "正在持锁收发"
+                    alive[pid] = {"why": "正在持锁收发", "scene": ""}
             except Exception:
                 continue
     state_dir = os.path.join(runtime_root, "state")
@@ -94,7 +94,8 @@ def _alive_holders(runtime_root):
                     payload = json.load(handle)
                 pid = int(payload.get("pid") or 0)
                 if pid:
-                    alive.setdefault(pid, "页面实例")
+                    alive.setdefault(pid, {"why": "页面实例",
+                                           "scene": str(payload.get("scene") or "")})
             except Exception:
                 continue
     return alive
@@ -107,7 +108,12 @@ def inspect(plugin_root, runtime_root):
     for pid, cmdline in own_processes(plugin_root):
         if pid == os.getpid():
             continue
-        item = {"pid": pid, "why": alive_map.get(pid, ""), "cmd": cmdline[:120]}
+        meta = alive_map.get(pid) or ""
+        if isinstance(meta, dict):
+            why, scene = meta.get("why", ""), meta.get("scene", "")
+        else:
+            why, scene = meta, ""
+        item = {"pid": pid, "why": why, "scene": scene, "cmd": cmdline[:120]}
         (alive if item["why"] else stale).append(item)
     return {"alive": alive, "stale": stale}
 
@@ -127,3 +133,19 @@ def clean_stale(plugin_root, runtime_root):
         except Exception:
             continue
     return killed, [item["pid"] for item in report["alive"]]
+
+
+def describe_holders(info):
+    """把 inspect() 的结果说成人话（1.91-B：报错文案要带 pid + 场景）。
+
+    普通用户不会去翻 `serial_status` 认 pid —— 所以"被占用"必须自己说清楚：
+    是我们自己的页面/会话，还是外部程序。
+    """
+    alive = (info or {}).get("alive") or []
+    if not alive:
+        return ""
+    parts = []
+    for item in alive:
+        scene = item.get("scene") or "（未知场景）"
+        parts.append("pid %s「%s」%s" % (item.get("pid"), scene, item.get("why") or "在用"))
+    return "占用者属于本插件：" + "、".join(parts)

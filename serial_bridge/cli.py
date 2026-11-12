@@ -43,6 +43,8 @@ from . import cli_query, cli_web
 from . import io as serial_io
 from . import session as session_mod
 from . import push as push_mod
+# 插件根目录（1.91-B：判断"是不是自己人"必须用绝对路径，不能按名字匹配）
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 from .cli_base import (BASE, Logger, _coerce, _emit, _fail, _ok, _paths,
                        _scene, default_log_root)
 # `_default_scene` 是 webctl 的老入口，外部（selfcheck_webctl.py）还在从 cli 导入它
@@ -455,6 +457,18 @@ def cmd_send(paths, args):
                             push_mod.push_source(actor))
         # 1.63：设备不回话时，如果本机还有**同型号**的另一个口，直接点出来 ——
         # "场景落到 A 口、设备其实插在 B 口"是最常见的坑，只提示接线会让人白拆。
+        # 1.91-B：被占用时把"占用者是谁"说成人话（pid + 场景）。
+        # 只加提示，不动控制流 —— 别在这里重试或杀进程。
+        if exc.kind == "port_busy":
+            try:
+                from . import selfclean
+                said = selfclean.describe_holders(
+                    selfclean.inspect(HERE, paths["runtime_root"]))
+                if said:
+                    exc.hint = list(exc.hint or []) + [
+                        said + "。关掉那个页面/会话，或等它释放。"]
+            except Exception:
+                pass
         if exc.kind == "no_response":
             others = same_model_ports(resolved["device"])
             if others:
