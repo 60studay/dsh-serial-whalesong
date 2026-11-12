@@ -252,7 +252,6 @@ def resolve_port(cfg):
             return _resolved(hits[0], "match_location", wanted_com)
         if not hits and str(cfg.get("_last_location") or "").strip():
             # 记住的位置**不在了** → 明确说"位置变了"，不许静默错配
-            from .errors import BridgeError
             raise BridgeError(
                 "location_changed",
                 "上次这个场景用 USB 位置 %s，现在没有哪个串口在那个位置了。" % wanted_location,
