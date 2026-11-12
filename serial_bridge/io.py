@@ -65,6 +65,16 @@ def _open_with_retry(cfg, device, baud=None, attempts=3, gap_s=0.25):
     raise last
 
 
+def _encode_text(cfg, payload):
+    """发送时按所选编码出字节（1.89 判据 5：发送要跟随编码）。
+
+    以前写死 UTF-8：界面上选了 GBK，线上却还是 UTF-8 字节 —— 提示和实现对不上。
+    `encoding=auto` 仍然发 UTF-8（自动只是接收侧的判定策略）。
+    """
+    from . import codec
+    return codec.encode(str(payload), cfg.get("encoding", "auto"))
+
+
 def _transact_impl(cfg, device, payload, baud=None, raw_bytes=None):
     """发一条命令并读回显。
 
@@ -99,7 +109,7 @@ def _transact_impl(cfg, device, payload, baud=None, raw_bytes=None):
             # 需要 CRLF 就在 hex 里写明 "0D 0A"。
             ser.write(raw_bytes)
         else:
-            ser.write(str(payload).encode("utf-8") + newline)
+            ser.write(_encode_text(cfg, payload) + newline)
         out = b""
         t0 = time.time()
         last_byte = None
@@ -162,7 +172,7 @@ def _send_only_impl(cfg, device, payload, baud=None, raw_bytes=None):
     ser = _open_with_retry(cfg, device, baud)
     try:
         ser.write(raw_bytes if raw_bytes is not None
-                  else str(payload).encode("utf-8") + newline)
+                  else _encode_text(cfg, payload) + newline)
         submit_ms = int((time.time() - started) * 1000)
     except Exception as exc:
         raise BridgeError("internal", "向 %s 写入失败。" % device,

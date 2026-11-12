@@ -176,6 +176,10 @@ class PortManager(object):
         # 页面在跑时，探测正好在两次发送之间 open 一次口 → 线上多出几个垃圾字节 →
         # 板子把第一条命令当成乱码（实测第 1 条 `ERR CMD <0xE0>`，第 2 条才对）。
         # 拿不到锁就**跳过这一轮**，绝不阻塞发送。
+        # 1.94：实例刚启动 2 秒内不探测（原因见 supervisor.__init__）
+        if time.time() - float(getattr(self, "_started_at", 0) or 0) < 2.0:
+            return {"owner": "unknown", "device": device,
+                    "detail": "实例刚启动，先不探测（避免复位板子）"}
         lock = port_lock(self.effective_cfg(), device, timeout_s=0.15)
         try:
             lock.__enter__()

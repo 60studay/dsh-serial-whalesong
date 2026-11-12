@@ -139,16 +139,16 @@
           <label><input type="radio" name="disp" value="text" checked> 文字</label>
           <label><input type="radio" name="disp" value="hex"> 十六进制</label>
         </div>
-        <div class="radio" style="margin-top:6px">
-          <label>编码
-            <select id="encSel">
-              <option value="auto" selected>自动（先 UTF-8，失败才退 GBK）</option>
-              <option value="utf-8">UTF-8</option>
-              <option value="gbk">GBK / GB18030</option>
-            </select>
-          </label>
-        </div>
-        <div class="hint" data-tipify>十六进制模式下输入也按 hex 解析（如 AA 55 01）；编码只影响文字模式</div>
+        <div class="hint" data-tipify>十六进制模式下输入也按 hex 解析（如 AA 55 01）</div>
+      </div>
+      <div class="field">
+        <span>编码</span>
+        <select id="encSel">
+          <option value="auto" selected>自动（先 UTF-8，失败才退 GBK）</option>
+          <option value="utf-8">UTF-8</option>
+          <option value="gbk">GBK / GB18030</option>
+        </select>
+        <div class="hint" data-tipify>文字模式下收发都按这个编码；十六进制模式不受影响</div>
       </div>
       <div class="field">
         <span>连接模式</span>

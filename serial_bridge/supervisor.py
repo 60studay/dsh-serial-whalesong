@@ -57,6 +57,9 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin):
         self.mode = mode if mode in ("light", "watch") else "light"
         self.port = int(port or self.scene.cfg.get("web_port") or DEFAULT_PORT)
         self.httpd = None
+        # 1.94：实例刚起来的头两秒**不做端口探测**（探测要 open → 拉 DTR → 板子复位，
+        # 正好把紧随其后的第一条命令打在复位窗口里，实测第 1 条 `ERR CMD E4`）。
+        self._started_at = time.time()
         self.loop = WatchLoop(self.scene, paths, self.state, self.logger)
         # 定时发送、规则自动处置都走 loop.send_raw()，它必须看到"页面上选的串口"
         # （override_com / override_baud），否则会把命令发到 config 里写的口（1.12）。
