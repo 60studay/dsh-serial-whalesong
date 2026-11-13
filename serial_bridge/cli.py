@@ -230,6 +230,17 @@ def cmd_close(paths, args):
                 "note": "会话已释放" if info else "这个口本来就没有会话"})
 
 
+def cmd_probe_novel(paths, args):
+    """陌生设备探测（1.95）。默认只静听；加 --i-know-the-risk 才发只读探针。"""
+    from .probe_novel import probe
+    cfg = {"baud": 115200, "newline": "\\r\\n", "timeout_read_ms": 300,
+           "wait_first_byte_ms": 500, "com": args.com, "_override_com": args.com}
+    result = probe(cfg, args.com,
+                   seconds=float(getattr(args, "seconds", 3) or 3),
+                   i_know_the_risk=bool(getattr(args, "i_know_the_risk", False)))
+    return _ok(result)
+
+
 def cmd_say(paths, args):
     """AI → 人 说一句（1.100）。绝不走串口。"""
     from . import notes
@@ -734,6 +745,14 @@ def build_parser():
     close = sub.add_parser("close")
     close.add_argument("--com", default="", help="要释放哪个口的会话；省略=全部")
 
+    probe_cmd = sub.add_parser("probe-novel", help="陌生设备探测（默认只静听）")
+    probe_cmd.add_argument("--com", required=True)
+    probe_cmd.add_argument("--seconds", type=float, default=3.0)
+    probe_cmd.add_argument("--i-know-the-risk", dest="i_know_the_risk",
+                           action="store_true",
+                           help="允许发只读探针（AT/V/ABCD/AA55）；不发配置类命令")
+    probe_cmd.set_defaults(func=cmd_probe_novel)
+
     say = sub.add_parser("say", help="AI 对人说一句（绝不走串口）")
     say.add_argument("--scene", required=True)
     say.add_argument("--text", required=True)
@@ -803,6 +822,7 @@ def main(argv=None):
         "prefs": cli_web.cmd_prefs,
         # 1.100 人机传话（绝不走串口）
         "say": cmd_say,
+        "probe-novel": cmd_probe_novel,
         "notes": cmd_notes,
     }[args.action_name]
     try:
