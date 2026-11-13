@@ -164,6 +164,8 @@ def list_scenes(common_path, protocol_root):
             "baud": int(merged.get("baud") or 0),
             "newline": str(merged.get("newline") if merged.get("newline") is not None else "\\r\\n"),
             "has_protocol": os.path.isfile(os.path.join(directory, "protocol.md")),
+            # 20:50：来源。sample = 随插件带的示例；user = 用户/AI 建的（升级不覆盖）
+            "origin": str(merged.get("origin") or "sample"),
             "watch": {
                 "send_enabled": bool(watch.get("send_enabled")),
                 "check_enabled": bool(watch.get("check_enabled")),

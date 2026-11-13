@@ -59,6 +59,13 @@ def cmd_scan(paths, args):
     except Exception:
         for scene in scenes:
             scene.setdefault("candidates", [])
+    # 20:40：场景顺序 = 页面里拖出来的顺序（已启用在前，按 order；其余按名字）
+    try:
+        from . import scene_gate
+        scenes = scene_gate.sort_scenes(paths["runtime_root"], scenes or [])
+    except Exception:
+        pass
+
     # A4：场景默认不开放 —— 这里标出「已开放 / 未启用」
     for _item in (scenes or []):
         if isinstance(_item, dict):

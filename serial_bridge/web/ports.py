@@ -59,14 +59,40 @@ class PortMixin(object):
         from ..config import list_scenes
         scenes = list_scenes(self.paths["common_config"], self.paths["protocol_root"])
         enabled = set(scene_gate.enabled(self.paths["runtime_root"]))
+        rows = [{"name": item["name"], "baud": item.get("baud") or 0,
+                 "enabled": item["name"] in enabled} for item in scenes]
         return {"ok": True, "enabled": sorted(enabled),
-                "scenes": [{"name": item["name"], "baud": item.get("baud") or 0,
-                            "enabled": item["name"] in enabled} for item in scenes]}
+                "order": scene_gate.order(self.paths["runtime_root"]),
+                "scenes": scene_gate.sort_scenes(self.paths["runtime_root"], rows)}
 
-    def set_scene_gate(self, names):
+    def set_scene_gate(self, names, order=None):
         from .. import scene_gate
         kept = scene_gate.set_enabled(self.paths["runtime_root"], names or [])
-        return {"ok": True, "enabled": kept}
+        if order is not None:
+            scene_gate.set_order(self.paths["runtime_root"], order)
+        return {"ok": True, "enabled": kept,
+                "order": scene_gate.order(self.paths["runtime_root"])}
+
+    def create_scene(self, body):
+        """页面上的「+ 新建场景…」（20:30 四）。"""
+        from .. import cli_misc
+
+        class _Args(object):
+            pass
+
+        args = _Args()
+        args.scene = str(body.get("name") or "").strip()
+        args.baud = int(body.get("baud") or 0)
+        args.com = str(body.get("com") or "")
+        args.match = str(body.get("match") or "")
+        args.match_location = str(body.get("match_location") or "")
+        args.protocol = str(body.get("protocol") or "")
+        args.newline = "\r\n"
+        args.actor = "human"
+        args.overwrite = bool(body.get("overwrite"))
+        args.force_sample = False
+        result = cli_misc.cmd_scene_create(self.paths, args)
+        return result
 
     def select_port(self, com):
         """选一个物理口（L1）：只改选择，不立刻重开。

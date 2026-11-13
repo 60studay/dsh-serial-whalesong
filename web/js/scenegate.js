@@ -1,54 +1,193 @@
-/* 19:50：本工作区启用的场景（多选）。
+/* 20:15 / 20:40：本工作区启用的场景 —— **一个紧凑按钮 + 浮层**，可多选、可拖动排序。
  *
- * 为什么是"多选"而不是"下拉单选"：一个工作区可能同时用两块设备
- * （例如车 + 视觉模块），各自有自己的一套串口参数与协议说明。
+ * 为什么不用"每个场景一行"：场景多了会把整列撑长（用户原话："不知道得占多少行呢"）。
+ * 收起时高度固定 = 普通输入框；点开才弹浮层，最多 6 行，超出内部滚动。
  *
- * 规则：**默认一个都不启用**，只给端口直连；勾上才出现在 serial_list 与
- * serial_send(scene=) 的可选范围里。
+ * 顺序（20:40）只影响显示：页面浮层、按钮上的名字、serial_list 的 scenes 顺序。
+ * 不影响解析与门禁。
  */
 
 export function initSceneGate(deps) {
   const { $, api, post, pushEvent, errLine } = deps;
-  const box = $('sceneGateList');
-  if (!box) return null;
+  const button = $('sceneGateBtn');
+  const panel = $('sceneGatePanel');
+  if (!button || !panel) return null;
 
-  function render(data) {
-    if (!data || !data.ok) return;
-    box.textContent = '';
-    (data.scenes || []).forEach(function (item) {
-      const row = document.createElement('label');
+  let state = { scenes: [], enabled: [], order: [] };
+
+  function enabledNames() {
+    return state.scenes.filter(function (item) { return item.enabled; })
+      .map(function (item) { return item.name; });
+  }
+
+  /* 收起时：前两个名字 + 「+N」；一个都没有时提示去点开 */
+  function paintButton() {
+    const names = enabledNames();
+    let text = '未启用（点开选择）';
+    if (names.length === 1) text = names[0];
+    else if (names.length === 2) text = names[0] + '、' + names[1];
+    else if (names.length > 2) text = names[0] + '、' + names[1] + ' +' + (names.length - 2);
+    button.textContent = text + ' ▾';
+    button.title = names.length
+      ? '已启用：' + names.join('、')
+      : '一个都没启用：也可以直接用端口 + 波特率发命令';
+  }
+
+  function paintPanel() {
+    panel.textContent = '';
+    if (!state.scenes.length) {
+      const empty = document.createElement('div');
+      empty.className = 'gate-empty';
+      empty.textContent = '还没有场景配置。直接给端口 + 波特率也能发。';
+      panel.appendChild(empty);
+      return;
+    }
+    state.scenes.forEach(function (item, index) {
+      const row = document.createElement('div');
       row.className = 'gate-row';
+      row.draggable = true;
+      row.dataset.name = item.name;
+      row.dataset.index = String(index);
+
+      const handle = document.createElement('span');
+      handle.className = 'gate-handle';
+      handle.textContent = '≡';
+      handle.title = '按住拖动排序（也可以选中后按 ↑/↓）';
+
       const tick = document.createElement('input');
       tick.type = 'checkbox';
       tick.checked = Boolean(item.enabled);
-      tick.value = item.name;
-      tick.addEventListener('change', submit);
-      const text = document.createElement('span');
-      text.textContent = item.name + (item.baud ? '  ' + item.baud : '');
+      tick.addEventListener('change', function () {
+        item.enabled = tick.checked;
+        submit();
+      });
+
+      const label = document.createElement('span');
+      label.className = 'gate-name';
+      label.textContent = item.name;
+      const baud = document.createElement('span');
+      baud.className = 'gate-baud';
+      baud.textContent = item.baud ? ' ' + item.baud : '';
+
+      row.appendChild(handle);
       row.appendChild(tick);
-      row.appendChild(text);
-      box.appendChild(row);
+      row.appendChild(label);
+      row.appendChild(baud);
+      row.addEventListener('keydown', onRowKey);
+      row.tabIndex = 0;
+      panel.appendChild(row);
+      wireDrag(row);
     });
-    if (!(data.scenes || []).length) {
-      box.textContent = '还没有场景配置。直接给端口 + 波特率也能发命令。';
-    }
+
+    const create = document.createElement('button');
+    create.className = 'ghost gate-create';
+    create.type = 'button';
+    create.textContent = '+ 新建场景…';
+    create.addEventListener('click', openCreate);
+    panel.appendChild(create);
+  }
+
+  /* ── 拖动排序 ─────────────────────────────────────────── */
+  let dragFrom = null;
+
+  function wireDrag(row) {
+    row.addEventListener('dragstart', function (event) {
+      dragFrom = Number(row.dataset.index);
+      row.classList.add('dragging');
+      try { event.dataTransfer.setData('text/plain', String(dragFrom)); } catch (_) {}
+    });
+    row.addEventListener('dragend', function () {
+      row.classList.remove('dragging');
+      dragFrom = null;
+    });
+    row.addEventListener('dragover', function (event) {
+      event.preventDefault();
+      row.classList.add('drop-target');
+    });
+    row.addEventListener('dragleave', function () { row.classList.remove('drop-target'); });
+    row.addEventListener('drop', function (event) {
+      event.preventDefault();
+      row.classList.remove('drop-target');
+      const to = Number(row.dataset.index);
+      if (dragFrom === null || dragFrom === to) return;
+      move(dragFrom, to);
+    });
+  }
+
+  /* 键盘：选中一行按 ↑/↓ 调位置（浮层里拖拽容易手滑） */
+  function onRowKey(event) {
+    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+    event.preventDefault();
+    const index = Number(event.currentTarget.dataset.index);
+    const to = event.key === 'ArrowUp' ? index - 1 : index + 1;
+    move(index, to);
+  }
+
+  function move(from, to) {
+    if (to < 0 || to >= state.scenes.length) return;
+    const list = state.scenes.slice();
+    const item = list.splice(from, 1)[0];
+    list.splice(to, 0, item);
+    state.scenes = list;
+    paintButton();
+    paintPanel();
+    submit(true);
+  }
+
+  /* ── 新建场景 ─────────────────────────────────────────── */
+  function openCreate() {
+    const name = window.prompt('新场景叫什么？（例如 车底盘）');
+    if (!name) return;
+    const baud = window.prompt('波特率？（例如 115200）', '115200');
+    if (!baud) return;
+    const location = window.prompt('USB 位置或口号（可留空；例如 1-4 或 COM7）', '') || '';
+    const protocol = window.prompt('这块设备是什么、发什么命令？（会写进 protocol.md）', '') || '';
+    const body = { name: name, baud: Number(baud) || 115200, protocol: protocol };
+    if (/^COM\d+$/i.test(location)) body.com = location;
+    else if (location) body.match_location = location;
+    post('/scene-create', body).then(function (data) {
+      if (!data.ok) { pushEvent('bad', '没建成：' + errLine(data.error)); return; }
+      pushEvent('', '已新建场景「' + name + '」并启用');
+      load();
+    });
+  }
+
+  /* ── 读写 ─────────────────────────────────────────────── */
+  function submit(orderOnly) {
+    const names = enabledNames();
+    const order = state.scenes.map(function (item) { return item.name; });
+    const body = { enabled: names };
+    if (orderOnly) body.order = order;
+    post('/scene-gate', body).then(function (data) {
+      if (!data.ok) { pushEvent('bad', '没保存：' + errLine(data.error)); return; }
+      if (!orderOnly) {
+        pushEvent('', names.length ? ('已启用场景：' + names.join('、'))
+                                   : '已关闭所有场景（只给端口直连）');
+      }
+      if (data.order) state.order = data.order;
+    });
   }
 
   function load() {
-    api('/scene-gate').then(render).catch(function () {});
+    api('/scene-gate').then(function (data) {
+      if (!data || !data.ok) return;
+      state = data;
+      paintButton();
+      paintPanel();
+    }).catch(function () {});
   }
 
-  function submit() {
-    const names = Array.prototype.slice
-      .call(box.querySelectorAll('input[type=checkbox]'))
-      .filter(function (tick) { return tick.checked; })
-      .map(function (tick) { return tick.value; });
-    post('/scene-gate', { enabled: names }).then(function (data) {
-      if (!data.ok) { pushEvent('bad', '没保存：' + errLine(data.error)); return; }
-      pushEvent('', names.length ? ('已启用场景：' + names.join('、')) : '已关闭所有场景（只给端口直连）');
-    });
-  }
+  button.addEventListener('click', function (event) {
+    event.stopPropagation();
+    panel.classList.toggle('show');
+  });
+  document.addEventListener('click', function (event) {
+    if (!panel.contains(event.target) && event.target !== button) {
+      panel.classList.remove('show');
+    }
+  });
+  panel.addEventListener('click', function (event) { event.stopPropagation(); });
 
   load();
-  return { load };
+  return { load, state: function () { return state; } };
 }

@@ -95,6 +95,8 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 return self._send(200, html, "text/html; charset=utf-8")
             if path in ("/app.css", "/app.js", "/brand.png", "/custom.css") or (
                     path.startswith("/js/") and path.endswith(".js")) or (
+                    # 1.112+：拆出来的子样式表（web/css/*.css）
+                    path.startswith("/css/") and path.endswith(".css")) or (
                     path.startswith("/fonts/") and path.endswith(".woff2")):
                 # R2/R2b 把样式和逻辑拆成了独立文件，必须真的能把它们发出去，
                 # 否则页面一加载就是白屏（而且只在浏览器控制台报 404，很难查）。
@@ -217,8 +219,11 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 return self._json(self.ctx["wait_for_port"](
                     seconds=float(body.get("seconds") or 30)))
 
+            if path == "/scene-create":
+                return self._json(self.ctx["create_scene"](body))
             if path == "/scene-gate":
-                return self._json(self.ctx["set_scene_gate"](body.get("enabled") or []))
+                return self._json(self.ctx["set_scene_gate"](body.get("enabled") or [],
+                                                            body.get("order")))
             if path == "/notes":
                 return self._json(self.ctx["add_note"](
                     str(body.get("text") or ""),

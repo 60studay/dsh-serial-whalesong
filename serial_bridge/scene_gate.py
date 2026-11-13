@@ -134,3 +134,28 @@ def set_enabled(runtime_root, names):
     data["explicit"] = sorted(set(keep))
     _save(runtime_root, data)
     return data["enabled"]
+
+
+def order(runtime_root):
+    """显示顺序（20:40）。只影响显示，不影响解析/门禁。"""
+    return [str(n) for n in (_load(runtime_root).get("order") or [])]
+
+
+def set_order(runtime_root, names):
+    data = _load(runtime_root)
+    data["order"] = [str(n).strip() for n in (names or []) if str(n).strip()]
+    _save(runtime_root, data)
+    return data["order"]
+
+
+def sort_scenes(runtime_root, items, key="name"):
+    """按 order 排：order 里有的按它排前面，其余按名字。
+
+    已启用在前、未启用在后（测试方 20:40 的判据 + 我建议的排法）。
+    """
+    seq = {name: index for index, name in enumerate(order(runtime_root))}
+    enabled = set(enabled_names := [str(n) for n in (_load(runtime_root).get("enabled") or [])])
+    def sort_key(item):
+        name = str(item.get(key) if isinstance(item, dict) else item or "")
+        return (0 if name in enabled else 1, seq.get(name, 10 ** 6), name)
+    return sorted(items, key=sort_key)

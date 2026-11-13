@@ -1,0 +1,48 @@
+/* 1.100+ 面板类样式（从 app.css 拆出，给主样式表腾行数）：
+   场景浮层、传话输入行、「接收方」下拉、字体缩放。 */
+  /* 1.100 传话：**只占一行**。输入吃满剩余宽度，接收方与发送挤在右侧。 */
+  #notebar {
+    display: flex; align-items: center; gap: 6px;
+    flex: 1 1 220px; min-width: 160px; flex-wrap: nowrap;
+  }
+  #notebar input {
+    flex: 1 1 auto; min-width: 60px;
+    padding: 4px 8px; font-size: 13px;
+  }
+  #notebar select {
+    flex: 0 0 auto; max-width: 105px;
+    padding: 4px 6px; font-size: 12px;
+  }
+  #notebar button { flex: 0 0 auto; }
+
+  /* 1.108：一行输入 —— 输入吃满左侧，右侧是「接收方 + 发送」 */
+  .composer select#sendTo {
+    flex: 0 0 auto; max-width: 110px;
+    padding: 4px 6px; font-size: 12px;
+    /* 1.110：高度由 align-self: stretch 决定，和「发送」按钮一样高 */
+    align-self: stretch; box-sizing: border-box;
+  }
+
+  /* 20:15：场景 = 紧凑按钮 + 浮层（收起只占一行） */
+  .gate-btn { width: 100%; text-align: left; font-size: 13px; padding: 6px 8px; }
+  .gate-panel {
+    display: none; flex-direction: column; gap: 2px;
+    max-height: 168px;              /* ≈6 行，超出内部滚动 */
+    overflow-y: auto;
+    margin-top: 4px; padding: 6px;
+    border: 1px solid var(--line); border-radius: 4px;
+    background: var(--panel);
+  }
+  .gate-panel.show { display: flex; }
+  .gate-row {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 13px; padding: 3px 4px; border-radius: 3px;
+  }
+  .gate-row:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+  .gate-row.dragging { opacity: .5; }
+  .gate-row.drop-target { outline: 1px dashed var(--accent); }
+  .gate-handle { cursor: grab; color: var(--muted); user-select: none; }
+  .gate-name { flex: 1; }
+  .gate-baud { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .gate-empty { color: var(--muted); font-size: 12px; padding: 4px; }
+  .gate-create { margin-top: 6px; font-size: 12px; }

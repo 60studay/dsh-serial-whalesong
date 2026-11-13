@@ -74,6 +74,9 @@ register({
         }
         lines.push('</ports>');
       }
+      // 20:50（同步单第 5 件）：把 direct_hint 渲染出来 —— 数据一直有，但没人读，
+      // 结果 AI 看不到"不需要场景也能直接发"。
+      if (value.direct_hint) lines.push('<direct>', value.direct_hint, '</direct>');
       if (value.scenes.length === 0) {
         lines.push('<scenes>（protocols 目录下还没有场景）</scenes>');
       } else {
