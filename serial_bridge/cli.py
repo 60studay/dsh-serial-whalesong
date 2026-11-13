@@ -45,6 +45,7 @@ from . import session as session_mod
 from . import push as push_mod
 # 插件根目录（1.91-B：判断"是不是自己人"必须用绝对路径，不能按名字匹配）
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+from . import cli_forward
 from . import diag
 from . import cli_misc
 from .cli_base import (BASE, Logger, _coerce, _emit, _fail, _ok, _paths,
@@ -361,6 +362,12 @@ def cmd_send(paths, args):
         # 有网页记录但连不上 = 那个页面已经失效。这条命令只在日志里，**页面上不会出现**
         # （用户 A 方案：所有智能体用同一个场景 + 确认页面在跑；这里至少给一句明确提示，
         # 而不是让人以为"我发了它没收到"）。
+        # 页面记录在、连不上 = 实例已死：顺手收尸，并明确告诉调用方"可以直接重试"
+        try:
+            from . import web_service
+            _, cleaned = web_service.live_instance(paths, scene.name)
+        except Exception:
+            cleaned = False
         _warn_page_not_seeing(paths, scene.name)
     if forwarded is not None:
         if not forwarded.get("ok"):
@@ -369,6 +376,9 @@ def cmd_send(paths, args):
                               err.get("message") or "网页转发失败",
                               hint=err.get("hint"))
         accepted_only = forwarded.get("mode") == "watch"
+        # 22:20：借道成功要说清是"经页面发的"，以及页面当时是不是监视模式
+        forward_note = ("经页面实例发送（页面处于监视模式）"
+                        if accepted_only else "经页面实例发送（页面处于轻模式）")
         data = {
             "scene": scene.name,
             "command": args.command,
@@ -429,7 +439,7 @@ def cmd_send(paths, args):
         })
 
     try:
-        result = serial_io.transact(cfg, resolved["device"], args.command)
+        result = cli_forward.send_with_release_wait(cfg, resolved["device"], args.command)
         # 1.71：记住这个场景成功的口，下次歧义时优先它
         try:
             state.remember_port(resolved["device"])
@@ -471,6 +481,8 @@ def cmd_send(paths, args):
     # 20:45：回包像乱码时，直接点出"大概率波特率不对"（别再让人对着乱码猜）
     garbage_hint = diag.explain_garbage(result.get("rx_text") or "", resolved, cfg, scene.name)
 
+    wait_s = float(result.get("release_wait_s") or 0.0) if isinstance(result, dict) else 0.0
+
     data = {
         "scene": scene.name,
         "command": args.command,
@@ -481,6 +493,9 @@ def cmd_send(paths, args):
         "response": result["rx_text"],
         "response_hex": result["rx_hex"],
         "bytes": result["bytes"],
+        **({"release_wait_s": wait_s} if wait_s
+           else {}),
+        **({"note": "等了 %.1f 秒（页面刚关闭，串口句柄在释放）" % wait_s} if wait_s else {}),
         **({"hints": garbage_hint} if garbage_hint else {}),
         "elapsed_ms": result["elapsed_ms"],
         "empty": result["empty"],

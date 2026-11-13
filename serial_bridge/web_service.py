@@ -61,6 +61,35 @@ def _instance_alive(info, timeout=1.0):
     return _get(url, "/status", timeout=timeout) is not None
 
 
+def live_instance(paths, scene):
+    """这个场景的页面实例**现在还活着吗**（22:20 的根因）。
+
+    判两条：① `state/<场景>.web.json` 里的 pid 存活 ② 它的端口真的在 listen。
+    任意一条不成立 → 当成"没有页面"，并把死文件删掉（顺手收尸）。
+    返回 (info 或 None, 是否清理过)。
+    """
+    path = os.path.join(paths["runtime_root"], "state",
+                        "%s.web.json" % scene)
+    try:
+        with open(path, encoding="utf-8") as handle:
+            info = json.load(handle)
+    except (OSError, ValueError):
+        return None, False
+    if _instance_alive(info):
+        return info, False
+    # pid 死了 / 端口没人听 → 陈旧记录，删掉
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+    return None, True
+
+
+def reap_web_stale(paths, scene):
+    """只收这一个场景的尸（/status、send 前顺手调用）。"""
+    return live_instance(paths, scene)
+
+
 def reap_dead(paths):
     """给失效的网页实例"收尸"：删掉指向已死服务的 state/*.web.json。
 

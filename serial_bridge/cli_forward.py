@@ -19,6 +19,7 @@ import urllib.error
 import urllib.request
 
 from .cli_base import BASE
+from . import io as serial_io
 from .errors import BridgeError
 from . import session as session_mod
 from .state import _safe_name
@@ -143,4 +144,28 @@ def _ensure_session(paths, com, baud, idle=60.0, scene_name=""):
         time.sleep(0.15)
     raise BridgeError("port_busy", "会话进程没起来（%s）。" % com,
                       hint=["口是否被别的程序占着", "再试一次；或先 serial_close 清掉旧会话"])
+
+
+def send_with_release_wait(cfg, device, command):
+    """页面刚关掉时，Windows 要 1~2 秒才释放句柄 —— 这里**短重试**并如实报等待（22:20）。
+
+    只在 `port_busy` 时重试，最多 2 秒（每 200ms 一次）。不做无限重试，
+    也不静默：等到就告诉调用方"等了 X 秒"，等不到就把原错误抛出去。
+    """
+    waited = 0.0
+    step = 0.2
+    while True:
+        try:
+            result = serial_io.transact(cfg, device, command)
+            if waited:
+                result = dict(result)
+                result["release_wait_s"] = round(waited, 1)
+            return result
+        except BridgeError as exc:
+            if exc.kind != "port_busy" or waited >= 2.0:
+                raise
+            time.sleep(step)
+            waited += step
+
+
 

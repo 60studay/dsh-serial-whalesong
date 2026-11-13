@@ -429,13 +429,34 @@ class SharedState(object):
                 "请在网页点控制权开关（切回「AI 托管」），或用 serial_control action=ai。")
 
     def presence_alive(self):
-        """网页/监视进程最近是否在心跳（说明有人正在看着这一局）。"""
-        beat = self.read().get("presence") or 0
+        """网页/监视进程最近是否在心跳（说明有人正在看着这一局）。
+
+        22:20：**光看时间戳不够**。用户把页面进程 kill 掉后，心跳时间戳还会
+        新鲜几分钟，于是 `serial_send` 一直以为"有人在看"→ 报占用/被拦，
+        表现为"必须重启网页才能收发"。
+        现在：心跳是 web 时，还要验 `<场景>.web.json` 的 pid 存活 + 端口在听；
+        不成立就当场收尸并返回 False。
+        """
+        current = self.read()
+        beat = current.get("presence") or 0
         try:
             beat = float(beat)
         except (TypeError, ValueError):
             return False
-        return (_now() - beat) < PRESENCE_TTL_S
+        if (_now() - beat) >= PRESENCE_TTL_S:
+            return False
+        if str(current.get("presence_by") or "") == "web":
+            try:
+                from . import web_service
+                paths = {"runtime_root": self.runtime_root}
+                info, cleaned = web_service.live_instance(paths, self.scene)
+                if info is None:
+                    if cleaned:
+                        self.update(presence=0, presence_by="")
+                    return False
+            except Exception:
+                pass
+        return True
 
     def heartbeat(self, source="web"):
         """网页进程周期性调用，证明"有人在场、会看告警"。"""

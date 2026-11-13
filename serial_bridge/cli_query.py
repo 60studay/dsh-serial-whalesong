@@ -141,6 +141,22 @@ def cmd_read(paths, args):
     })
 
 
+def _web_watching(paths, scene_name):
+    """网页在不在看：有实例文件、pid 活着、端口在听。陈旧实例会被清理并如实报 False。"""
+    try:
+        from . import web_service
+        info, cleaned = web_service.live_instance(paths, scene_name)
+        if info is None:
+            return {"alive": False, "url": "", "pid": 0,
+                    "cleaned": bool(cleaned),
+                    "note": "页面实例已经退出（记录已清理）" if cleaned else ""}
+        return {"alive": True, "url": str(info.get("url") or ""),
+                "pid": int(info.get("pid") or 0), "cleaned": False, "note": ""}
+    except Exception as exc:
+        return {"alive": False, "url": "", "pid": 0, "cleaned": False,
+                "note": "检查失败：%s" % exc}
+
+
 def cmd_status(paths, args):
     scene = _scene(paths, args.scene)
     state = SharedState(paths["runtime_root"], scene.name)
@@ -208,6 +224,8 @@ def cmd_status(paths, args):
         "port_owner": _probe_owner(scene),
         "ai_may_send": bool(allowed),
         "watched": state.presence_alive(),
+        # 22:20：网页实例是不是**真的活着**（pid 存活 + 端口在听）；陈旧记录会被顺手收尸
+        "web_watching": _web_watching(paths, scene.name),
         "transport": transport_info,
         "alerts": state.read_alerts(args.alerts),
         "alerts_path": state.alerts_path,
