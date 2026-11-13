@@ -85,6 +85,8 @@ class SharedState(object):
 
     def __init__(self, runtime_dir, scene):
         self.scene = scene
+        # L1 步骤 2：按口状态文件住在同一个 runtime 根下
+        self.runtime_root = runtime_dir
         self.dir = os.path.join(runtime_dir, "state")
         self.path = os.path.join(self.dir, "%s.json" % _safe_name(scene))
         self.lock_path = self.path + ".lock"
@@ -153,6 +155,23 @@ class SharedState(object):
         for attempt in range(20):
             try:
                 os.replace(tmp, self.path)
+                # L1 步骤 2：任何一次状态落盘，都同步一份到"按物理口"的文件。
+                # 放在 _write 里而不是 update 里 —— force_state / note_human_command
+                # 不走 update，否则切控制权时按口文件不会更新（1.101 实测踩到）。
+                try:
+                    from . import port_state
+                    device = str(data.get("port") or data.get("override_com") or "")
+                    if device:
+                        port_state.patch(
+                            self.runtime_root, device,
+                            scene=data.get("scene") or "",
+                            state=data.get("state"),
+                            changed_by=data.get("changed_by"),
+                            control_until=data.get("control_until"),
+                            since=data.get("since"),
+                        )
+                except Exception:
+                    pass
                 return
             except PermissionError as exc:
                 last_error = exc
