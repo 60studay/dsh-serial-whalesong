@@ -124,3 +124,31 @@ def explain_no_response(exc, resolved, cfg, *words):
     except Exception:
         pass
     return exc
+
+
+def explain_garbage(text, resolved, cfg, scene_name=""):
+    """收到"非文本"字节时提醒：很可能波特率不对（20:45，用户实测的乱码）。
+
+    判据：非空白字符里可打印 ASCII 占比 < 75% → 判为乱码。
+    返回提示列表（空列表 = 这段回包像正常文本）。
+    """
+    body = text or ""
+    sample = [ch for ch in body if not ch.isspace()]
+    if not sample:
+        return []
+    printable = sum(1 for ch in sample if " " <= ch <= "~")
+    if printable / float(len(sample)) >= 0.75:
+        return []
+    device = str((resolved or {}).get("device") or "")
+    current = int((cfg or {}).get("baud") or 0)
+    hints = ["收到的是乱码/二进制（前几个字节不像文本），**很可能是波特率不对**（现在 %d）" % current]
+    try:
+        from . import packs
+        values, note = packs.baud_candidates(scene_name or "", device)
+        others = [v for v in values if v and v != current]
+        if others:
+            hints.append("这台设备常见 %s：%s" % ("/".join(str(v) for v in others), note or "见 packs"))
+        hints.append("不确定就先探一次：serial_probe(com=\"%s\", iKnowTheRisk=true)" % device)
+    except Exception:
+        pass
+    return hints

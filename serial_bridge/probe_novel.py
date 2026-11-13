@@ -42,6 +42,32 @@ PROBE_TABLE = (
 AT_TOKENS = ("OK", "ERROR", "FAIL", "+NAME", "+ADDR", "+VERSION", "+BAUD")
 
 
+READABLE_TOKENS = ("OK", "ERR", "AT", "VER", "+", "$", "#", "READY")
+
+
+def _readability(text):
+    """回包的"像人话"程度 0~1：可打印 ASCII 占比，且含已知关键词时加成。
+
+    为什么需要：115200 接到一台 38400 的设备上，收到的是 `\x00\xe0\xfc…` 噪声。
+    旧逻辑"有字节就算设备应答"，于是永远把 115200 判成命中（测试方 20:45 抓到的误报）。
+    """
+    body = text or ""
+    if not body.strip():
+        return 0.0
+    printable = sum(1 for ch in body if " " <= ch <= "~" or ch in "\r\n\t")
+    ratio = printable / float(len(body))
+    score = ratio
+    upper = body.upper()
+    if any(token in upper for token in READABLE_TOKENS):
+        score += 0.25
+    return min(1.0, score)
+
+
+def _is_noise(text, threshold=0.75):
+    """可打印占比太低 = 噪声（多半是波特率不对）。"""
+    return bool((text or "").strip()) and _readability(text) < threshold
+
+
 def _kind_from_reply(text, label=""):
     """按"哪条探针回的"来分类，而不是只看回什么。
 
@@ -60,6 +86,17 @@ def _kind_from_reply(text, label=""):
     if any(token in upper for token in AT_TOKENS):
         return "at-device"
     return "echo-device"
+
+
+def _hit_pattern(text):
+    """从回包里挑一个像协议的证据片段（给 baud_hit 附证据用）。"""
+    body = (text or "").strip()
+    upper = body.upper()
+    for token in ("ERR CMD", "OK VER", "OK", "READY", "ERROR"):
+        if token in upper:
+            return token
+    printable = "".join(ch for ch in body if " " <= ch <= "~")
+    return printable[:20]
 
 
 def _listen(cfg, device, seconds):
@@ -116,6 +153,7 @@ def probe(cfg, device, seconds=3.0, i_know_the_risk=False, bauds=None, probes=No
 
     tried = []
     hit_baud = 0
+    best = None   # 可读性最高的候选（不是按表顺序第一个有字节的）
     hit_text = ""
     hit_kind = ""
     if i_know_the_risk:
@@ -138,22 +176,35 @@ def probe(cfg, device, seconds=3.0, i_know_the_risk=False, bauds=None, probes=No
                 tried.append({"baud": int(baud), "probe": label, "reply": text[:80]})
                 if not text:
                     continue
+                # 噪声（可打印占比太低）不算命中：多半是波特率不对
+                if _is_noise(text):
+                    tried.append({"baud": int(baud), "probe": label, "noise": True})
+                    continue
+                score = _readability(text)
                 # 设备回"不支持这条命令"（ERR CMD / ERROR）也算"有回应"，
                 # 但**别停在这里** —— 继续试下一条探针，往往能拿到真正的版本号。
                 # （实测：STC8G 对 AT 回 `ERR CMD A`，对 V 才回 `OK VER ...`）
                 looks_error = text.upper().startswith("ERR")
-                if not hit_baud and looks_error:
-                    hit_baud = int(baud)
-                    hit_text = text
-                    hit_kind = "echo-device"
-                    continue
-                if text:
-                    hit_baud = int(baud)
-                    hit_text = text
-                    hit_kind = _kind_from_reply(text, label)
-                    break
-            if hit_baud:
-                break
+                kind_guess = _kind_from_reply(text, label)
+                better = (
+                    best is None
+                    or (best.get("error") and not looks_error)
+                    or (bool(best.get("error")) == bool(looks_error) and score > best.get("score", 0))
+                )
+                if better:
+                    best = {"baud": int(baud), "text": text, "kind": kind_guess,
+                            "score": score, "error": looks_error, "label": label}
+            if best and not best.get("error") and best.get("score", 0) >= 0.9:
+                break       # 已经拿到很干净的回包，不用再往后试
+
+    if best:
+        hit_baud = int(best["baud"])
+        hit_text = best["text"]
+        hit_kind = best["kind"]
+        evidence = {"pattern": _hit_pattern(hit_text), "printable": round(best["score"], 2),
+                    "probe": best["label"]}
+    else:
+        evidence = {}
 
     if hit_baud:
         verdict = hit_kind or "echo-device"
@@ -178,8 +229,12 @@ def probe(cfg, device, seconds=3.0, i_know_the_risk=False, bauds=None, probes=No
         "baud_hit": hit_baud,
         "responded": bool(hit_baud) or bool(banner.get("bytes")),
         "reply": hit_text[:120],
+        # 20:45：baud_hit 必须带证据（哪一个探针、可打印占比、命中模式），
+        # 否则"噪声也算命中"这种错很难被发现
+        "evidence": evidence,
         "risky": bool(i_know_the_risk),
         "tried": tried[:40],
+        "noise_bauds": sorted({item["baud"] for item in tried if item.get("noise")}),
         "note": "" if i_know_the_risk else "探针未开启（默认安全模式，只静听了 banner）",
         "suggest": suggest,
     }

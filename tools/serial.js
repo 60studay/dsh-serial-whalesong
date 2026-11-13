@@ -16,7 +16,7 @@ register({
     schema: {
       type: 'object',
       additionalProperties: false,
-      required: ['ports', 'scenes', 'logRoot'],
+      required: ['ports', 'scenes', 'logRoot', 'directHint'],
       properties: {
         ports: {
           type: 'array',
@@ -37,7 +37,8 @@ register({
           items: {
             type: 'object',
             additionalProperties: false,
-            required: ['name', 'com', 'match', 'baud', 'newline', 'hasProtocol', 'resolved'],
+            required: ['name', 'com', 'match', 'baud', 'newline', 'hasProtocol', 'resolved',
+                       'origin', 'enabled'],
             properties: {
               name: { type: 'string' },
               com: { type: 'string' },
@@ -45,6 +46,8 @@ register({
               baud: { type: 'integer' },
               newline: { type: 'string' },
               hasProtocol: { type: 'boolean' },
+              origin: { type: 'string', description: 'sample = bundled example; user = created by the user or the AI.' },
+              enabled: { type: 'boolean', description: 'Whether this scene is enabled in the current workspace.' },
               resolved: {
                 type: 'object',
                 additionalProperties: false,
@@ -60,6 +63,7 @@ register({
           },
         },
         logRoot: { type: 'string' },
+        directHint: { type: 'string', description: 'Reminder that any port can be used directly, without a scene.' },
       },
     },
     render: (_args, value) => {
@@ -76,13 +80,16 @@ register({
       }
       // 20:50（同步单第 5 件）：把 direct_hint 渲染出来 —— 数据一直有，但没人读，
       // 结果 AI 看不到"不需要场景也能直接发"。
-      if (value.direct_hint) lines.push('<direct>', value.direct_hint, '</direct>');
+      if (value.directHint) lines.push('<direct>', value.directHint, '</direct>');
       if (value.scenes.length === 0) {
         lines.push('<scenes>（protocols 目录下还没有场景）</scenes>');
       } else {
         lines.push('<scenes>');
         for (const scene of value.scenes) {
-          const head = `${scene.name}  →  ${scene.baud || '?'} 8N1`;
+          // 场景来源与启用状态：让 AI 一眼看出"这是示例还是我的"、"现在能不能用"
+          const tag = scene.origin === 'user' ? '[我的]' : '[示例]';
+          const state = scene.enabled ? '' : '（未启用）';
+          const head = `${scene.name} ${tag}${state}  →  ${scene.baud || '?'} 8N1`;
           if (!scene.resolved || scene.resolved.device === '') {
             // 1.34a：**不再判死**。场景只是"长期配置"，不是入场券 ——
             // 解析不出来时把候选口列出来，并给出下一条能直接执行的调用。
@@ -127,6 +134,8 @@ register({
         baud: Number(scene.baud) || 0,
         newline: scene.newline ?? '\\r\\n',
         hasProtocol: Boolean(scene.has_protocol),
+        origin: scene.origin ?? 'sample',
+        enabled: Boolean(scene.enabled),
         resolved: scene.resolved
           ? {
               device: scene.resolved.device ?? '',
@@ -143,6 +152,7 @@ register({
           : {}),
       })),
       logRoot,
+      directHint: data.direct_hint ?? '',
     };
   },
 });

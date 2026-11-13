@@ -468,6 +468,9 @@ def cmd_send(paths, args):
         logger.append("RX", result["rx_text"])
     state.update(port=resolved["device"], baud=int(cfg.get("baud") or 0), scene=scene.name)
 
+    # 20:45：回包像乱码时，直接点出"大概率波特率不对"（别再让人对着乱码猜）
+    garbage_hint = diag.explain_garbage(result.get("rx_text") or "", resolved, cfg, scene.name)
+
     data = {
         "scene": scene.name,
         "command": args.command,
@@ -478,6 +481,7 @@ def cmd_send(paths, args):
         "response": result["rx_text"],
         "response_hex": result["rx_hex"],
         "bytes": result["bytes"],
+        **({"hints": garbage_hint} if garbage_hint else {}),
         "elapsed_ms": result["elapsed_ms"],
         "empty": result["empty"],
     }
