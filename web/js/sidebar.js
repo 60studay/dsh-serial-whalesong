@@ -26,7 +26,9 @@ export function initSidebar(opts) {
   var stopPolling = o.stopPolling || function () {};
 
   /* ① 控制权：四个按钮共用一套处理，动作在 data-action 上 */
-  document.querySelectorAll('#controlbar button').forEach(function (btn) {
+  // 1.112：只绑**带 data-action 的**按钮。状态开关（#controlstate）现在也是 <button>，
+  // 一并绑上会发出 action=undefined 的请求（实测报 "/control 需要一个 action 字段"）。
+  document.querySelectorAll('#controlbar button[data-action]').forEach(function (btn) {
     btn.addEventListener('click', function () {
       post('/control', { action: btn.dataset.action }).then(function (data) {
         // 控制权变化本身由 renderStatus → 轨道统一显示，这里不再往数据区写

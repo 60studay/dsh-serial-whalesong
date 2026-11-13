@@ -431,6 +431,17 @@
     display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
     border-top: 1px solid var(--line); padding-top: 10px;
   }
+  /* 1.112：controlstate 现在是 <button>（点一下切换）。
+     必须显式清掉 button 的默认底色/内边距，否则会和原来的"药丸"样式打架；
+     动画（底色渐变 + pop）原样保留。 */
+  button#controlstate {
+    border: none; cursor: pointer; font-family: inherit; line-height: 1;
+    background: transparent; color: inherit;
+  }
+  button#controlstate:hover { filter: brightness(1.12); }
+  button#controlstate:active { transform: scale(.97); }
+  button#controlstate:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
   #controlstate {
     display: inline-flex; align-items: center; gap: 6px;
     padding: 4px 12px; border-radius: 4px; font-weight: 600; font-size: 13px;

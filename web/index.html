@@ -68,13 +68,13 @@
     </div>
     <div id="controlbar">
       <span class="hint">控制权</span>
-      <span id="controlstate" data-state="human">人工</span>
+      <!-- 1.112：状态本身就是开关（点一下切换人类/AI），省掉两个按钮 -->
+      <button id="controlstate" type="button" data-state="human"
+              role="switch" aria-checked="true" title="点一下切换：人类接管 ⇄ AI 托管">人工</button>
       <!-- 1.23：常显解释改成角标，悬停/聚焦/点击展开（文案由 app.js 按当前状态写进 data-tip） -->
       <span id="controlhint" class="tip" tabindex="0" role="note"
             aria-label="人工控制：AI 不能发命令，你可以直接用串口助手"></span>
-      <span class="sep">|</span>
-      <button class="ghost" data-action="ai"     id="btnAi">交给AI</button>
-      <button class="ghost" data-action="human"  id="btnHuman">人类接管</button>
+
       <!-- 1.100 人机传话：绝不走串口，只进状态轨道 -->
 
     </div>

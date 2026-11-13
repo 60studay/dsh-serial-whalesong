@@ -217,18 +217,20 @@ var countdownTimer = null;
     var el = $('controlstate');
     el.dataset.state = st;
     el.textContent = STATE_LABEL[st] || st;
+    // 开关语义：AI 托管 = 开（checked），人类接管/暂停 = 关
+    if (el.setAttribute) el.setAttribute('aria-checked', st === 'ai' ? 'true' : 'false');
     // 控制权真变了才弹一下（第一次渲染不算）
     if (lastStatus.control !== null && lastStatus.control !== st) pulse(el);
     // 按钮规则：
     //   目标状态 ≠ 当前 → 可用（合法迁移）
     //   目标状态 = 当前 → 也可用，点了给出"已经在你手中"的反馈
     //   其余方向非法 → 禁用并说明原因（不能出现"点了没反应"）
-    $('btnAi').disabled     = false;
+    if ($('btnAi')) $('btnAi').disabled     = false;
     if ($('btnPause')) $('btnPause').disabled = st !== 'ai';
     if ($('btnResume')) $('btnResume').disabled = st !== 'paused';
-    $('btnHuman').disabled  = false;
-    $('btnAi').title     = st === 'ai' ? '已经是 AI 托管' : '';
-    $('btnHuman').title  = st === 'human' ? '已经是人工控制' : '';
+    if ($('btnHuman')) $('btnHuman').disabled  = false;
+    if ($('btnAi')) $('btnAi').title     = st === 'ai' ? '已经是 AI 托管' : '';
+    if ($('btnHuman')) $('btnHuman').title  = st === 'human' ? '已经是人工控制' : '';
     if ($('btnPause')) $('btnPause').title = st === 'ai' ? '' : '只有 AI 托管时才能暂停 AI';
     if ($('btnResume')) $('btnResume').title = st === 'paused' ? '' : '只有已暂停时才能继续 AI';
 
@@ -661,6 +663,25 @@ var startedOnce = false;
     }
     picker.addEventListener('change', refresh);
     refresh();
+  })();
+  // 1.112：状态本身就是开关（点一下切换人类/AI）。原先两个按钮已删，
+  // `data-action` 的点击绑定保留（CLI/别处仍可能造按钮），但这里给开关单独绑。
+  (function controlToggle() {
+    var pill = $('controlstate');
+    if (!pill) return;
+    function flip() {
+      var current = pill.getAttribute('data-state') || 'human';
+      var next = (current === 'ai') ? 'human' : 'ai';   // ai ⇄ 人类；paused 点一下也回 ai
+      post('/control', { action: next }).then(function (data) {
+        if (!data.ok) { pushEvent('bad', '切换失败：' + errLine(data.error)); return; }
+        pushEvent('', next === 'human' ? '人类接管（AI 暂停在这一步）' : '交给 AI（继续）');
+        tick();
+      });
+    }
+    pill.addEventListener('click', flip);
+    pill.addEventListener('keydown', function (event) {
+      if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); flip(); }
+    });
   })();
   consoleView.setupFontZoom();
   notes.bind();
