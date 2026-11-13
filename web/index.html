@@ -139,6 +139,13 @@
       <!-- 1.15：一句话说清"没写死口号也能用"，不做新手引导 -->
       <div class="hint" data-tipify>没写死口号也能用；选过的只存运行期状态（重启仍在），不改 config.json。</div>
       <div class="field">
+        <span>启用的场景（可多选）</span>
+        <!-- 19:50：场景 = 这个设备用哪个口、多少波特率、发什么命令、回什么算正常。
+             默认一个都不启用，只给端口直连；勾上才会出现在 serial_list 里。 -->
+        <div id="sceneGateList" class="gate-list"></div>
+        <div class="hint" data-tipify>场景 = 这个设备用哪个口、多少波特率、发什么命令、回什么算正常。不勾也能用：直接选端口 + 波特率发。</div>
+      </div>
+      <div class="field">
         <span>显示模式</span>
         <div class="radio">
           <label><input type="radio" name="disp" value="text" checked> 文字</label>

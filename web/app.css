@@ -686,3 +686,10 @@
     /* 1.110：高度由 align-self: stretch 决定，和「发送」按钮一样高 */
     align-self: stretch; box-sizing: border-box;
   }
+
+  /* 19:50：场景多选列表 */
+  .gate-list { display: flex; flex-direction: column; gap: 4px; margin: 4px 0; }
+  .gate-list .gate-row {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 13px; cursor: pointer;
+  }

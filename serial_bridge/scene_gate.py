@@ -66,29 +66,24 @@ def _save(runtime_root, data):
             time.sleep(0.01)
 
 
-def _seed_if_new(runtime_root):
-    """第一次用时：把这个 workspace **已经用过**的场景自动算作"接触过"。
+def _migrate(runtime_root):
+    """一次性迁移：`seeded: true` 的旧文件把 enabled 清空。
 
-    依据是 `state/<场景>.json` 存在（真的发过/切过控制权）。
-    从没用过的场景仍然不开放 —— 那正是这条规矩要挡的。
+    早先版本把"已用过的场景"自动当成接触过 —— 一个全新 workspace 里
+    `state/` 有文件就会全开，开关等于没用（测试方 19:40 抓到的正是这个）。
+    现在默认 **一个都不启用**，只保留用户显式勾过的。
     """
-    path = _path(runtime_root)
-    if os.path.isfile(path):
+    data = _load(runtime_root)
+    if not data.get("seeded"):
         return
-    state_dir = os.path.join(runtime_root, "state")
-    names = []
-    if os.path.isdir(state_dir):
-        for name in os.listdir(state_dir):
-            if not name.endswith(".json"):
-                continue
-            if name.endswith(".web.json") or name.startswith("session-"):
-                continue
-            names.append(name[: -len(".json")])
-    _save(runtime_root, {"enabled": sorted(set(names)), "seeded": True})
+    explicit = [n for n in (data.get("explicit") or []) if n]
+    data.pop("seeded", None)
+    data["enabled"] = explicit
+    _save(runtime_root, data)
 
 
 def enabled(runtime_root):
-    _seed_if_new(runtime_root)
+    _migrate(runtime_root)
     return list(_load(runtime_root).get("enabled") or [])
 
 
@@ -101,10 +96,15 @@ def enable(runtime_root, scene, on=True):
     if not name:
         return False
     data = _load(runtime_root)
+    _migrate(runtime_root)
+    data = _load(runtime_root)
     names = [n for n in (data.get("enabled") or []) if n != name]
+    explicit = [n for n in (data.get("explicit") or []) if n != name]
     if on:
         names.append(name)
+        explicit.append(name)
     data["enabled"] = names
+    data["explicit"] = explicit
     _save(runtime_root, data)
     return True
 
@@ -123,3 +123,14 @@ def require(runtime_root, scene):
             "不想用场景也可以直连：serial_send(com=\"COM7\", baud=115200, command=\"AT\")",
         ],
     )
+
+
+def set_enabled(runtime_root, names):
+    """页面多选一次提交：整份替换（并记成用户显式选择）。"""
+    keep = [str(n).strip() for n in (names or []) if str(n).strip()]
+    data = _load(runtime_root)
+    data.pop("seeded", None)
+    data["enabled"] = sorted(set(keep))
+    data["explicit"] = sorted(set(keep))
+    _save(runtime_root, data)
+    return data["enabled"]

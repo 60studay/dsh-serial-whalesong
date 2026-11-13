@@ -536,6 +536,8 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin):
             "reconnect": self.reconnect,
             "select_port": self.select_port,
             "add_note": self.add_note,
+            "scene_gate_state": self.scene_gate_state,
+            "set_scene_gate": self.set_scene_gate,
             "list_notes": self.list_notes,
             "auto_port": self.auto_port,
             "autodetect": self.autodetect,

@@ -12,6 +12,7 @@ import { createConsoleView } from './js/console-view.js';
 import { createFrameView } from './js/frames.js';
 import { initNotes } from './js/notes.js';
 import { initComposer } from './js/composer.js';
+import { initSceneGate } from './js/scenegate.js';
 
 /* 鲸歌网页逻辑 · 收发区 + 规则 + 启动（R2b 第一步之后剩下的部分）。
  * 基础设施在 js/core.js、配色和拖动在 js/layout.js，这里靠 import 用它们。
@@ -657,6 +658,7 @@ var startedOnce = false;
     startPolling();
   const notes = initNotes({ $, post, api, pushEvent, errLine });
   initComposer({ $, post, pushEvent, errLine });
+  initSceneGate({ $, api, post, pushEvent, errLine });
   consoleView.setupFontZoom();
   notes.bind();
   (function bindWait() {

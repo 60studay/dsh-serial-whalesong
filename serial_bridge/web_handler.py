@@ -145,6 +145,8 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     except ValueError:
                         since = None
                 return self._json(self.ctx["poll"](force, since))
+            if path == "/scene-gate":
+                return self._json(self.ctx["scene_gate_state"]())
             if path == "/notes":
                 # 1.100：人机传话。GET 读、POST 写；**绝不走串口**
                 try:
@@ -215,6 +217,8 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 return self._json(self.ctx["wait_for_port"](
                     seconds=float(body.get("seconds") or 30)))
 
+            if path == "/scene-gate":
+                return self._json(self.ctx["set_scene_gate"](body.get("enabled") or []))
             if path == "/notes":
                 return self._json(self.ctx["add_note"](
                     str(body.get("text") or ""),

@@ -53,6 +53,21 @@ class PortMixin(object):
         last = rows[-1]["seq"] if rows else int(since or 0)
         return {"ok": True, "notes": rows, "count": len(rows), "last_seq": last}
 
+    # ── 场景开关（19:50：页面多选）─────────────────────────────
+    def scene_gate_state(self):
+        from .. import scene_gate
+        from ..config import list_scenes
+        scenes = list_scenes(self.paths["common_config"], self.paths["protocol_root"])
+        enabled = set(scene_gate.enabled(self.paths["runtime_root"]))
+        return {"ok": True, "enabled": sorted(enabled),
+                "scenes": [{"name": item["name"], "baud": item.get("baud") or 0,
+                            "enabled": item["name"] in enabled} for item in scenes]}
+
+    def set_scene_gate(self, names):
+        from .. import scene_gate
+        kept = scene_gate.set_enabled(self.paths["runtime_root"], names or [])
+        return {"ok": True, "enabled": kept}
+
     def select_port(self, com):
         """选一个物理口（L1）：只改选择，不立刻重开。
 
