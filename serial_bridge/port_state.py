@@ -189,8 +189,23 @@ def refresh_scene_map(runtime_root, paths):
         return {"updated": 0}
     updated = 0
     mapping = {}
-    for name in sorted(os.listdir(protocol_root)):
-        scene_dir = os.path.join(protocol_root, name)
+    # 20:30：协议根可能是多个（protocols + _dev/protocols），**逐个遍历**
+    roots = [r for r in str(protocol_root or "").split(";") if r.strip()]
+    names = []
+    for base in roots:
+        try:
+            names.extend(os.listdir(base))
+        except OSError:
+            continue
+    for name in sorted(set(names)):
+        scene_dir = ""
+        for base in roots:
+            candidate = os.path.join(base, name)
+            if os.path.isdir(candidate):
+                scene_dir = candidate
+                break
+        if not scene_dir:
+            continue
         if not os.path.isdir(scene_dir):
             continue
         try:

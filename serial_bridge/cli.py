@@ -549,6 +549,19 @@ def build_parser():
                            help="允许发只读探针（AT/V/ABCD/AA55）；不发配置类命令")
     probe_cmd.set_defaults(func=cli_misc.cmd_probe_novel)
 
+    create = sub.add_parser("scene-create", help="新建一个场景（AI/用户都能用）")
+    create.add_argument("--scene", required=True)
+    create.add_argument("--baud", type=int, required=True)
+    create.add_argument("--com", default="")
+    create.add_argument("--match", default="")
+    create.add_argument("--match-location", dest="match_location", default="")
+    create.add_argument("--protocol", default="")
+    create.add_argument("--newline", default="\r\n")
+    create.add_argument("--actor", default="human")
+    create.add_argument("--overwrite", action="store_true")
+    create.add_argument("--force-sample", dest="force_sample", action="store_true")
+    create.set_defaults(func=cli_misc.cmd_scene_create)
+
     gate = sub.add_parser("scene-enable", help="开放/关闭一个场景（默认不开放）")
     gate.add_argument("--scene", required=True)
     gate.add_argument("--off", action="store_true")
@@ -631,6 +644,7 @@ def main(argv=None):
         # 1.100 人机传话（绝不走串口）
         "say": cli_misc.cmd_say,
         "scene-enable": cmd_scene_enable,
+        "scene-create": cli_misc.cmd_scene_create,
         "probe-novel": cli_misc.cmd_probe_novel,
         "notes": cli_misc.cmd_notes,
     }[args.action_name]

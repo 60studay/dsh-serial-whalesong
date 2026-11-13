@@ -101,13 +101,29 @@ class Scene(object):
         return self.cfg.get("watch") or {}
 
 
+def _as_roots(protocol_root):
+    """协议根可以是**一个目录**，也可以是目录列表（20:30 多根：protocols + _dev/protocols）。"""
+    if isinstance(protocol_root, (list, tuple)):
+        return [str(r) for r in protocol_root if str(r or "").strip()]
+    text = str(protocol_root or "")
+    if ";" in text:
+        return [part for part in text.split(";") if part.strip()]
+    return [text] if text.strip() else []
+
+
 def load_scene(common_path, protocol_root, name):
     common = read_json(common_path, {}) or {}
     safe = str(name or "").strip()
     if not safe or "/" in safe or "\\" in safe or safe in (".", ".."):
         raise BridgeError("scene_missing", "场景名不合法：%r" % name)
-    scene_dir = os.path.join(protocol_root, safe)
-    if not os.path.isdir(scene_dir):
+    roots = _as_roots(protocol_root)
+    scene_dir = ""
+    for base in roots:
+        candidate = os.path.join(base, safe)
+        if os.path.isdir(candidate):
+            scene_dir = candidate
+            break
+    if not scene_dir:
         raise BridgeError(
             "scene_missing",
             "场景不存在：%s" % safe,
@@ -120,13 +136,21 @@ def load_scene(common_path, protocol_root, name):
 
 def list_scenes(common_path, protocol_root):
     common = read_json(common_path, {}) or {}
-    try:
-        entries = sorted(os.listdir(protocol_root))
-    except OSError:
-        return []
+    seen = set()
+    entries = []
+    for base in _as_roots(protocol_root):
+        try:
+            names = sorted(os.listdir(base))
+        except OSError:
+            continue
+        for name in names:
+            if name in seen:
+                continue          # 同名时前面的根优先
+            seen.add(name)
+            entries.append((base, name))
     scenes = []
-    for entry in entries:
-        directory = os.path.join(protocol_root, entry)
+    for base, entry in entries:
+        directory = os.path.join(base, entry)
         if not os.path.isdir(directory):
             continue
         scene_cfg = read_json(os.path.join(directory, "config.json"), {}) or {}

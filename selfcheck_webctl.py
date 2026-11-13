@@ -40,8 +40,10 @@ def main():
     from serial_bridge.errors import BridgeError
 
     paths = _paths()
-    real_scenes = [d for d in os.listdir(paths["protocol_root"])
-                   if os.path.isdir(os.path.join(paths["protocol_root"], d))]
+    # 20:30：protocol_root 现在是"以 ; 分隔的多个根"，不能再直接 listdir
+    from serial_bridge.config import list_scenes as _list_scenes
+    real_scenes = [item["name"] for item in
+                   _list_scenes(paths["common_config"], paths["protocol_root"])]
     print("using protocol_root=%s（%d 个场景）" % (paths["protocol_root"], len(real_scenes)))
 
     print("\n[1] 真实环境：多场景时必须给出可操作的错误，而不是崩")

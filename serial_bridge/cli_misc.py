@@ -5,6 +5,7 @@
 和"发送主链路"没有共享逻辑，搬出来最省事、风险最低。
 """
 
+import io
 import os
 import time
 
@@ -14,6 +15,9 @@ from .cli_base import _coerce, _ok, _scene
 from .log import Logger
 from .cli_forward import _session_http
 from .errors import BridgeError
+
+# 插件根（建场景时要写到 <root>/protocols）
+BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 from .state import SharedState
 
 
@@ -142,3 +146,81 @@ def cmd_watch(paths, args):
 
 
 # ── 入口 ────────────────────────────────────────────────────────────────────
+
+
+def cmd_scene_create(paths, args):
+    """给 AI / 用户留的建场景通道（20:30）。
+
+    AI 和用户聊出一个新设备 → 当场记成场景 → 下次不用再问一遍。
+    这就是"知识沉淀"：用户说过的，能存下来。
+
+    写到 `protocols/`（`origin=user`），并**自动启用**（用户认可了才建）。
+    同名已存在默认拒绝；要覆盖必须 `--overwrite`，且**sample 不许直接覆盖**。
+    """
+    import json as _json
+    import os as _os
+
+    from . import scene_gate
+    from .errors import BridgeError
+
+    name = str(args.scene or "").strip()
+    if not name:
+        raise BridgeError("config", "场景名不能为空")
+    baud = int(getattr(args, "baud", 0) or 0)
+    if baud <= 0:
+        raise BridgeError("config", "要给波特率，例如 --baud 115200")
+
+    primary = _os.path.join(BASE, "protocols")
+    target = _os.path.join(primary, name)
+    if _os.path.isdir(target) and not getattr(args, "overwrite", False):
+        raise BridgeError(
+            "scene_exists",
+            "场景「%s」已经存在，没有覆盖。" % name,
+            hint=["要覆盖请加 --overwrite", "或者换个名字"],
+        )
+    if _os.path.isdir(target) and getattr(args, "overwrite", False):
+        # sample 不许被直接覆盖：先改名/复制成自己的
+        cfg_path = _os.path.join(target, "config.json")
+        try:
+            with io.open(cfg_path, encoding="utf-8-sig") as handle:
+                old = _json.load(handle)
+        except Exception:
+            old = {}
+        if str(old.get("origin") or "sample") == "sample" and not getattr(args, "force_sample", False):
+            raise BridgeError(
+                "config",
+                "「%s」是随插件带的示例场景，不能直接覆盖。" % name,
+                hint=["换个名字（推荐）", "或加 --force-sample 明确覆盖示例"],
+            )
+
+    _os.makedirs(target, exist_ok=True)
+    cfg = {
+        "com": str(getattr(args, "com", "") or ""),
+        "baud": baud,
+        "newline": str(getattr(args, "newline", "\r\n") or "\r\n"),
+        "origin": "user",
+    }
+    if getattr(args, "match_location", ""):
+        cfg["match_location"] = str(args.match_location)
+    if getattr(args, "match", ""):
+        cfg["match"] = str(args.match)
+    with io.open(_os.path.join(target, "config.json"), "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(_json.dumps(cfg, ensure_ascii=False, indent=2) + "\n")
+
+    note = str(getattr(args, "protocol", "") or "").strip() or "（还没有写下设备说明）"
+    with io.open(_os.path.join(target, "protocol.md"), "w", encoding="utf-8", newline="\n") as handle:
+        handle.write("# %s\n\n" % name)
+        handle.write("> 这个场景是 %s 建的（origin=user），升级插件不会覆盖它。\n\n" % (
+            "AI" if str(getattr(args, "actor", "") or "").lower() == "ai" else "用户"))
+        handle.write("## 为什么建它 / 这设备是什么\n\n%s\n" % note)
+
+    enabled = scene_gate.enable(paths["runtime_root"], name, on=True)
+    resolved = ""
+    try:
+        from .ports import resolve_port
+        resolved = str(resolve_port(dict(cfg)).get("device") or "")
+    except Exception:
+        resolved = ""
+    return _ok({"scene": name, "path": target, "enabled": bool(enabled),
+                "resolved": resolved, "origin": "user",
+                "next": "现在可以直接发：serial_send(scene=\"%s\", command=\"AT\")" % name})

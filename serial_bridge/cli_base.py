@@ -61,9 +61,22 @@ def _paths():
     """
     common_path = os.path.join(BASE, "config.json")
     common = read_json(common_path, {}) or {}
-    protocol_root = (os.environ.get("SERIAL_BRIDGE_PROTO_DIR")
+    # 20:30：协议根可以是**多个**目录（用 ; 分隔）：
+    #   protocols/ + _dev/protocols（本地私有场景，不进 npm 包）
+    # 顺序 = 优先顺序：前面的根里同名场景优先。
+    _primary_root = (os.environ.get("SERIAL_BRIDGE_PROTO_DIR")
                      or common.get("protocol_root")
                      or os.path.join(BASE, "protocols"))
+    _roots = []
+    env_roots = os.environ.get("SERIAL_BRIDGE_PROTOCOL_ROOTS", "")
+    if env_roots.strip():
+        _roots = [r for r in env_roots.split(";") if r.strip()]
+    else:
+        _roots = [_primary_root]
+        _dev = os.path.join(BASE, "_dev", "protocols")
+        if os.path.isdir(_dev):
+            _roots.append(_dev)      # 本地开发用的私有场景；打包已排除，别人机器上没有
+    protocol_root = ";".join(_roots)
     log_root = (os.environ.get("SERIAL_BRIDGE_LOG_DIR")
                 or common.get("log_root")
                 or default_log_root())
@@ -71,7 +84,8 @@ def _paths():
                     or common.get("runtime_root")
                     or os.path.join(log_root, ".runtime"))
     return {
-        "protocol_root": protocol_root,
+        "protocol_root": protocol_root,            # 以 ; 分隔的多个根
+        "protocol_roots": _roots,
         "common_config": common_path,
         "log_root": log_root,
         "runtime_root": runtime_root,

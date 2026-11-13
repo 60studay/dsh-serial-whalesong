@@ -26,6 +26,7 @@ import { register as registerProbeTools } from './tools/probe.js';
 import { register as registerControlTools } from './tools/control.js';
 import { register as registerDaemonTools } from './tools/daemon.js';
 import { register as registerWebTools } from './tools/web.js';
+import { register as registerSceneTools } from './tools/scene.js';
 
 const execFileAsync = promisify(execFile);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -239,6 +240,7 @@ export function apply(ctx, config = {}) {
   registerControlTools(toolCtx);
   registerDaemonTools(toolCtx);
   registerWebTools(toolCtx);
+registerSceneTools(toolCtx);
 
   // 设置页那一个开关的后端入口（没有 webServer 的宿主里自动跳过）。
   registerPrefsApi(ctx, { runCli });
