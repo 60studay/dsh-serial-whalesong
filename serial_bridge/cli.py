@@ -525,6 +525,20 @@ def build_parser():
                            help="允许发只读探针（AT/V/ABCD/AA55）；不发配置类命令")
     probe_cmd.set_defaults(func=cli_misc.cmd_probe_novel)
 
+    update = sub.add_parser("scene-update", help="改场景：命令表增删改 / 追加说明")
+    update.add_argument("--scene", required=True)
+    update.add_argument("--command-set", dest="command_set", default="")
+    update.add_argument("--command-upsert", dest="command_upsert", default="")
+    update.add_argument("--command-delete", dest="command_delete", default="")
+    update.add_argument("--protocol-append", dest="protocol_append", default="")
+    update.add_argument("--note", default="")
+    update.set_defaults(func=cli_misc.cmd_scene_update)
+
+    delete = sub.add_parser("scene-delete", help="删场景（示例要 --force；user 进 .trash）")
+    delete.add_argument("--scene", required=True)
+    delete.add_argument("--force", action="store_true")
+    delete.set_defaults(func=cli_misc.cmd_scene_delete)
+
     create = sub.add_parser("scene-create", help="新建一个场景（AI/用户都能用）")
     create.add_argument("--scene", required=True)
     create.add_argument("--baud", type=int, required=True)
@@ -621,6 +635,8 @@ def main(argv=None):
         "say": cli_misc.cmd_say,
         "scene-enable": cmd_scene_enable,
         "scene-create": cli_misc.cmd_scene_create,
+        "scene-update": cli_misc.cmd_scene_update,
+        "scene-delete": cli_misc.cmd_scene_delete,
         "probe-novel": cli_misc.cmd_probe_novel,
         "notes": cli_misc.cmd_notes,
     }[args.action_name]

@@ -10,6 +10,7 @@
 （`serial_list` / `serial_info`），**加字段可以，改名要同时改 schema 和自检**。
 """
 
+import io
 import os
 
 from .cli_base import _ok, _scene
@@ -88,6 +89,16 @@ def cmd_scan(paths, args):
         "ports": ports, "scenes": scenes, "log_root": paths["log_root"]})
 
 
+def _scene_commands(scene):
+    try:
+        from . import commands_table
+        path = os.path.join(scene.dir, "protocol.md")
+        with io.open(path, encoding="utf-8") as handle:
+            return commands_table.parse_commands(handle.read())
+    except Exception:
+        return []
+
+
 def cmd_info(paths, args):
     scene = _scene(paths, args.scene)
     # 看这个场景的档案 = 要用它 → 自动开放（A4 的隐式开放路径）
@@ -114,6 +125,8 @@ def cmd_info(paths, args):
                                         (resolved or {}).get("device")),
         "newline": cfg.get("newline") if cfg.get("newline") is not None else "\\r\\n",
         "protocol": scene.protocol_text(),
+        # 23:50：结构化命令表（唯一权威），AI 直接读这个
+        "commands": _scene_commands(scene),
         "protocol_path": scene.protocol_path,
         "resolved": resolved,
         "resolve_error": resolve_error,

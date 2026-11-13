@@ -1,0 +1,204 @@
+# -*- coding: utf-8 -*-
+"""场景的**结构化命令表**（23:50 用户提的那条：命令删了/改意思了怎么办）。
+
+## 为什么不是"append 一段文字"
+
+用户原话：「假如以前有的命令删除了，或者更改意思了，修改好吗？我看你说的增量怕是不好修改。」
+
+他说得对：命令**新增**用追加没问题，但**删掉**或**改语义**时，追加会留下
+"旧命令还在、新命令也在"，AI 反而更迷惑。所以命令表必须是**唯一一份、可增删改**的。
+
+## 存哪儿
+
+`protocol.md` 里固定一块（唯一权威）：
+
+```
+```commands
+# id | 命令 | 说明 | 期望回应
+stop   | X     | 立即停车 | OK
+```
+
+外面的人读 `serial_info` 时看到的就是这张表。
+
+## 怎么改
+
+`update_commands(scene_dir, set=..., upsert=..., delete=...)` —— 四个操作互斥：
+- `command_set`     整表替换（协议大改时用）
+- `command_upsert`  按 id 覆盖/新增（改意思用这个）
+- `command_delete`  删一行
+- 每次都往 `protocol.md` 末尾写一条**变更记录**（只记动作，不保留旧表）
+
+散文（坑、经验）仍用 append，两者不冲突。
+"""
+
+import io
+import os
+import time
+
+BEGIN = "```commands"
+END = "```"
+CHANGELOG_HEAD = "## 变更记录"
+
+
+def _read(path):
+    try:
+        with io.open(path, encoding="utf-8") as handle:
+            return handle.read()
+    except (OSError, ValueError):
+        return ""
+
+
+def _write(path, text):
+    with io.open(path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(text)
+
+
+def _blocks(text):
+    """按行扫出所有 ```commands 块：返回 [(起行号, 止行号)]（含首尾两行）。"""
+    lines = (text or "").splitlines()
+    spans = []
+    index = 0
+    while index < len(lines):
+        if lines[index].strip().startswith(BEGIN):
+            close = index + 1
+            while close < len(lines) and lines[close].strip() != END:
+                close += 1
+            if close < len(lines):
+                spans.append((index, close))
+                index = close + 1
+                continue
+        index += 1
+    return spans
+
+
+def _split(text):
+    """返回 (前面, 命令表行列表, 后面)；没有命令表就返回 (text, None, "")。"""
+    lines = (text or "").splitlines()
+    spans = _blocks(text)
+    if not spans:
+        return text, None, ""
+    first, last = spans[0]
+    head = "\n".join(lines[:first])
+    body = lines[first + 1:last]
+    tail = "\n".join(lines[last + 1:])
+    return head, body, tail
+
+
+def parse_commands(text):
+    """把命令表解析成 [{'id','cmd','note','expect'}]。"""
+    _head, rows, _tail = _split(text or "")
+    if rows is None:
+        return []
+    out = []
+    for line in rows:
+        raw = line.strip()
+        if not raw or raw.startswith("#"):
+            continue
+        parts = [part.strip() for part in raw.split("|")]
+        while len(parts) < 4:
+            parts.append("")
+        out.append({"id": parts[0], "cmd": parts[1], "note": parts[2], "expect": parts[3]})
+    return out
+
+
+def _render(rows):
+    lines = [BEGIN, "# id | 命令 | 说明 | 期望回应"]
+    for row in rows:
+        lines.append("%s | %s | %s | %s" % (row.get("id", ""), row.get("cmd", ""),
+                                            row.get("note", ""), row.get("expect", "")))
+    lines.append(END)
+    return "\n".join(lines)
+
+
+def _stamp():
+    return time.strftime("%Y-%m-%d %H:%M")
+
+
+def _log(scene_dir, line):
+    path = os.path.join(scene_dir, "protocol.md")
+    text = _read(path)
+    if CHANGELOG_HEAD not in text:
+        text = text.rstrip() + "\n\n" + CHANGELOG_HEAD + "\n"
+    text = text.rstrip() + "\n- %s  %s\n" % (_stamp(), line)
+    _write(path, text)
+
+
+def _collapse(text):
+    """只保留第一个 ```commands 块（早期 bug 会留下重复/空块）。"""
+    lines = (text or "").splitlines()
+    spans = _blocks(text)
+    if len(spans) <= 1:
+        return text
+    drop = set()
+    for first, last in spans[1:]:
+        for index in range(first, last + 1):
+            drop.add(index)
+    kept = [line for index, line in enumerate(lines) if index not in drop]
+    return "\n".join(kept)
+
+
+def update_commands(scene_dir, set_rows=None, upsert=None, delete=None, note=""):
+    """四个操作只做一种；返回 (新的行列表, 变更说明)。"""
+    path = os.path.join(scene_dir, "protocol.md")
+    text = _read(path)
+    head, rows, tail = _split(text)
+    current = parse_commands(text)
+
+    if set_rows is not None:
+        current = []
+        for row in set_rows:
+            current.append({"id": str(row.get("id") or "").strip(),
+                            "cmd": str(row.get("cmd") or "").strip(),
+                            "note": str(row.get("note") or "").strip(),
+                            "expect": str(row.get("expect") or "").strip()})
+        action = "command_set：整表替换（%d 条）" % len(current)
+    elif upsert:
+        index = {row["id"]: pos for pos, row in enumerate(current)}
+        changed = []
+        for item in upsert:
+            wanted = {"id": str(item.get("id") or "").strip(),
+                      "cmd": str(item.get("cmd") or "").strip(),
+                      "note": str(item.get("note") or "").strip(),
+                      "expect": str(item.get("expect") or "").strip()}
+            if not wanted["id"]:
+                continue
+            if wanted["id"] in index:
+                pos = index[wanted["id"]]
+                old = current[pos]
+                merged = {"id": wanted["id"],
+                          "cmd": wanted["cmd"] or old.get("cmd", ""),
+                          "note": wanted["note"] or old.get("note", ""),
+                          "expect": wanted["expect"] or old.get("expect", "")}
+                current[pos] = merged
+                changed.append("改 %s（说明：%s）" % (wanted["id"], merged["note"]))
+            else:
+                current.append(wanted)
+                index[wanted["id"]] = len(current) - 1
+                changed.append("加 %s（%s）" % (wanted["id"], wanted["note"] or wanted["cmd"]))
+        action = "command_upsert：" + "；".join(changed) if changed else "command_upsert：无变化"
+    elif delete:
+        wanted = {str(name).strip() for name in delete if str(name).strip()}
+        kept = [row for row in current if row["id"] not in wanted]
+        removed = [row["id"] for row in current if row["id"] in wanted]
+        current = kept
+        action = "command_delete：%s（已移除）" % "、".join(removed) if removed else "command_delete：没找到"
+    else:
+        return current, "没有要改的"
+
+    if note:
+        action += "  备注：%s" % note
+
+    new_block = _render(current)
+    lines = text.splitlines()
+    spans = _blocks(text)
+    if not spans:
+        body = text.rstrip() + "\n\n" + new_block + "\n"
+        _write(path, body)
+    else:
+        first, last = spans[0]
+        rest = [line for index, line in enumerate(lines)
+                if index < first or index > last]
+        _write(path, "\n".join(rest[:first] + new_block.splitlines() + rest[first:]))
+    _write(path, _collapse(_read(path)))
+    _log(scene_dir, action)
+    return current, action

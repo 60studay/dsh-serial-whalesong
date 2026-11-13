@@ -224,3 +224,87 @@ def cmd_scene_create(paths, args):
     return _ok({"scene": name, "path": target, "enabled": bool(enabled),
                 "resolved": resolved, "origin": "user",
                 "next": "现在可以直接发：serial_send(scene=\"%s\", command=\"AT\")" % name})
+
+
+def cmd_scene_update(paths, args):
+    """改一个场景（23:50 / 组 2 第 7 件）：命令表可增删改，散文只能追加。"""
+    from . import commands_table
+    from .config import load_scene
+    from .errors import BridgeError
+
+    scene = load_scene(paths["common_config"], paths["protocol_root"], args.scene)
+    scene_dir = scene.dir
+
+    rows = None
+    if getattr(args, "command_set", ""):
+        import json as _json
+        rows = _json.loads(args.command_set)
+    upsert = None
+    if getattr(args, "command_upsert", ""):
+        import json as _json
+        upsert = _json.loads(args.command_upsert)
+    delete = None
+    if getattr(args, "command_delete", ""):
+        delete = [part.strip() for part in args.command_delete.split(",") if part.strip()]
+
+    action = ""
+    if rows is not None or upsert or delete:
+        current, action = commands_table.update_commands(
+            scene_dir, set_rows=rows, upsert=upsert, delete=delete,
+            note=str(getattr(args, "note", "") or ""))
+    if getattr(args, "protocol_append", ""):
+        path = os.path.join(scene_dir, "protocol.md")
+        with io.open(path, "a", encoding="utf-8", newline="\n") as handle:
+            handle.write("\n" + str(args.protocol_append).rstrip() + "\n")
+        action = (action + "；" if action else "") + "protocol_append：追加一段说明"
+    if not action:
+        raise BridgeError("config", "要给一个操作：--command-set / --command-upsert / "
+                                    "--command-delete / --protocol-append")
+
+    from . import commands_table as _tables
+    with io.open(os.path.join(scene_dir, "protocol.md"), encoding="utf-8") as handle:
+        commands = _tables.parse_commands(handle.read())
+    return _ok({"scene": args.scene, "action": action, "commands": commands,
+                "path": scene_dir})
+
+
+def cmd_scene_delete(paths, args):
+    """删一个场景（组 2 第 5 件）：示例拒绝删；user 场景进 protocols/.trash/ 留 7 天。"""
+    import shutil
+    from .errors import BridgeError
+    from .scene_gate import DEFAULT_SCENE
+
+    name = str(args.scene or "").strip()
+    if name == DEFAULT_SCENE:
+        raise BridgeError("config", "「%s」是兜底场景，不能删。" % name,
+                          hint=["要清空配置可以直接改它的 config.json"])
+    primary = os.path.join(BASE, "protocols")
+    target = os.path.join(primary, name)
+    if not os.path.isdir(target):
+        raise BridgeError("scene_missing", "场景不存在：%s" % name)
+    try:
+        import json as _json
+        with io.open(os.path.join(target, "config.json"), encoding="utf-8-sig") as handle:
+            cfg = _json.load(handle)
+    except Exception:
+        cfg = {}
+    origin = str(cfg.get("origin") or "sample")
+    if origin != "user" and not getattr(args, "force", False):
+        raise BridgeError(
+            "config",
+            "「%s」是随插件带的示例，不能直接删。" % name,
+            hint=["先「复制成我的」（scene-create 同名不同名皆可），再删那个",
+                  "或加 --force 明确删示例"])
+    trash = os.path.join(primary, ".trash")
+    os.makedirs(trash, exist_ok=True)
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    dest = os.path.join(trash, "%s-%s" % (name, stamp))
+    shutil.move(target, dest)
+    # 顺手把它从 gate 里摘掉
+    try:
+        from . import scene_gate
+        scene_gate.enable(paths["runtime_root"], name, on=False)
+    except Exception:
+        pass
+    return _ok({"scene": name, "deleted": True, "trashed_to": dest,
+                "note": "放进 .trash，7 天后可手动清理"})
