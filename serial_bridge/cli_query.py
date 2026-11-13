@@ -21,6 +21,15 @@ from .state import SharedState
 from .transport import describe_transport
 
 
+def _scene_enabled(paths, name):
+    """场景是否已开放（A4）：未开放的场景在 serial_list 里标成「未启用」。"""
+    try:
+        from . import scene_gate
+        return scene_gate.is_enabled(paths["runtime_root"], name)
+    except Exception:
+        return False
+
+
 def cmd_scan(paths, args):
     ports = scan_ports()
     scenes = list_scenes(paths["common_config"], paths["protocol_root"])
@@ -47,14 +56,27 @@ def cmd_scan(paths, args):
     except Exception:
         for scene in scenes:
             scene.setdefault("candidates", [])
+    except Exception:
+        for scene in scenes:
+            scene.setdefault("candidates", [])
+    # A4：场景默认不开放 —— 这里标出「已开放 / 未启用」
+    for _item in (scenes or []):
+        if isinstance(_item, dict):
+            _item["enabled"] = _scene_enabled(paths, _item.get("name") or "")
     return _ok({
         # A4：先告诉调用方"端口就能直接发，不需要场景"——场景只是可选的知识包
         "direct_hint": "任一端口都能直接发：serial_send(com=\"COM7\", baud=115200, command=\"AT\")，不需要场景",
-"ports": ports, "scenes": scenes, "log_root": paths["log_root"]})
+        "ports": ports, "scenes": scenes, "log_root": paths["log_root"]})
 
 
 def cmd_info(paths, args):
     scene = _scene(paths, args.scene)
+    # 看这个场景的档案 = 要用它 → 自动开放（A4 的隐式开放路径）
+    try:
+        from . import scene_gate
+        scene_gate.enable(paths["runtime_root"], scene.name, on=True)
+    except Exception:
+        pass
     cfg = scene.cfg
     resolved = None
     resolve_error = None

@@ -5,7 +5,12 @@
     {
       "id": "hc05",
       "name": "HC-05 / HC-06 蓝牙串口模块",
-      "aliases": ["HC05", "HC-06", "蓝牙透传", "hc05V2.3_le"],
+      "aliases": [
+        "HC05",
+        "HC-06",
+        "蓝牙透传",
+        "hc05V2.3_le"
+      ],
       "file": "hc05/protocol.md",
       "bus": "uart",
       "modes": "AT 模式（KEY 上电） / 数据透传模式",
@@ -15,12 +20,22 @@
       "status": "tested",
       "tested_at": "2026-11-09",
       "tested_note": "两块 hc05V2.3_le 克隆板，主从配对实测通",
-      "source": "https://cloud.tencent.cn/developer/article/2497827"
+      "source": "https://cloud.tencent.cn/developer/article/2497827",
+      "baud": {
+        "default": 38400,
+        "config": 38400,
+        "note": "AT 波特率跟随 AT+UART；出厂 38400，克隆版常见 115200"
+      }
     },
     {
       "id": "jdy41",
       "name": "JDY-41（2.4G 无线串口，不是蓝牙）",
-      "aliases": ["JDY-41", "JDY41", "2.4G串口模块", "2.4G透传"],
+      "aliases": [
+        "JDY-41",
+        "JDY41",
+        "2.4G串口模块",
+        "2.4G透传"
+      ],
       "file": "jdy41/protocol.md",
       "bus": "uart",
       "modes": "配置(CS=L,SET=L) / 透传(CS=L,SET=悬空) / 遥控(C0~C7,CS=H)",
@@ -30,12 +45,22 @@
       "status": "unverified",
       "tested_at": null,
       "tested_note": "来自官方 V5 手册（本地资料），本机未实测",
-      "source": "E:\\资料\\模块\\JDY-41(2.4G通信)\\81072-JDY-41 2.4G无线串口模块\\JDY-41-V5版本手册\\JDY-41手册-V5版本.pdf"
+      "source": "E:\\资料\\模块\\JDY-41(2.4G通信)\\81072-JDY-41 2.4G无线串口模块\\JDY-41-V5版本手册\\JDY-41手册-V5版本.pdf",
+      "baud": {
+        "default": 9600,
+        "config": 9600,
+        "note": "配置态 9600 8N1；透传波特率由配置字节决定，用户实测另一工程用 38400"
+      }
     },
     {
       "id": "esp01",
       "name": "ESP8266 / ESP-01（AT 固件）",
-      "aliases": ["ESP8266", "ESP-01", "ESP01", "安信可"],
+      "aliases": [
+        "ESP8266",
+        "ESP-01",
+        "ESP01",
+        "安信可"
+      ],
       "file": "esp01/protocol.md",
       "bus": "uart",
       "modes": "AT 固件模式（默认） / 透传模式",
@@ -50,7 +75,14 @@
     {
       "id": "jdy",
       "name": "JDY 系列蓝牙（JDY-31 / JDY-23 / JDY-16 / JDY-40）",
-      "aliases": ["JDY-31", "JDY-23", "JDY-16", "JDY-40", "JDY31", "蓝牙SPP"],
+      "aliases": [
+        "JDY-31",
+        "JDY-23",
+        "JDY-16",
+        "JDY-40",
+        "JDY31",
+        "蓝牙SPP"
+      ],
       "file": "jdy/protocol.md",
       "bus": "uart",
       "modes": "上电即 AT（无按键）；被连接后转透传",
@@ -65,7 +97,13 @@
     {
       "id": "gps-nmea",
       "name": "GPS / 北斗模块（NMEA 0183 输出）",
-      "aliases": ["NEO-6M", "ATGM336H", "NMEA", "GPS", "北斗"],
+      "aliases": [
+        "NEO-6M",
+        "ATGM336H",
+        "NMEA",
+        "GPS",
+        "北斗"
+      ],
       "file": "gps-nmea/protocol.md",
       "bus": "uart",
       "modes": "上电即周期输出 ASCII 语句，无需命令",
@@ -80,7 +118,12 @@
     {
       "id": "modbus-rtu",
       "name": "Modbus RTU 从站（通用）",
-      "aliases": ["Modbus", "RTU", "ModbusRTU", "485"],
+      "aliases": [
+        "Modbus",
+        "RTU",
+        "ModbusRTU",
+        "485"
+      ],
       "file": "modbus-rtu/protocol.md",
       "bus": "uart(rs485)",
       "modes": "主从问答，无主动上报",
@@ -91,6 +134,23 @@
       "tested_at": null,
       "tested_note": "Modbus 规范通用帧格式，本机未实测",
       "source": "https://cms.media.wilo.com/cdndoc/wilo251750/3539113/wilo251750.pdf"
+    },
+    {
+      "id": "nrf24l01-bridge",
+      "name": "USB 转 NRF24L01 串口桥（CH340T + 未标 MCU）",
+      "aliases": [
+        "NRF24L01",
+        "NRF2401",
+        "2.4G 串口桥",
+        "USB转NRF"
+      ],
+      "file": "nrf24l01-bridge/protocol.md",
+      "bus": "uart",
+      "modes": "未知（疑透传 / 私有协议）",
+      "probe": "",
+      "expect": "",
+      "verified": false,
+      "note": "实测：CH340(1A86:7523)，上电无 banner、无回声、AT/二进制帧头全无回应（9600~115200）。静默是预期——大概率透传，需要 NRF 对端才能验。别据此判定硬件损坏。"
     }
   ]
 }

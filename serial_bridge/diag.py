@@ -79,8 +79,33 @@ def diagnose_moved_device(cfg, device):
     )
 
 
-def explain_no_response(exc, resolved, cfg):
+def explain_no_response(exc, resolved, cfg, *words):
+    """设备不回话时：本机同型号口 + **设备知识里常用的波特率**（来自 packs，不硬编码）。"""
     """设备不回话时，把"本机还有哪些同型号口、各自在哪个位置"补进提示。"""
+    # ① 波特率：从 packs 查"这类设备常用多少"，并给一条可直接执行的调用
+    try:
+        from . import packs
+        device = str((resolved or {}).get("device") or "")
+        current_baud = int((cfg or {}).get("baud") or 0)
+        values, note = packs.baud_candidates(*[w for w in words if w], device)
+        others = [v for v in values if v and v != current_baud]
+        if others:
+            exc.hint = list(exc.hint or []) + [
+                "设备可能在别的波特率（%s）：%s" % ("/".join(str(v) for v in others), note or "见 packs"),
+                "直接试：%s" % packs.direct_call(device, others[0]),
+            ]
+    except Exception:
+        pass
+
+    # 扩展坞提示（19:45）：location 形如 `1-3.1` = 挂在 HUB 上；枚举不稳时建议直插
+    try:
+        loc = str((resolved or {}).get("location") or "")
+        if "." in loc:
+            exc.hint = list(exc.hint or []) + [
+                "这个口在扩展坞/HUB 上（USB 位置 %s）：若枚举不稳、掉字节，先直插主板 USB 口" % loc]
+    except Exception:
+        pass
+
     try:
         from .ports import same_model_with_locations, same_model_ports
         device = str((resolved or {}).get("device") or "")

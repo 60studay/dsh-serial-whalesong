@@ -157,8 +157,10 @@ def probe(cfg, device, seconds=3.0, i_know_the_risk=False, bauds=None, probes=No
 
     if hit_baud:
         verdict = hit_kind or "echo-device"
-        suggest = ["用这个波特率 %d 发正式命令" % hit_baud,
-                   "把它写进场景 config.json 的 baud"]
+        # 建议里给**可直接执行的一条调用**，别只给文案（测试方 19:45）
+        from . import packs as _packs
+        suggest = ["用这个波特率发正式命令：%s" % _packs.direct_call(device, hit_baud, "V"),
+                   "把它写进场景配置的 baud（或直接用上面的 com+baud 发）"]
     elif not i_know_the_risk:
         verdict = "transparent-silent" if banner.get("bytes") == 0 else "echo-device"
         suggest = ["探针默认关闭：确认风险后加 --i-know-the-risk 才会真的发 AT/V",

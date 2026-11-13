@@ -79,6 +79,7 @@ def _require_reply(data, cfg):
         return data
     # 1.104 路线②：发送成功但一个字都没回 —— 先看设备是不是搬口了
     try:
+        _scene_name = str(cfg.get("_scene") or "")
         diag.diagnose_moved_device(cfg, data.get("port") or "")
     except BridgeError as inner:
         if inner.kind == "location_changed_maybe":
@@ -130,6 +131,16 @@ def _forward_to_daemon(paths, scene_name, command, actor, no_wait=False):
 
 
 
+def cmd_scene_enable(paths, args):
+    """开放/关闭一个场景（A4）。默认不开放，用到才开放。"""
+    from . import scene_gate
+    on = not bool(getattr(args, "off", False))
+    ok = scene_gate.enable(paths["runtime_root"], args.scene, on=on)
+    return _ok({"scene": args.scene, "enabled": bool(ok and on),
+                "all": scene_gate.enabled(paths["runtime_root"]),
+                "note": ("已开放，可以用它发命令了" if on else "已关闭")})
+
+
 def cmd_send(paths, args):
     # 1.35：**场景可省**。只给 --com 时造一个临时场景，用完就丢 ——
     # 场景是"长期配置"，不该是"入场券"（对面 14:30 的判据）。
@@ -150,6 +161,11 @@ def cmd_send(paths, args):
             hint=["serial_list 看当前插着哪些口",
                   "例如 serial_send(com=\"COM10\", text=\"AT\")"],
         )
+    # A4 / 19:45：**场景默认不开放**，用到才开放（workspace 级）。
+    # 直连（只给 --com）不经过这里，所以"不知道用什么"的人永远有一条路可走。
+    if args.scene:
+        from . import scene_gate
+        scene_gate.require(paths["runtime_root"], scene.name)
     cfg = dict(scene.cfg)
     # L1：让 registry 记下"这个口是谁在用、为什么用"
     cfg["_scene"] = scene.name
@@ -441,7 +457,7 @@ def cmd_send(paths, args):
             # 1.104：设备没回话时先看它是不是搬到别的 USB 口了（只读探活），
             # 再由 diag 补"本机还有哪些同型号口"
             diag.diagnose_moved_device(cfg, resolved["device"])
-            diag.explain_no_response(exc, resolved, cfg)
+            diag.explain_no_response(exc, resolved, cfg, scene.name)
         raise
     # 1.55：页面开着时，页面之外的直发也要进帧流（空回显也算一条 TX）
     push_mod.push_frame(paths, scene.name, args.command,
@@ -533,6 +549,11 @@ def build_parser():
                            help="允许发只读探针（AT/V/ABCD/AA55）；不发配置类命令")
     probe_cmd.set_defaults(func=cli_misc.cmd_probe_novel)
 
+    gate = sub.add_parser("scene-enable", help="开放/关闭一个场景（默认不开放）")
+    gate.add_argument("--scene", required=True)
+    gate.add_argument("--off", action="store_true")
+    gate.set_defaults(func=cmd_scene_enable)
+
     say = sub.add_parser("say", help="AI 对人说一句（绝不走串口）")
     say.add_argument("--scene", required=True)
     say.add_argument("--text", required=True)
@@ -609,6 +630,7 @@ def main(argv=None):
         "prefs": cli_web.cmd_prefs,
         # 1.100 人机传话（绝不走串口）
         "say": cli_misc.cmd_say,
+        "scene-enable": cmd_scene_enable,
         "probe-novel": cli_misc.cmd_probe_novel,
         "notes": cli_misc.cmd_notes,
     }[args.action_name]
