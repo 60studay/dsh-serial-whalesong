@@ -17,6 +17,20 @@ export function createFrameView(opts) {
   var divider = opts.divider || function () {};
   var seen = {};
 
+
+  /** 把错误 kind 翻成人话（只列常见的几种，其余落回 message）。 */
+  function reasonText(kind) {
+    var map = {
+      location_changed_maybe: '设备换了个 USB 口',
+      port_busy: '串口正被占用',
+      control_blocked: 'AI 已停在这一步（人类在操作）',
+      scene_not_enabled: '这个场景配置没启用',
+      no_device: '这个口上没有设备',
+      no_response: '',
+    };
+    return map[kind] || '';
+  }
+
   function frameKey(f) {
     return String((f && f.ts) || '') + '|' + String((f && f.tx) || '');
   }
@@ -42,7 +56,10 @@ export function createFrameView(opts) {
         if (f.hex) append(f.hex + '\n', f.ts, f.port);
       } else if (f.rx) {
         append(f.rx, f.ts, f.port);
-      } else if (!f.rx_pending) {
+      } else if (f.error && f.error.kind) {
+      // 组 1（23:20）：被拦的帧说清原因，别一律写"设备没回话"
+      appendNote('被拦：' + (reasonText(f.error.kind) || f.error.message || f.error.kind));
+    } else if (!f.rx_pending) {
         // 轻模式**同步**收发：这一帧空了就是设备真没回话
         appendNote('（设备没回话）');
       }

@@ -55,9 +55,13 @@ def _live_pages(paths):
     return items
 
 
-def _post(url, tx, rx, source, port="", timeout=2.0):
-    payload = json.dumps({"tx": tx, "rx": rx, "source": source, "port": port},
-                         ensure_ascii=False).encode("utf-8")
+def _post(url, tx, rx, source, port="", timeout=2.0, error_kind="", error_message=""):
+    body = {"tx": tx, "rx": rx, "source": source, "port": port}
+    if error_kind:
+        # 组 1（23:20）：被拦的帧要带上原因，页面才能显示"被拦：位置变了"而不是"设备没回话"
+        body["error_kind"] = error_kind
+        body["error_message"] = error_message
+    payload = json.dumps(body, ensure_ascii=False).encode("utf-8")
     request = urllib.request.Request(
         url.rstrip("/") + "/frames", data=payload,
         headers={"Content-Type": "application/json; charset=utf-8"})
@@ -65,7 +69,8 @@ def _post(url, tx, rx, source, port="", timeout=2.0):
         return json.loads(resp.read().decode("utf-8") or "{}")
 
 
-def push_frame(paths, scene_name="", tx="", rx="", source="external", port=""):
+def push_frame(paths, scene_name="", tx="", rx="", source="external", port="",
+               error_kind="", error_message=""):
     """把一帧**广播**给所有活着的页面实例，返回投成功的 url 列表。
 
     1.57：以前只投"最近活跃"的那一个（按 .web.json 的 mtime 猜），
@@ -82,7 +87,8 @@ def push_frame(paths, scene_name="", tx="", rx="", source="external", port=""):
     delivered = []
     for page in ordered:
         try:
-            result = _post(page["url"], tx, rx, source, port)
+            result = _post(page["url"], tx, rx, source, port,
+                           error_kind=error_kind, error_message=error_message)
             if result.get("ok"):
                 delivered.append(page["url"])
         except Exception:

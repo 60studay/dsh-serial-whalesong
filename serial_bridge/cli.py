@@ -81,7 +81,8 @@ def _require_reply(data, cfg):
     # 1.104 路线②：发送成功但一个字都没回 —— 先看设备是不是搬口了
     try:
         _scene_name = str(cfg.get("_scene") or "")
-        diag.diagnose_moved_device(cfg, data.get("port") or "")
+        if not cfg.get("_explicit_com"):
+            diag.diagnose_moved_device(cfg, data.get("port") or "")
     except BridgeError as inner:
         if inner.kind == "location_changed_maybe":
             raise
@@ -173,6 +174,8 @@ def cmd_send(paths, args):
     cfg["_reason"] = "tool" if str(getattr(args, "actor", "") or "").lower() == "ai" else "cli"
     # 1.38：临时覆盖 com/baud，**不写回配置**
     if adhoc_com:
+        # 23:20 组 1：显式给 com = 用户指名道姓，**不要再拿场景的位置去拦**
+        cfg["_explicit_com"] = True
         cfg["com"] = adhoc_com
         cfg["_override_com"] = adhoc_com
     if adhoc_baud:
@@ -410,7 +413,8 @@ def cmd_send(paths, args):
     except BridgeError as exc:
         # 1.55：**失败也要留一行**，否则"AI 发了但没回应"在页面上完全看不出来
         push_mod.push_frame(paths, scene.name, args.command, "",
-                            push_mod.push_source(actor))
+                            push_mod.push_source(actor),
+                            error_kind=exc.kind, error_message=exc.message)
         # 1.63：设备不回话时，如果本机还有**同型号**的另一个口，直接点出来 ——
         # "场景落到 A 口、设备其实插在 B 口"是最常见的坑，只提示接线会让人白拆。
         if exc.kind == "port_busy":
@@ -418,7 +422,8 @@ def cmd_send(paths, args):
         if exc.kind == "no_response":
             # 1.104：设备没回话时先看它是不是搬到别的 USB 口了（只读探活），
             # 再由 diag 补"本机还有哪些同型号口"
-            diag.diagnose_moved_device(cfg, resolved["device"])
+            if not cfg.get("_explicit_com"):
+                diag.diagnose_moved_device(cfg, resolved["device"])
             diag.explain_no_response(exc, resolved, cfg, scene.name)
         raise
     # 1.55：页面开着时，页面之外的直发也要进帧流（空回显也算一条 TX）

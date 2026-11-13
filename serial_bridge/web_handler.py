@@ -252,6 +252,9 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     str(body.get("rx") or ""),
                     str(body.get("source") or "external"),
                     str(body.get("port") or ""),          # 1.70：帧自己的口号
+                    # 组 1（23:20）：被拦的帧带原因，页面才能说"被拦：位置变了"
+                    error_kind=str(body.get("error_kind") or ""),
+                    error_message=str(body.get("error_message") or ""),
                 ))
             if path == "/control":
                 # 缺字段/未知动作都用 400，但必须说清楚是哪一种

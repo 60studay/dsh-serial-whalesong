@@ -238,6 +238,11 @@ def resolve_port(cfg):
         # 1.105：override 也要跟"位置记忆/配置"对一下账。
         # 换了 USB 口以后，旧 override 会指向一个已经不是那块板子的口 ——
         # 以前它优先级最高、无条件生效，于是 status 认 COM11、send 认 COM10，两边打架。
+        # 组 1（23:20）：**显式给 com 就是最高优先级**，不跟位置记忆对账。
+        # 用户/工具指名道姓说 COM11，就发 COM11 —— 否则"明明回了 OK VER 却被位置诊断拦掉"。
+        if cfg.get("_explicit_com"):
+            if len(pinned) == 1:
+                return _resolved(pinned[0], "override", "")
         wanted_loc_override = str(cfg.get("match_location") or cfg.get("_last_location") or "").strip()
         stale_override = False
         if len(pinned) == 1 and wanted_loc_override:
