@@ -1,6 +1,6 @@
 {
   "com": "",
-  "baud": 115200,
+  "baud": 38400,
   "newline": "\r\n",
   "origin": "user",
   "match_location": "1-4"

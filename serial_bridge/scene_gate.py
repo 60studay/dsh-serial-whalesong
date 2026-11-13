@@ -34,6 +34,9 @@ import os
 import time
 
 NAME = "scene-gate.json"
+# 23:40 组 2：「默认」这个场景（原「直连调试」）**新装就启用**，
+# 它是"手上没设备知识时的兜底"，不该还要用户先去勾一下。其它示例仍默认关。
+DEFAULT_SCENE = "默认"
 
 
 def _path(runtime_root):
@@ -84,7 +87,10 @@ def _migrate(runtime_root):
 
 def enabled(runtime_root):
     _migrate(runtime_root)
-    return list(_load(runtime_root).get("enabled") or [])
+    names = list(_load(runtime_root).get("enabled") or [])
+    if DEFAULT_SCENE not in names:
+        names.insert(0, DEFAULT_SCENE)     # 兜底场景永远在
+    return names
 
 
 def is_enabled(runtime_root, scene):

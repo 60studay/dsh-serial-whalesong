@@ -108,6 +108,8 @@ def main():
         return finish()
 
     # 先确保没有网页实例在跑（否则测的就不是这条路）
+    # 场景门禁：自检要用的场景先启用，否则一律 scene_not_enabled
+    run(["scene-enable", "--scene", "蓝牙AT"])
     run(["webctl", "--action", "close", "--scene", "蓝牙AT"])
     time.sleep(0.8)
 
