@@ -63,6 +63,54 @@ __all__ = ["BASE", "Logger", "build_parser", "main", "default_log_root",
            "_ok", "_paths", "_scene"]
 
 
+def _diagnose_moved_device(cfg, device):
+    """1.104：设备没回话时，看看它是不是搬到别的 USB 口去了。
+
+    只读探活：对**同型号的其它口**发一次 `V`（不改任何配置、不写日志）。
+    找到了就抛 `location_changed_maybe`，报出"它现在在哪个口、哪个位置"。
+
+    为什么单独成函数：`no_response` 有**两条**抛出路径 ——
+      · `transact` 里抛（走 cmd_send 的 except）
+      · `_require_reply` 在成功发送后判断 empty 抛（**不经过** except）
+    以前只接在 except 上，所以"发送成功但空回显"这条最常见的路根本没诊断（1.104 踩到）。
+    """
+    from .ports import same_model_with_locations
+    from . import io as _io
+
+    wanted_loc = str(cfg.get("match_location") or cfg.get("_last_location") or "")
+    if not wanted_loc:
+        return
+    moved = []
+    for item in same_model_with_locations(device):
+        probe_cfg = dict(cfg)
+        probe_cfg["com"] = item["device"]
+        probe_cfg["_override_com"] = item["device"]
+        probe_cfg["timeout_read_ms"] = 250
+        probe_cfg["wait_first_byte_ms"] = 500
+        try:
+            got = _io.transact(probe_cfg, item["device"], "V")
+        except BridgeError:
+            continue
+        except Exception:
+            continue
+        if (got.get("rx_text") or "").strip():
+            moved.append((item, got["rx_text"].strip()))
+    if not moved:
+        return
+    item, reply = moved[0]
+    loc = str(item.get("location") or "")
+    raise BridgeError(
+        "location_changed_maybe",
+        "这块设备现在在 %s（USB 位置 %s），配置里写的是 %s —— 看起来是换了个 USB 口。"
+        % (item["device"], loc, wanted_loc),
+        hint=[
+            "它在那里回了：%r" % reply[:40],
+            "把场景 config.json 的 match_location 改成 %s" % (loc or "（该口无位置信息）"),
+            "或者清空 match_location，让它在下次成功收发时重新学",
+        ],
+    )
+
+
 def _require_reply(data, cfg):
     """同步发送却一个字节都没收到 → 按 `no_response` 报错，而不是"成功 + 一句警告"。
 
@@ -75,6 +123,12 @@ def _require_reply(data, cfg):
     """
     if data.get("submitted") or not data.get("empty"):
         return data
+    # 1.104 路线②：发送成功但一个字都没回 —— 先看设备是不是搬口了
+    try:
+        _diagnose_moved_device(cfg, data.get("port") or "")
+    except BridgeError as inner:
+        if inner.kind == "location_changed_maybe":
+            raise
     raise serial_io.describe_no_response(
         {"device": data.get("port") or "串口"}, cfg)
 
