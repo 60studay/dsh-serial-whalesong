@@ -110,6 +110,43 @@ def cmd_status(paths, args):
     # ai_may_send 必须是**真实门禁结果**，不能只看 state 字符串：
     # 没人开网页时门禁是宽松的，此时 state 仍是 human 但 AI 其实可以发。
     allowed, _ = state.check_ai_allowed()
+    # 1.105：status 和 send 必须给**同一个口号**。以前 status 只有 state.port（文件里记的），
+    # 而 send 是现算的 —— 换口后两边打架，控制权都写错文件。
+    resolved_port = ""
+    resolved_source = ""
+    port_note = ""
+    try:
+        from .ports import resolve_port as _resolve_view
+        cfg_view = dict(scene.cfg)
+        saved_view = state.read()
+        loc_view = str(saved_view.get("last_location") or "").strip()
+        if loc_view and not str(cfg_view.get("match_location") or "").strip():
+            cfg_view["_last_location"] = loc_view
+        stale_override = str(saved_view.get("override_com") or "").strip()
+        if stale_override:
+            try:
+                with_override = dict(cfg_view)
+                with_override["_override_com"] = stale_override
+                got = _resolve_view(with_override)
+            except Exception:
+                got = None
+            if got and got.get("source") == "override":
+                resolved_port = str(got.get("device") or "")
+                resolved_source = "override"
+            else:
+                # 旧 override 已经不可用（换口/拔了）→ **作废并说明**，不要静默沿用
+                port_note = "之前的 %s 已不可用，改回按位置解析" % stale_override
+                try:
+                    state.update(override_com="")
+                except Exception:
+                    pass
+        if not resolved_port:
+            got = _resolve_view(cfg_view)
+            resolved_port = str(got.get("device") or "")
+            resolved_source = str(got.get("source") or "")
+    except Exception as exc:
+        port_note = port_note or ("解析失败：%s" % exc)
+
     try:
         resolved = resolve_port(scene.cfg)
         transport_info = describe_transport(scene.cfg, resolved["device"])
@@ -117,6 +154,9 @@ def cmd_status(paths, args):
         transport_info = describe_transport(scene.cfg)
     return _ok({
         "scene": scene.name,
+        "port": resolved_port,
+        "port_source": resolved_source,
+        **({"port_note": port_note} if port_note else {}),
         "state": current,
         # 1.54：这次调用用的是哪个解释器（排查黑窗/环境问题要用）
         "python_path": os.environ.get("SERIAL_BRIDGE_PYTHON", ""),
@@ -141,6 +181,21 @@ def cmd_control(paths, args):
     scene = _scene(paths, args.scene)
     state = SharedState(paths["runtime_root"], scene.name)
     from .state import STATE_AI, STATE_HUMAN, STATE_PAUSED
+
+    # 1.105：控制权要写到**解析出来的那个口**上。
+    # 以前写的是"场景文件里记着的 port"，换口以后那个 port 早就不是这块板子了
+    # —— 于是切 human 落到 COM10、切回 ai 落到 COM11，两份文件从此各说各话。
+    resolved_device_for_control = ""
+    try:
+        from .ports import resolve_port
+        cfg_for_control = dict(scene.cfg)
+        saved = state.read()
+        loc = str(saved.get("last_location") or "").strip()
+        if loc and not str(cfg_for_control.get("match_location") or "").strip():
+            cfg_for_control["_last_location"] = loc
+        resolved_device_for_control = str(resolve_port(cfg_for_control).get("device") or "")
+    except Exception:
+        resolved_device_for_control = ""
 
     mapping = {
         "ai": (STATE_AI, "交给AI", {STATE_HUMAN, STATE_PAUSED}),

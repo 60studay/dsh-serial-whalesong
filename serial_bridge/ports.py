@@ -235,7 +235,16 @@ def resolve_port(cfg):
         pinned_com = str(cfg.get("_override_com")).strip().upper()
         pinned = [item for item in ports
                   if str(item.get("device") or "").strip().upper() == pinned_com]
-        if len(pinned) == 1:
+        # 1.105：override 也要跟"位置记忆/配置"对一下账。
+        # 换了 USB 口以后，旧 override 会指向一个已经不是那块板子的口 ——
+        # 以前它优先级最高、无条件生效，于是 status 认 COM11、send 认 COM10，两边打架。
+        wanted_loc_override = str(cfg.get("match_location") or cfg.get("_last_location") or "").strip()
+        stale_override = False
+        if len(pinned) == 1 and wanted_loc_override:
+            actual_loc = str(pinned[0].get("location") or "").strip()
+            if actual_loc and actual_loc != wanted_loc_override:
+                stale_override = True
+        if len(pinned) == 1 and not stale_override:
             return _resolved(pinned[0], "override", "")
 
     # 0.5) **按 USB 物理位置**（1.102）：CH340 克隆片没序列号，这是唯一稳的身份。

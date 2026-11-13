@@ -106,6 +106,14 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin):
     # ── 配置与端口 ──────────────────────────────────────────────────────────
     def effective_cfg(self):
         cfg = dict(self.scene.cfg)
+        # 1.105：位置记忆也要进解析（否则 override 校验没有参照）
+        try:
+            saved = self.state.read()
+            loc = str(saved.get("last_location") or "").strip()
+            if loc and not str(cfg.get("match_location") or "").strip():
+                cfg["_last_location"] = loc
+        except Exception:
+            pass
         if self.override_com:
             cfg["com"] = self.override_com
             # 单独标一个内部字段：resolve_port 见到它就**优先用这个口**，
@@ -117,7 +125,24 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin):
 
 
     def current_device(self):
-        resolved = resolve_port(self.effective_cfg())
+        """**status 和 send 共用这一套解析**（1.105）。
+
+        以前 status 走这里、send 走自己的 cfg，结果 override 过期时两边各说各话
+        （status=COM11、send=COM10），控制权都写错文件。
+        现在：override 若和位置记忆对不上，就**当场作废并记下原因**，
+        下一次 status 就能看到"已作废"的说明。
+        """
+        cfg = self.effective_cfg()
+        resolved = resolve_port(cfg)
+        if self.override_com and resolved.get("source") != "override":
+            stale = str(self.override_com)
+            self.override_com = ""
+            try:
+                self.state.update(override_com="", note="之前的 %s 已不可用，改回按位置解析" % stale)
+            except Exception:
+                pass
+            resolved = resolve_port(self.effective_cfg())
+            resolved["note"] = (resolved.get("note") or "") +                 ("；之前的 %s 已不可用，已改回按位置解析" % stale)
         return resolved
 
 
