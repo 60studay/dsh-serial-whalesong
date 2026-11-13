@@ -72,7 +72,8 @@ def cmd_scan(paths, args):
             _item["enabled"] = _scene_enabled(paths, _item.get("name") or "")
     return _ok({
         # A4：先告诉调用方"端口就能直接发，不需要场景"——场景只是可选的知识包
-        "direct_hint": "任一端口都能直接发：serial_send(com=\"COM7\", baud=115200, command=\"AT\")，不需要场景",
+        "direct_hint": "任一端口都能直接发：serial_send(com=\"%s\", baud=115200, command=\"AT\")，不需要场景"
+        % ((ports[0].get("device") if ports else "") or "COM3"),
         "ports": ports, "scenes": scenes, "log_root": paths["log_root"]})
 
 

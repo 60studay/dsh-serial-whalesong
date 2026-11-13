@@ -226,6 +226,11 @@ register({
         warning: { type: 'string', description: 'Present when the device stayed silent.' },
         submitted: { type: 'boolean', description: 'True when wait=false: the bytes are out, the reply was not waited for.' },
         baud: { type: 'integer', description: 'Baud rate that answered (autoBaud=true).' },
+        hints: {
+          type: 'array',
+          description: 'Human-language advice from the bridge (e.g. "baud rate looks wrong" when the reply is garbage).',
+          items: { type: 'string' },
+        },
         baudTried: {
           type: 'array',
           description: 'Every baud rate that was tried, in order, with what happened (autoBaud=true).',
@@ -254,6 +259,8 @@ register({
       if (Array.isArray(value.baudTried) && value.baudTried.length) {
         lines.push(`<baud_tried>${value.baudTried.map((t) => `${t.baud}:${t.kind || '?'}`).join(' ')}</baud_tried>`);
       }
+      // 21:10：乱码/波特率不对这类提示要在工具输出里看到（以前只在 CLI 里有）
+      for (const hint of (value.hints || [])) lines.push(`<hint>${hint}</hint>`);
       if (value.warning) lines.push(`<warning>${value.warning}</warning>`);
       return [{ type: 'text', text: lines.join('\n') }];
     },
@@ -292,6 +299,7 @@ register({
       responseHex: data.response_hex ?? '',
       bytes: Number(data.bytes) || 0,
       empty: Boolean(data.empty),
+      hints: data.hints ?? [],
       ...(data.submitted ? { submitted: true } : {}),
       ...(Number.isFinite(data.submit_ms) ? { submitMs: data.submit_ms } : {}),
       ...(Number.isFinite(data.session_seq) ? { sessionSeq: data.session_seq } : {}),
