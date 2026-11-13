@@ -37,14 +37,8 @@ export function initNotes(deps) {
   }
 
   function bind() {
-    const button = $('btnNoteSend');
-    if (button) button.addEventListener('click', send);
-    const box = $('noteText');
-    if (box) {
-      box.addEventListener('keydown', function (event) {
-        if (event.key === 'Enter') { event.preventDefault(); send(); }
-      });
-    }
+    // 发送已并入主输入行（接收方选「发给 AI」时由 app.js 调 note 接口），
+    // 这里只负责"把别人发的话拉回来显示"。
     setInterval(poll, 3000);
   }
 

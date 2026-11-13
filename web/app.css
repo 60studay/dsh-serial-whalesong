@@ -650,3 +650,24 @@
   font-size: 12px;
   letter-spacing: .04em;
 }
+
+  /* 1.100 传话：**只占一行**。输入吃满剩余宽度，接收方与发送挤在右侧。 */
+  #notebar {
+    display: flex; align-items: center; gap: 6px;
+    flex: 1 1 220px; min-width: 160px; flex-wrap: nowrap;
+  }
+  #notebar input {
+    flex: 1 1 auto; min-width: 60px;
+    padding: 4px 8px; font-size: 13px;
+  }
+  #notebar select {
+    flex: 0 0 auto; max-width: 105px;
+    padding: 4px 6px; font-size: 12px;
+  }
+  #notebar button { flex: 0 0 auto; }
+
+  /* 1.108：一行输入 —— 输入吃满左侧，右侧是「接收方 + 发送」 */
+  .composer select#sendTo {
+    flex: 0 0 auto; max-width: 110px;
+    padding: 4px 6px; font-size: 12px;
+  }

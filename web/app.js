@@ -518,6 +518,15 @@ var startedOnce = false;
     autoGrow();
     // 先发，成功了才把这条命令打到回显区。
     // 否则被拒绝（控制权/被占用/格式错）时界面也显示成"发过了"，看起来像成功了（Bug 9b）。
+    // 1.108：一行输入 + 接收方。选「设备」才走串口；其余两条只写 notes（绝不走串口）
+    var sendTo = ($('sendTo') && $('sendTo').value) || 'device';
+    if (sendTo !== 'device') {
+      post('/notes', { text: text, target: sendTo, actor: 'human' }).then(function (data) {
+        if (!data.ok) { pushEvent('bad', '没发出去：' + errLine(data.error)); return; }
+        notes.render(data.note);
+      });
+      return;
+    }
     post('/send', {
     client: 'page', text: text, mode: dispMode, actor: 'human',
     encoding: textEncoding() }).then(function (data) {
