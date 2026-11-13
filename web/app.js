@@ -106,6 +106,10 @@ var countdownTimer = null;
   STATE_LABEL = { human: '暂停中（AI 已停）', ai: 'AI 托管', paused: '已暂停' };
 
   function renderStatus(data) {
+    // 22:20：陈旧页面实例被清理时，在状态轨道说一句（用户问过要不要提示）
+    if (data && data.web_watching && data.web_watching.cleaned) {
+      pushEvent('', '刚才那个页面实例已退出，记录已清理');
+    }
     $('sceneName').textContent = '· ' + (data.scene || '');
     // 传输类型由后端给（transport），以后加 TCP / AI 通道时这里自动跟着变
     var tp = data.transport || {};

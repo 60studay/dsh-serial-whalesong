@@ -82,9 +82,11 @@ register({
       // 结果 AI 看不到"不需要场景也能直接发"。
       if (value.directHint) lines.push('<direct>', value.directHint, '</direct>');
       if (value.scenes.length === 0) {
-        lines.push('<scenes>（protocols 目录下还没有场景）</scenes>');
+        lines.push('<scenes hint="场景配置可选，不知道就用端口直连">（还没有场景配置）</scenes>');
       } else {
-        lines.push('<scenes>');
+        // 「场景配置」= 这个设备用哪个口、多少波特率、发什么命令、回什么算正常。
+        // 对外一律这么叫（用户原话：叫"场景"，路人看不懂）。
+        lines.push('<scenes hint="场景配置 = 这个设备用哪个口、多少波特率、发什么命令、回什么算正常；不知道就用端口直连">');
         for (const scene of value.scenes) {
           // 场景来源与启用状态：让 AI 一眼看出"这是示例还是我的"、"现在能不能用"
           const tag = scene.origin === 'user' ? '[我的]' : '[示例]';

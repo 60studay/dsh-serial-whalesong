@@ -168,4 +168,73 @@ def send_with_release_wait(cfg, device, command):
             waited += step
 
 
+def auto_baud_send(paths, scene, cfg, args, actor, resolved_device):
+    """自动波特率（1.48）：扫一遍档位，返回"哪档有回应 + 回了什么 + 证据"。
 
+    以前这段在 cli.py 里（那时 852 行破限），搬出来纯为结构。
+    命中判据按**可读性**：像文本就算命中，噪声不算 —— 否则
+    "先回 ERR CMD 再吐 $P,0,0,0" 这类设备永远判不中（22:20 修的）。
+    """
+    import time as _time
+
+    from . import cli_base
+    from . import io as serial_io
+    from .errors import BridgeError
+    from .ports import BAUD_CHOICES
+    from . import push as push_mod
+
+    tried, hit = [], None
+    for baud in BAUD_CHOICES:
+        cfg_try = dict(cfg)
+        cfg_try["baud"] = int(baud)
+        cfg_try["wait_first_byte_ms"] = 400
+        cfg_try["timeout_read_ms"] = 200
+        got = ""
+        result = None
+        for attempt in (1, 2):
+            try:
+                result = serial_io.transact(cfg_try, resolved_device, args.command)
+            except BridgeError as exc:
+                if attempt == 2:
+                    tried.append({"baud": baud, "kind": exc.kind})
+                result = None
+                continue
+            got = (result.get("rx_text") or "").strip()
+            try:
+                from .probe_novel import _is_noise
+                noise = _is_noise(got)
+            except Exception:
+                noise = False
+            if got and not noise:
+                break
+            got = ""
+            _time.sleep(0.2)
+        if got:
+            try:
+                from .probe_novel import _hit_pattern, _readability
+                evidence = {"pattern": _hit_pattern(got),
+                            "printable": round(_readability(got), 2)}
+            except Exception:
+                evidence = {}
+            hit = {"baud": baud, "response": got,
+                   "rx_hex": (result or {}).get("rx_hex") or "",
+                   "evidence": evidence}
+            break
+        tried.append({"baud": baud, "kind": "no_valid_response"})
+    if not hit:
+        raise BridgeError("no_response", "所有波特率都没有回应：%s"
+                          % ", ".join(str(item["baud"]) for item in tried),
+                          hint=["确认设备已上电、TX/RX 没接反",
+                                "有些模块要求先按 KEY 进 AT 模式"])
+    push_mod.push_frame(paths, scene.name, args.command, hit["response"],
+                        push_mod.push_source(actor), resolved_device)
+    return cli_base._ok({
+        "scene": scene.name, "command": args.command,
+        "port": resolved_device, "port_source": "auto-baud",
+        "baud": hit["baud"], "response": hit["response"],
+        "response_hex": hit["rx_hex"], "bytes": len(hit["response"]),
+        "empty": False, "tried": tried,
+        "evidence": hit.get("evidence") or {},
+        "note": "自动波特率：%d 有回应（试了 %d 档，证据见 evidence）"
+                % (hit["baud"], len(tried)),
+    })
