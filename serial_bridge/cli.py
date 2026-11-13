@@ -394,7 +394,16 @@ def cmd_send(paths, args):
         })
 
     try:
-        result = cli_forward.send_with_release_wait(cfg, resolved["device"], args.command)
+        # 22:20：陈旧页面实例已清理时才允许短重试（否则 port_busy 会被反复重试，实测拖到 60 秒）
+        stale_page = False
+        try:
+            from . import web_service
+            _info, _cleaned = web_service.live_instance(paths, scene.name)
+            stale_page = bool(_cleaned)
+        except Exception:
+            stale_page = False
+        result = cli_forward.send_with_release_wait(
+            cfg, resolved["device"], args.command, retry_busy=stale_page)
         # 1.71：记住这个场景成功的口，下次歧义时优先它
         try:
             state.remember_port(resolved["device"])

@@ -46,3 +46,20 @@
   .gate-baud { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
   .gate-empty { color: var(--muted); font-size: 12px; padding: 4px; }
   .gate-create { margin-top: 6px; font-size: 12px; }
+
+  /* 「…」菜单：命令表 + 删场景 */
+  .gate-more { padding: 0 6px; font-size: 12px; line-height: 1.4; }
+  .scene-menu {
+    margin-top: 6px; padding: 8px;
+    border: 1px solid var(--line); border-radius: 4px;
+    background: var(--panel); font-size: 12px;
+  }
+  .scene-menu[hidden] { display: none; }
+  .scene-menu-title { font-weight: 600; margin-bottom: 6px; }
+  .scene-cmd-table { display: flex; flex-direction: column; gap: 2px; }
+  .scene-cmd-row { display: grid; grid-template-columns: 52px 1fr 1.4fr 1fr 24px; gap: 4px; align-items: center; }
+  .scene-cmd-row.head { color: var(--muted); font-size: 11px; }
+  .scene-cmd-row input { padding: 3px 5px; font-size: 12px; min-width: 0; }
+  .scene-cmd-empty { color: var(--muted); padding: 4px 0; }
+  .scene-menu-actions { display: flex; gap: 6px; margin-top: 8px; }
+  .scene-menu button.danger { color: var(--pill-human-bg); }

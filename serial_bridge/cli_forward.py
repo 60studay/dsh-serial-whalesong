@@ -146,7 +146,7 @@ def _ensure_session(paths, com, baud, idle=60.0, scene_name=""):
                       hint=["口是否被别的程序占着", "再试一次；或先 serial_close 清掉旧会话"])
 
 
-def send_with_release_wait(cfg, device, command):
+def send_with_release_wait(cfg, device, command, retry_busy=False):
     """页面刚关掉时，Windows 要 1~2 秒才释放句柄 —— 这里**短重试**并如实报等待（22:20）。
 
     只在 `port_busy` 时重试，最多 2 秒（每 200ms 一次）。不做无限重试，
@@ -162,7 +162,9 @@ def send_with_release_wait(cfg, device, command):
                 result["release_wait_s"] = round(waited, 1)
             return result
         except BridgeError as exc:
-            if exc.kind != "port_busy" or waited >= 2.0:
+            # 只在"调用方确认过这个口刚被一个已退出的页面实例占着"时才重试；
+            # 否则一次 port_busy 会被反复重试 + 反复探测，实测能拖到 60 秒以上。
+            if exc.kind != "port_busy" or not retry_busy or waited >= 2.0:
                 raise
             time.sleep(step)
             waited += step

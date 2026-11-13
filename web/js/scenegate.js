@@ -7,6 +7,8 @@
  * 不影响解析与门禁。
  */
 
+import { openSceneMenu } from './scenemenu.js';
+
 export function initSceneGate(deps) {
   const { $, api, post, pushEvent, errLine } = deps;
   const button = $('sceneGateBtn');
@@ -70,10 +72,22 @@ export function initSceneGate(deps) {
       baud.className = 'gate-baud';
       baud.textContent = item.baud ? ' ' + item.baud : '';
 
+      const more = document.createElement('button');
+      more.className = 'ghost gate-more';
+      more.type = 'button';
+      more.textContent = '…';
+      more.title = '看/改命令表，或删掉这个场景';
+      more.addEventListener('click', function (event) {
+        event.stopPropagation();
+        openSceneMenu({ $, api, post, pushEvent, errLine,
+                        reload: function () { load(); } }, item.name);
+      });
+
       row.appendChild(handle);
       row.appendChild(tick);
       row.appendChild(label);
       row.appendChild(baud);
+      row.appendChild(more);
       row.addEventListener('keydown', onRowKey);
       row.tabIndex = 0;
       panel.appendChild(row);

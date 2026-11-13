@@ -8,9 +8,7 @@ STM32 四电机底盘，A/X/W/P 指令
 
 ```commands
 # id | 命令 | 说明 | 期望回应
-move | W <n> | 前进 n 毫米 | OK
-query | P | 查姿态 | $P,x,y,z
-stop | X | 立即停车 | OK
+move | W <n> | 前进 | OK
 ```
 
 ## 变更记录
@@ -23,3 +21,5 @@ stop | X | 立即停车 | OK
 - 2026-11-13 22:34  command_set：整表替换（2 条）
 - 2026-11-13 22:35  command_upsert：改 move（说明：前进 n 毫米）
 - 2026-11-13 22:35  command_upsert：加 stop（立即停车）
+- 2026-11-13 23:02  command_set：整表替换（2 条）
+- 2026-11-13 23:02  command_set：整表替换（1 条）

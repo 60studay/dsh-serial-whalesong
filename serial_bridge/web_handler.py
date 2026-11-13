@@ -219,6 +219,12 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 return self._json(self.ctx["wait_for_port"](
                     seconds=float(body.get("seconds") or 30)))
 
+            if path == "/scene-commands":
+                return self._json(self.ctx["read_scene_commands"](body))
+            if path == "/scene-update":
+                return self._json(self.ctx["update_scene"](body))
+            if path == "/scene-delete":
+                return self._json(self.ctx["delete_scene"](body))
             if path == "/scene-create":
                 return self._json(self.ctx["create_scene"](body))
             if path == "/scene-gate":

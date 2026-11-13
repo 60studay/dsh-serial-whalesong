@@ -210,6 +210,8 @@ def busy_report(device, runtime_root, holder=None, elapsed=0.0, extra_hints=None
     use = REASON_TEXT.get(reason, REASON_TEXT["other"])
     if scene and pid:
         who = "「%s」的%s（pid %s）" % (scene, use, pid)
+    elif pid and reason in ("other", ""):
+        who = "外部程序（pid %s）" % pid
     elif pid:
         who = "pid %s 的%s" % (pid, use)
     elif scene:

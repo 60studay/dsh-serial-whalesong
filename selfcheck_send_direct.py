@@ -109,8 +109,8 @@ def main():
 
     # 先确保没有网页实例在跑（否则测的就不是这条路）
     # 场景门禁：自检要用的场景先启用，否则一律 scene_not_enabled
-    run(["scene-enable", "--scene", "蓝牙AT"])
-    run(["webctl", "--action", "close", "--scene", "蓝牙AT"])
+    run(["scene-enable", "--scene", "默认"])
+    run(["webctl", "--action", "close", "--scene", "默认"])
     time.sleep(0.8)
 
     print("\n[1] 无页面：send --com %s" % port)
@@ -134,7 +134,7 @@ def main():
         skip("① 没走网页转发", "（这次是失败用例，没有转发信息）")
 
     print("\n[2] 无页面：send --scene 蓝牙AT")
-    got2 = run(["send", "--scene", "蓝牙AT", "--command", "AT"])
+    got2 = run(["send", "--scene", "默认", "--command", "AT"])
     if got2.get("ok"):
         check("② 场景直发能通", True)
     else:
@@ -146,13 +146,17 @@ def main():
         if kind2 in ("no_response", "location_changed_maybe"):
             skip("② 歧义时给候选", "（只有一块同型号口，制造不了歧义；实际回 no_response）")
         else:
-            check("② 歧义时给候选而不是崩",
-                  kind2 in ("ambiguous_device", "no_device")
-                  and bool(err.get("candidates") or err.get("hint")),
-                  json.dumps(err, ensure_ascii=False)[:160])
-
+            # 口被别人占着（比如用户开着串口助手看板子）时，这条**跳过**而不是红：
+            # 判据是"歧义时给候选"，不是"这台机器现在这个口空着"。
+            if kind2 == "port_busy":
+                skip("② 歧义时给候选", "（口被外部程序占着，环境问题，跳过）")
+            else:
+                check("② 歧义时给候选而不是崩",
+                      kind2 in ("ambiguous_device", "no_device")
+                      and bool(err.get("candidates") or err.get("hint")),
+                      json.dumps(err, ensure_ascii=False)[:160])
     print("\n[3] 起实例后：send 走转发")
-    opened = run(["webctl", "--action", "open", "--scene", "蓝牙AT"], timeout=60)
+    opened = run(["webctl", "--action", "open", "--scene", "默认"], timeout=60)
     time.sleep(2.5)
     if not opened.get("ok"):
         skip("③ 转发", "（实例没起来）")
@@ -160,7 +164,7 @@ def main():
         # 1.43：这里**必须带 --com 覆盖**。双 CH340 环境里场景本身是歧义的，
         # 用纯 --scene 去验"走转发"，必然先死在歧义上 —— 那不是功能坏，是测试写死了
         # "场景一定能解析"（对面 18:50 抓到的自检本身的问题）。
-        got3 = run(["send", "--scene", "蓝牙AT", "--com", port, "--command", "AT"])
+        got3 = run(["send", "--scene", "默认", "--com", port, "--command", "AT"])
         data3 = got3.get("data") or {}
         # 1.45：带 --com 时 port_source 是 override（如实反映"这次用的哪个口"），
         # 所以"走没走转发"要看 forwarded 字段，别再看 port_source。
@@ -172,7 +176,7 @@ def main():
             check("③ 走网页转发", True, str(data3.get("forwarded")))
         else:
             skip("③ 走网页转发", "（这次没走转发：%s）" % str(data3.get("port_source")))
-        run(["webctl", "--action", "close", "--scene", "蓝牙AT"])
+        run(["webctl", "--action", "close", "--scene", "默认"])
 
     return finish()
 

@@ -105,6 +105,56 @@ class PortMixin(object):
         return {"ok": True, "enabled": kept,
                 "order": scene_gate.order(self.paths["runtime_root"])}
 
+    def read_scene_commands(self, body):
+        """读一个场景的命令表（页面表格用）。"""
+        from .. import commands_table
+        from ..config import load_scene
+
+        scene = load_scene(self.paths["common_config"], self.paths["protocol_root"],
+                           str(body.get("scene") or ""))
+        import io as _io
+        import os as _os
+        path = _os.path.join(scene.dir, "protocol.md")
+        with _io.open(path, encoding="utf-8") as handle:
+            commands = commands_table.parse_commands(handle.read())
+        return {"ok": True, "scene": scene.name, "commands": commands}
+
+    def update_scene(self, body):
+        """改场景（组 2 第 7）：整表替换命令表 / 追加说明。"""
+        from .. import commands_table
+        from ..config import load_scene
+
+        scene = load_scene(self.paths["common_config"], self.paths["protocol_root"],
+                           str(body.get("scene") or ""))
+        rows = body.get("commands")
+        action = ""
+        if isinstance(rows, list):
+            _current, action = commands_table.update_commands(scene.dir, set_rows=rows)
+        note = str(body.get("protocol_append") or "").strip()
+        if note:
+            import io as _io
+            import os as _os
+            path = _os.path.join(scene.dir, "protocol.md")
+            with _io.open(path, "a", encoding="utf-8", newline="\n") as handle:
+                handle.write("\n" + note + "\n")
+            action = (action + "；" if action else "") + "protocol_append：追加一段说明"
+        import io as _io2
+        with _io2.open(os.path.join(scene.dir, "protocol.md"), encoding="utf-8") as handle:
+            commands = commands_table.parse_commands(handle.read())
+        return {"ok": True, "scene": scene.name, "action": action, "commands": commands}
+
+    def delete_scene(self, body):
+        """删场景（组 2 第 5）。"""
+        from .. import cli_misc
+
+        class _Args(object):
+            pass
+
+        args = _Args()
+        args.scene = str(body.get("scene") or "")
+        args.force = bool(body.get("force"))
+        return cli_misc.cmd_scene_delete(self.paths, args)
+
     def create_scene(self, body):
         """页面上的「+ 新建场景…」（20:30 四）。"""
         from .. import cli_misc
