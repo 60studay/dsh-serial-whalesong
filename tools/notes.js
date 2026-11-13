@@ -11,9 +11,7 @@ export function register(ctx) {
   register({
     name: 'serial_say',
     description:
-      'Say one line to the HUMAN (not to the device!). It never touches the serial port: ' +
-      'the line is stored under logs/.runtime/notes/<scene>.jsonl and shown in the page\'s ' +
-      'event rail. Use it to narrate what you are about to do, e.g. "starting test A: forward 2s".',
+          'Say one line to the HUMAN (this never touches the serial port).\nUse it to narrate what you are about to do while a test is running.',
     parameters: {
       scene: sceneParam,
       text: { type: 'string', required: true, description: 'What to tell the human (one line).' },
@@ -52,9 +50,7 @@ export function register(ctx) {
   register({
     name: 'serial_notes',
     description:
-      'Read what the HUMAN typed for you (never touches the serial port). ' +
-      'Pass `since` = the `lastSeq` you saw last time to get only new lines. ' +
-      'Use it once per turn when you are running a long test.',
+          'Read what the human typed for you (this never touches the serial port).\nUse it once per turn during a long test; pass `since` to get only new lines.',
     parameters: {
       scene: sceneParam,
       since: { type: 'integer', description: 'Only return notes with seq > this (default 0).' },

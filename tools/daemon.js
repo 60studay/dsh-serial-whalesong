@@ -9,10 +9,7 @@ export function register({ register, runCli, sceneParam, logRoot }) {
 register({
   name: 'serial_daemon',
   description:
-    'Start or stop the resident daemon that holds the port once, so commands no longer open/close ' +
-    'the serial port every time. While it runs the port is occupied (a serial terminal cannot open it) ' +
-    'and it releases automatically after an idle timeout. Idempotent: starting twice returns the same pid. ' +
-    'Use it before a multi-step task; stop it when you are done so a human can use the port.',
+        'Start or stop the resident daemon that holds the port once, so commands stop paying the open/close cost.\nUse it before a multi-step task, and stop it afterwards so a human can use the port.',
   parameters: {
     scene: { ...sceneParam, required: true },
     action: { type: 'string', required: true, enum: ['start', 'stop', 'status'] },

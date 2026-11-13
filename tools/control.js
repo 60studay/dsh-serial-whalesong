@@ -9,9 +9,7 @@ export function register({ register, runCli, sceneParam, logRoot }) {
 register({
   name: 'serial_watch',
   description:
-    'Read or change the two independent monitoring switches of a scene, without starting the web UI. ' +
-    'send_enabled only controls timed auto-sending; check_enabled only controls rule evaluation. ' +
-    'Either one works with the other off. Changes take effect immediately.',
+        "Read or change a scene's two monitoring switches without opening the web UI.\nUse it when you want timed auto-sending or rule checking without a person watching.",
   parameters: {
     scene: { ...sceneParam, required: true },
     sendEnabled: {
@@ -92,9 +90,7 @@ register({
 register({
   name: 'serial_control',
   description:
-    'Hand a scene\'s port between the human and the AI (or pause the AI), without needing the web UI. ' +
-    'Only meaningful while someone is watching the scene in the web UI: without it, the AI may send freely. ' +
-    'Motion commands make real hardware move — never hand over control while the wheels touch the ground.',
+        "Hand a scene's port between the human and the AI, or pause the AI.\nUse it when the human asks to take over or give control back; never hand over while the wheels touch the ground.",
   parameters: {
     scene: { ...sceneParam, required: true },
     action: {

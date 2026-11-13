@@ -14,13 +14,7 @@ export function register({ register, runCli, sceneParam, logRoot }) {
 register({
   name: 'serial_web',
   description:
-    'Open, query, close, or reap the visual web UI for a scene and return a clickable URL. ' +
-    'Use it when the human asks to see the web page: you get the URL back immediately ' +
-    '(the server runs in the background), and you can paste that URL to them. ' +
-    'Opening twice is idempotent — an already running instance is reused, never duplicated. ' +
-    'Closing really releases the port, so a serial terminal can use it right after. ' +
-    'action=reap deletes leftover state files of instances that already died ' +
-    '(use it when the human says stale pages/《失效》tabs are piling up).',
+        'Open, query, close or reap the visual web UI for a scene and return a clickable URL.\nUse it when the human asks to see the page; opening twice reuses the running instance.',
   parameters: {
     action: {
       type: 'string',

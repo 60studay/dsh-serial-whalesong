@@ -9,11 +9,7 @@ export function register({ register, runCli, sceneParam, logRoot }) {
 register({
   name: 'serial_list',
   description:
-    'START HERE for any serial-port task. Lists the ports on this machine plus the scenes, and for each ' +
-    'port tells you whether it is ready to use. **Do not write your own pyserial / PowerShell SerialPort ' +
-    'script** — that costs 15+ lines, encoding and timeout pitfalls, and leaves no trace the user can see. ' +
-    'One serial_send call does the same thing and is logged to the page. If a scene cannot pick a port, ' +
-    'this answer still gives you the candidate ports — just pass `com` to serial_send.',
+        'START HERE for any serial-port task: lists the ports, the scenes, and whether each port is ready.\nUse it before your first send, or whenever the user says a device was plugged in or moved.',
   parameters: {},
   output: {
     schema: {
@@ -151,13 +147,8 @@ register({
 register({
   name: 'serial_send',
   description:
-    'Send one command to the device and return its reply. **Use this instead of writing a script.** ' +
-    '`scene` is optional: pass `com` (and `baud`) to talk to a port directly with no scene configured. ' +
-    'Both `com` and `baud` are per-call overrides — they do NOT modify the scene config, which makes ' +
-    'this the fast way to scan baud rates: send "AT" at 9600/19200/38400/57600/115200 until you get a reply. ' +
-    'Every call is logged and shown on the web page, so the human can see exactly what you did. ' +
-    'Refused unless control is "ai" (human can take it back any time). Motion commands make real ' +
-    'hardware move — lift the wheels off the desk before driving.',
+        'Send one command to a device and return its reply.\n' +
+    'Use this instead of writing a serial script; pass `scene`, or `com` + `baud` to talk to a port directly.',
   parameters: {
     scene: { ...sceneParam, required: false,
       description: 'Scene name (optional). Omit it and give `com` to send without any scenario.' },
@@ -301,8 +292,7 @@ register({
 register({
   name: 'serial_read',
   description:
-    'Read the most recent lines of the TX/RX log that the bridge keeps for a scene. ' +
-    'Every serial_send is logged there, so this shows what was sent and what came back.',
+        'Read the most recent TX/RX lines the bridge logged for a scene.\nUse it to see what was sent and what came back, including sends you did not wait for.',
   parameters: {
     scene: { ...sceneParam, required: true },
     lines: {
@@ -351,9 +341,7 @@ register({
 register({
   name: 'serial_info',
   description:
-    'Show one scene in detail: COM port, matching rule, baud rate, line ending, the watch/auto-recovery ' +
-    'configuration, and the full protocol notes (command set, observed responses, known pitfalls). ' +
-    'Read this before driving unfamiliar hardware.',
+        'Show one scene in detail: port, matching rule, baud, line ending, watch config and protocol notes.\nUse it before driving unfamiliar hardware.',
   parameters: {
     scene: { ...sceneParam, required: true },
   },
@@ -457,9 +445,7 @@ register({
 register({
   name: 'serial_status',
   description:
-    'Show who currently controls a scene\'s port (human / ai / paused) and the recent auto-recovery ' +
-    'alerts the bridge recorded. Call this before taking autonomous action, and after the user says ' +
-    'the hardware was handed over to you.',
+        "Show who currently controls a scene's port (human / ai / paused) plus recent alerts.\nUse it before autonomous action, and after the user hands the hardware over.",
   parameters: {
     scene: { ...sceneParam, required: true },
     alerts: {
@@ -568,9 +554,7 @@ register({
 register({
   name: 'serial_close',
   description:
-    'Release a held serial session (created with serial_send hold=true). ' +
-    'Do this when you are done with a multi-step sequence so the port is free again. ' +
-    'Sessions also auto-release after 60s idle, so this is optional — but explicit is better.',
+        'Release a held serial session created with `hold: true`.\nUse it when a multi-step sequence is done so the port is free again.',
   parameters: {
     com: { type: 'string', required: false, description: 'Port whose session to release; omit to release all.' },
   },

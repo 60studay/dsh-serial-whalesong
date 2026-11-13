@@ -14,11 +14,7 @@ export function register(ctx) {
 register({
   name: 'serial_loopback',
   description:
-    'Write to one serial port and read from ANOTHER (cross-port loopback). ' +
-    'Use it to prove a wireless link (e.g. two Bluetooth modules) is really passing data: ' +
-    'write `data` to `from`, then wait up to `timeoutMs` for bytes on `to`. ' +
-    'Returns what was received and whether it matched `expect`. ' +
-    'Both ports must be free (not held by another program).',
+        'Write to one port and read from another (cross-port loopback).\nUse it to prove a wireless link passes data; both ports must be free.',
   parameters: {
     from: { type: 'string', required: true, description: 'Port to WRITE to, e.g. "COM10".' },
     to: { type: 'string', required: true, description: 'Port to READ from, e.g. "COM7".' },

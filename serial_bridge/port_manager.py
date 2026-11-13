@@ -160,7 +160,7 @@ class PortManager(object):
             age = 999.0
         if age < 3.0:
             return {"owner": "unknown", "device": device,
-                    "detail": "%.0f 秒前刚有人用过这个口，先不探测（避免抢口）" % age}
+                    "detail": "%.0f 秒前刚有人用过这个口，刚有人用过这个口，本轮不探测（探测会短暂占用串口）" % age}
 
         cached = self._port_owner_cache.get("value")
         # 1.68：`fresh=True` 时不复用缓存 —— 页面轮询要能及时看到"刚刚被别人占了"，
