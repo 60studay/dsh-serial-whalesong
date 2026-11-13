@@ -86,6 +86,6 @@
     "这块板子可能只是被 D 命令故意拖慢了（D <ms>），把 wait_first_byte_ms 调大再试",
     "发 V 看版本号对不对：回 OK VER 且版本匹配才说明链路是通的（当前 v4）"
   ],
-  "match_location": "1-3.1",
+  "match_location": "1-4",
   "//match_location": "1.102：不写死口号。COM7 那块板子插在 USB 位置 1-9（hwid 里 LOCATION=1-9）；换 USB 口时会明确报 location_changed，而不是静默错配。"
 }
