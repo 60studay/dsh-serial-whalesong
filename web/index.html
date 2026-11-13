@@ -72,6 +72,14 @@
       <button class="ghost" data-action="pause"  id="btnPause">暂停AI</button>
       <button class="ghost" data-action="resume" id="btnResume">继续AI</button>
       <button class="ghost" data-action="human"  id="btnHuman">人类接管</button>
+      <!-- 1.100 人机传话：绝不走串口，只进状态轨道 -->
+      <span class="sep">|</span>
+      <select id="noteTarget">
+        <option value="ai" selected>发给 AI</option>
+        <option value="human">说给人看（仅记录）</option>
+      </select>
+      <input id="noteText" type="text" placeholder="说一句…" maxlength="500">
+      <button class="ghost" id="btnNoteSend">发送</button>
     </div>
     </div>
 

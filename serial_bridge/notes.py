@@ -1,0 +1,101 @@
+# -*- coding: utf-8 -*-
+"""人机传话（1.100 / E11 最小版）：`logs/.runtime/notes/<场景>.jsonl`。
+
+## 为什么要有它
+
+现场调车时，"跑到一半想跟人说一句 / 人想跟 AI 说一句"没有通道：
+AI 只能往串口发（那是给设备的），人在页面上也只能点按钮。
+于是这一步只做**传话**：一行一条，落盘，AI 每轮读一次。
+
+## 边界（测试方 21:00 定的，别扩）
+
+- **绝不走串口**：串口只放设备命令
+- 只做 `say` / `notes` + 页面一行输入；**不做** ask 弹卡、5 秒超时、实时推送
+- 记录**落盘**，页面重启后还在
+
+## 文件格式
+
+一行一个 JSON：
+```
+{"seq":1,"ts":1731...,"actor":"ai|human","target":"ai|human","text":"..."}
+```
+`actor` = 谁说的；`target` = 给谁看（`ai` / `human`）。
+"""
+
+import json
+import os
+import threading
+import time
+
+_LOCK = threading.Lock()
+
+
+def safe_name(scene):
+    keep = []
+    for ch in str(scene or ""):
+        keep.append(ch if (ch.isalnum() or ch in "-_") else "_")
+    return "".join(keep) or "scene"
+
+
+def notes_path(runtime_root, scene):
+    return os.path.join(runtime_root, "notes", "%s.jsonl" % safe_name(scene))
+
+
+def append(runtime_root, scene, text, actor="ai", target="human"):
+    """追加一条。返回落盘后的那条记录（带 seq / ts）。"""
+    body = str(text or "").strip()
+    if not body:
+        raise ValueError("text 不能为空")
+    actor = "ai" if str(actor).lower() == "ai" else "human"
+    target = "ai" if str(target).lower() == "ai" else "human"
+    path = notes_path(runtime_root, scene)
+    with _LOCK:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        rows = _read_rows(path)
+        record = {
+            "seq": (rows[-1]["seq"] + 1) if rows else 1,
+            "ts": round(time.time(), 3),
+            "actor": actor,
+            "target": target,
+            "text": body,
+        }
+        with open(path, "a", encoding="utf-8", newline="\n") as handle:
+            handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+    return record
+
+
+def _read_rows(path):
+    rows = []
+    try:
+        with open(path, encoding="utf-8-sig") as handle:
+            for line in handle:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    item = json.loads(line)
+                except ValueError:
+                    continue          # 半行/坏行跳过，不让一条脏数据毁掉整份记录
+                if isinstance(item, dict) and "seq" in item:
+                    rows.append(item)
+    except OSError:
+        return []
+    return rows
+
+
+def listing(runtime_root, scene, since=0, target=""):
+    """读记录。`since` 是**序号**（不含），`target` 过滤给谁看。"""
+    rows = _read_rows(notes_path(runtime_root, scene))
+    wanted = str(target or "").strip().lower()
+    out = []
+    for item in rows:
+        try:
+            seq = int(item.get("seq") or 0)
+        except (TypeError, ValueError):
+            continue
+        if seq <= int(since or 0):
+            continue
+        if wanted and str(item.get("target") or "").lower() != wanted:
+            continue
+        out.append(item)
+    return out

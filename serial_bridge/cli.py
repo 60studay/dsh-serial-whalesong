@@ -230,6 +230,25 @@ def cmd_close(paths, args):
                 "note": "会话已释放" if info else "这个口本来就没有会话"})
 
 
+def cmd_say(paths, args):
+    """AI → 人 说一句（1.100）。绝不走串口。"""
+    from . import notes
+    record = notes.append(paths["runtime_root"], args.scene, args.text,
+                          actor="ai", target="human")
+    return _ok({"sent": True, "note": record})
+
+
+def cmd_notes(paths, args):
+    """读人说的话（1.100）。AI 每轮读一次。"""
+    from . import notes
+    rows = notes.listing(paths["runtime_root"], args.scene,
+                         since=int(getattr(args, "since", 0) or 0),
+                         target=str(getattr(args, "target", "") or ""))
+    last = rows[-1]["seq"] if rows else int(getattr(args, "since", 0) or 0)
+    return _ok({"scene": args.scene, "notes": rows, "count": len(rows),
+                "since": int(getattr(args, "since", 0) or 0), "last_seq": last})
+
+
 def cmd_send(paths, args):
     # 1.35：**场景可省**。只给 --com 时造一个临时场景，用完就丢 ——
     # 场景是"长期配置"，不该是"入场券"（对面 14:30 的判据）。
@@ -715,6 +734,17 @@ def build_parser():
     close = sub.add_parser("close")
     close.add_argument("--com", default="", help="要释放哪个口的会话；省略=全部")
 
+    say = sub.add_parser("say", help="AI 对人说一句（绝不走串口）")
+    say.add_argument("--scene", required=True)
+    say.add_argument("--text", required=True)
+    say.set_defaults(func=cmd_say)
+
+    notes_cmd = sub.add_parser("notes", help="读人说的话（1.100）")
+    notes_cmd.add_argument("--scene", required=True)
+    notes_cmd.add_argument("--since", type=int, default=0)
+    notes_cmd.add_argument("--target", default="")
+    notes_cmd.set_defaults(func=cmd_notes)
+
     send = sub.add_parser("send")
     send.add_argument("--scene", default="",
                       help="场景名；**可省** —— 只给 --com 也能发（1.35）")
@@ -771,6 +801,9 @@ def main(argv=None):
         "daemon": cmd_daemon,
         "webctl": cli_web.cmd_webctl,
         "prefs": cli_web.cmd_prefs,
+        # 1.100 人机传话（绝不走串口）
+        "say": cmd_say,
+        "notes": cmd_notes,
     }[args.action_name]
     try:
         return handler(paths, args)

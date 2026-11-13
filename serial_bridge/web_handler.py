@@ -145,6 +145,14 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     except ValueError:
                         since = None
                 return self._json(self.ctx["poll"](force, since))
+            if path == "/notes":
+                # 1.100：人机传话。GET 读、POST 写；**绝不走串口**
+                try:
+                    since = int(query.get("since", ["0"])[0])
+                except Exception:
+                    since = 0
+                target = str(query.get("target", [""])[0] or "")
+                return self._json(self.ctx["list_notes"](since, target))
             if path == "/history":
                 # 1.80：页面关着时发生的收发，从**磁盘日志**补回来（内存环只留实时）
                 from .web.history import tail_frames, scene_log_path
@@ -207,6 +215,11 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 return self._json(self.ctx["wait_for_port"](
                     seconds=float(body.get("seconds") or 30)))
 
+            if path == "/notes":
+                return self._json(self.ctx["add_note"](
+                    str(body.get("text") or ""),
+                    str(body.get("target") or "human"),
+                    str(body.get("actor") or "human")))
             if path == "/send":
                 return self._json(self.ctx["send"](
                     str(body.get("text") or ""),

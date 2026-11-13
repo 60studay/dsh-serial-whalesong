@@ -35,6 +35,24 @@ class PortMixin(object):
                           override_baud=self.override_baud)
 
 
+    # ── 1.100 人机传话（绝不走串口）─────────────────────────────────
+    def add_note(self, text, target="human", actor="human"):
+        """记一条传话。只落盘；页面自己轮询显示（状态轨道）。"""
+        from .. import notes as notes_mod
+        try:
+            record = notes_mod.append(self.paths["runtime_root"], self.scene_name,
+                                      text, actor=actor, target=target)
+        except ValueError as exc:
+            return {"ok": False, "error": {"kind": "config", "message": str(exc)}}
+        return {"ok": True, "note": record}
+
+    def list_notes(self, since=0, target=""):
+        from .. import notes as notes_mod
+        rows = notes_mod.listing(self.paths["runtime_root"], self.scene_name,
+                                 since=since, target=target)
+        last = rows[-1]["seq"] if rows else int(since or 0)
+        return {"ok": True, "notes": rows, "count": len(rows), "last_seq": last}
+
     def select_port(self, com):
         """选一个物理口（L1）：只改选择，不立刻重开。
 

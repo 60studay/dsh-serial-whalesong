@@ -506,6 +506,38 @@ var startedOnce = false;
     });
   }
 
+  // 1.100 人机传话：只落盘 + 进状态轨道，绝不走串口
+  var lastNoteSeq = 0;
+  function sendNote() {
+    var box = $('noteText');
+    var text = box ? box.value.trim() : '';
+    if (!text) return;
+    var target = ($('noteTarget') && $('noteTarget').value) || 'ai';
+    post('/notes', { text: text, target: target, actor: 'human' }).then(function (data) {
+      if (!data.ok) { pushEvent('bad', '没发出去：' + errLine(data.error)); return; }
+      if (box) box.value = '';
+      lastNoteSeq = Math.max(lastNoteSeq, (data.note && data.note.seq) || 0);
+      renderNote(data.note);
+    });
+  }
+
+  function renderNote(note) {
+    if (!note || !note.text) return;
+    var label = note.target === 'ai' ? '💬→AI' : '💬备注';
+    pushEvent(label, note.text);
+  }
+
+  function pollNotes() {
+    api('/notes?since=' + lastNoteSeq).then(function (data) {
+      if (!data.ok) return;
+      // since 已经过滤过序号，这里拿到的都是"新出现的"，直接渲染
+      (data.notes || []).forEach(function (note) {
+        lastNoteSeq = Math.max(lastNoteSeq, note.seq || 0);
+        renderNote(note);
+      });
+    }).catch(function () {});
+  }
+
   function send() {
     var raw = $('cmd').value;
     if (!raw.trim()) return;
@@ -629,6 +661,15 @@ var startedOnce = false;
     tick();
     startPolling();
   consoleView.setupFontZoom();
+  (function bindNotes() {
+    var button = $('btnNoteSend');
+    if (button) button.addEventListener('click', sendNote);
+    var box = $('noteText');
+    if (box) box.addEventListener('keydown', function (event) {
+      if (event.key === 'Enter') { event.preventDefault(); sendNote(); }
+    });
+    setInterval(pollNotes, 3000);
+  })();
   (function bindWait() {
     var button = $('btnWaitPort');
     if (button) button.addEventListener('click', startWaiting);
