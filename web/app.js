@@ -99,7 +99,8 @@ var countdownTimer = null;
     }
   }
 
-  var STATE_LABEL = { human: '人工', ai: 'AI 托管', paused: '已暂停' };
+  var // 用户 11-13：人类接管 = 暂停（AI 停在这一步，不会自己重试）
+  STATE_LABEL = { human: '暂停中（AI 已停）', ai: 'AI 托管', paused: '已暂停' };
 
   function renderStatus(data) {
     $('sceneName').textContent = '· ' + (data.scene || '');
@@ -223,13 +224,13 @@ var countdownTimer = null;
     //   目标状态 = 当前 → 也可用，点了给出"已经在你手中"的反馈
     //   其余方向非法 → 禁用并说明原因（不能出现"点了没反应"）
     $('btnAi').disabled     = false;
-    $('btnPause').disabled  = st !== 'ai';
-    $('btnResume').disabled = st !== 'paused';
+    if ($('btnPause')) $('btnPause').disabled = st !== 'ai';
+    if ($('btnResume')) $('btnResume').disabled = st !== 'paused';
     $('btnHuman').disabled  = false;
     $('btnAi').title     = st === 'ai' ? '已经是 AI 托管' : '';
     $('btnHuman').title  = st === 'human' ? '已经是人工控制' : '';
-    $('btnPause').title  = st === 'ai' ? '' : '只有 AI 托管时才能暂停 AI';
-    $('btnResume').title = st === 'paused' ? '' : '只有已暂停时才能继续 AI';
+    if ($('btnPause')) $('btnPause').title = st === 'ai' ? '' : '只有 AI 托管时才能暂停 AI';
+    if ($('btnResume')) $('btnResume').title = st === 'paused' ? '' : '只有已暂停时才能继续 AI';
 
     var CONTROL_HINT = {
       human: '人工控制：AI 不能发命令，你可以直接用串口助手',
@@ -237,6 +238,9 @@ var countdownTimer = null;
       paused: '已暂停：谁都不发，点[继续AI]或[人类接管]恢复'
     };
     var ch = $('controlhint');
+    // 用户 11-13 定：人类接管 = **暂停**（AI 停在这一步，不会自己重试）
+    if (ch && st === 'human') ch.setAttribute('data-tip',
+      '暂停中：AI 已停在这一步，不会重试。点「交给AI」后从下一步继续。');
     if (ch) {
       // 1.23：解释改成角标，文字写进 data-tip（气泡内容）和 aria-label（读屏）
       var tipText = CONTROL_HINT[st] || '';

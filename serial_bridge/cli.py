@@ -185,9 +185,12 @@ def cmd_send(paths, args):
                 })
             except Exception:
                 pass
+            # 用户 11-13 定：**人类接管 = 暂停**（不是 AI 放弃了任务）。
+            # 所以文案要说"停在这一步、怎么继续"，不许写成"失败/被占用"。
             raise BridgeError(
                 "control_blocked",
-                "AI 现在不能发命令：控制权是 %s。" % current.get("state"),
+                "控制权在人类手上（%s）—— AI 已停在这一步，不会重试。"
+                "点页面上的「交给AI」后，从下一步继续。" % current.get("state"),
                 hint=[reason,
                       "人类发任意命令会自动把控制权拉回 human",
                       "查看当前状态：serial_status"],

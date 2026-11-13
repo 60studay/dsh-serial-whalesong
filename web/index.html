@@ -62,7 +62,7 @@
       <select id="sendTo" title="这句话发给谁">
         <option value="device" selected>设备</option>
         <option value="ai">发给 AI</option>
-        <option value="human">说给人看</option>
+        <option value="human">注释</option>
       </select>
       <button id="sendBtn">发送</button>
     </div>
@@ -74,8 +74,6 @@
             aria-label="人工控制：AI 不能发命令，你可以直接用串口助手"></span>
       <span class="sep">|</span>
       <button class="ghost" data-action="ai"     id="btnAi">交给AI</button>
-      <button class="ghost" data-action="pause"  id="btnPause">暂停AI</button>
-      <button class="ghost" data-action="resume" id="btnResume">继续AI</button>
       <button class="ghost" data-action="human"  id="btnHuman">人类接管</button>
       <!-- 1.100 人机传话：绝不走串口，只进状态轨道 -->
 

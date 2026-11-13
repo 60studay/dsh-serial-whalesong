@@ -94,7 +94,8 @@ class SerialMixin(object):
                                       self._frame_port())
                 raise BridgeError(
                     "control_blocked",
-                    "控制权是 %s，AI 不能发命令。" % current.get("state"),
+                    "控制权在人类手上（%s）—— AI 已停在这一步，不会重试。"
+                    "点「交给AI」后，从下一步继续。" % current.get("state"),
                     hint=["点网页上的[交给AI]（或 [继续AI]）",
                           "也可以让 AI 调 serial_control action=ai",
                           "人类发任意命令会自动把控制权拉回 human"],

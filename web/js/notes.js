@@ -10,7 +10,7 @@ export function initNotes(deps) {
 
   function render(note) {
     if (!note || !note.text) return;
-    pushEvent(note.target === 'ai' ? '💬→AI' : '💬备注', note.text);
+    pushEvent(note.target === 'ai' ? '💬→AI' : '💬注释', note.text);
   }
 
   function send() {
