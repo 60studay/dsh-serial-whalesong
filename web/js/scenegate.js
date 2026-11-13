@@ -64,7 +64,8 @@ export function initSceneGate(deps) {
 
       const label = document.createElement('span');
       label.className = 'gate-name';
-      label.textContent = item.name;
+      // 22:05：页面上也要能看出"这是示例还是我的"（serial_list 里已经有了）
+      label.textContent = item.name + (item.origin === 'user' ? ' [我的]' : ' [示例]');
       const baud = document.createElement('span');
       baud.className = 'gate-baud';
       baud.textContent = item.baud ? ' ' + item.baud : '';

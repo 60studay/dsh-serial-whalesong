@@ -17,6 +17,8 @@
 三条都**只加提示、不改控制流** —— 调用方决定要不要重试或放弃。
 """
 
+import time
+
 from .errors import BridgeError
 
 PLUGIN_ROOT = None      # 由调用方设置（cli 里设一次），用于 selfclean 判"是不是自己人"
@@ -152,3 +154,89 @@ def explain_garbage(text, resolved, cfg, scene_name=""):
     except Exception:
         pass
     return hints
+
+
+REASON_TEXT = {
+    "tool": "一次工具调用",
+    "cli": "命令行的一次发送",
+    "watch": "定时发送",
+    "web": "网页监视",
+    "forward": "网页转发",
+    "hold": "一条 hold 会话（保持串口打开）",
+    "probe": "一次设备探测",
+    "loopback": "一次环回测试",
+    "other": "另一个操作",
+}
+
+
+def _free_usb_port(device, runtime_root):
+    """找一个**当前空闲**的 USB 口，用来说"或改用 COM11"。找不到就返回空串。"""
+    try:
+        from .ports import scan_ports
+        from . import registry
+        busy = set()
+        try:
+            for item in registry.PortRegistry(runtime_root).snapshot().values():
+                busy.add(str(item.get("device") or "").upper())
+        except Exception:
+            pass
+        for item in scan_ports():
+            name = str(item.get("device") or "").upper()
+            if name == str(device or "").upper():
+                continue
+            if not str(item.get("vid_pid") or "").strip():
+                continue      # 优先真 USB 口，别推蓝牙虚拟串口
+            if name in busy:
+                continue
+            return name
+    except Exception:
+        pass
+    return ""
+
+
+def busy_report(device, runtime_root, holder=None, elapsed=0.0, extra_hints=None):
+    """占口报错要**说清四件事**（L1 步骤 3 / 设计文档 G3）。
+
+    返回 (message, hints)：谁占的、占用用途、占了多久、怎么办（三条，能直接执行）。
+    """
+    holder = holder or {}
+    scene = str(holder.get("scene") or "").strip()
+    reason = str(holder.get("reason") or "").strip()
+    pid = holder.get("pid")
+    since = float(holder.get("since") or 0)
+    if since and not elapsed:
+        elapsed = max(0.0, time.time() - since)
+
+    use = REASON_TEXT.get(reason, REASON_TEXT["other"])
+    if scene and pid:
+        who = "「%s」的%s（pid %s）" % (scene, use, pid)
+    elif pid:
+        who = "pid %s 的%s" % (pid, use)
+    elif scene:
+        who = "「%s」的%s" % (scene, use)
+    else:
+        who = "外部程序"
+
+    message = "%s 正被%s占用（已 %.1f 秒）" % (device, who, elapsed)
+
+    hints = []
+    if reason in ("watch", "web", "forward"):
+        hints.append("等它结束（页面上的定时发送约 0.5 秒/次）")
+        hints.append("或先关掉那个页面的「定时发送 / 监视」")
+    elif reason in ("hold", "cli", "tool"):
+        hints.append("等它结束（一次发送通常几百毫秒）")
+        hints.append("或关掉那个会话：serial_close 释放 --hold 会话")
+    else:
+        hints.append("等它结束，或先关掉正在用这个口的程序")
+        hints.append("如果是崩溃残留，可以清理锁文件后重试")
+
+    for extra in (extra_hints or []):
+        if extra and extra not in hints:
+            hints.append(extra)
+
+    other = _free_usb_port(device, runtime_root)
+    if other:
+        hints.append("或改用 %s（现在是空的）" % other)
+    else:
+        hints.append("本机暂时没有别的空闲 USB 口，只能等它释放")
+    return message, hints

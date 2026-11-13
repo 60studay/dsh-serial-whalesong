@@ -60,6 +60,7 @@ class PortMixin(object):
         scenes = list_scenes(self.paths["common_config"], self.paths["protocol_root"])
         enabled = set(scene_gate.enabled(self.paths["runtime_root"]))
         rows = [{"name": item["name"], "baud": item.get("baud") or 0,
+                 "origin": item.get("origin") or "sample",
                  "enabled": item["name"] in enabled} for item in scenes]
         return {"ok": True, "enabled": sorted(enabled),
                 "order": scene_gate.order(self.paths["runtime_root"]),

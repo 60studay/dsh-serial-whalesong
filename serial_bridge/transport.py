@@ -200,16 +200,33 @@ def _classify_open_error(device, exc):
     busy_markers = ("access is denied", "permissionerror", "拒绝访问", "being used",
                     "cannot open", "could not open")
     if any(marker in lowered for marker in busy_markers):
-        return BridgeError(
-            "port_busy",
-            "%s 被其他程序占用。" % device,
-            hint=[
-                "串口助手 / 其他串口工具是否开着",
-                "网页监视模式（watch 模式）是否正在运行",
-                "上一次的 bridge.py 是否还没退出",
-            ],
-            detail=message,
-        )
+        try:
+            from . import diag
+            from .cli_base import _paths
+            runtime_root = _paths().get("runtime_root") or ""
+            holder = {}
+            try:
+                from . import registry
+                holder = registry.PortRegistry(runtime_root).owner(device) or {}
+            except Exception:
+                holder = {}
+            msg, hint = diag.busy_report(device, runtime_root, holder, 0.0)
+            if not holder:
+                hint = hint + ["可能是串口助手 / 网页监视模式 / 上一次没退出的 bridge.py"]
+            return BridgeError("port_busy", msg, hint=hint, detail=message)
+        except BridgeError:
+            raise
+        except Exception:
+            return BridgeError(
+                "port_busy",
+                "%s 被其他程序占用。" % device,
+                hint=[
+                    "串口助手 / 其他串口工具是否开着",
+                    "网页监视模式（watch 模式）是否正在运行",
+                    "上一次的 bridge.py 是否还没退出",
+                ],
+                detail=message,
+            )
     if "filenotfound" in lowered or "系统找不到" in message or "找不到" in message:
         return BridgeError(
             "no_device",

@@ -166,19 +166,17 @@ def acquire(device, runtime_root=None, timeout_s=None, stale_s=None):
                 continue
             if time.time() - started >= timeout_s:
                 holder = read_lock(device, runtime_root) or {}
-                who = holder.get("pid")
-                hint = [
-                    "这是两个 AI 同时在用同一个串口（或网页/管家正在用）",
-                    "等几秒再试，或者让另一头先用完",
-                ]
-                if who:
-                    hint.append("占用者：pid %s @ %s" % (who, holder.get("host") or "?"))
-                hint.append("如果是崩溃残留，删掉 %s 再试" % path)
-                raise BridgeError(
-                    "port_busy",
-                    "%s 正被另一个调用占用（已等 %.1f 秒）" % (device, timeout_s),
-                    hint=hint,
-                )
+                # L1 步骤 3：占口报错要说清"谁 / 用途 / 多久 / 怎么办"
+                try:
+                    from . import diag
+                    message, hint = diag.busy_report(device, runtime_root, holder, timeout_s,
+                                                extra_hints=[
+                                                    "如果是崩溃残留，删掉 %s 再试" % path])
+                except Exception:
+                    message = "%s 正被另一个调用占用（已等 %.1f 秒）" % (device, timeout_s)
+                    hint = ["等几秒再试，或者让另一头先用完",
+                            "如果是崩溃残留，删掉 %s 再试" % path]
+                raise BridgeError("port_busy", message, hint=hint)
             time.sleep(POLL_S)
 
 

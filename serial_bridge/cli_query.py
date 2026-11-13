@@ -30,6 +30,17 @@ def _scene_enabled(paths, name):
         return False
 
 
+def _direct_example_port(ports):
+    """举例用哪个口：**优先 USB 口**（有 vid_pid 的），才是"插上就能用"的那种。
+
+    以前取 ports[0]，这台机器上是 COM3（蓝牙虚拟串口），举例反而把人带偏。
+    """
+    for item in ports or []:
+        if str(item.get("vid_pid") or "").strip():
+            return str(item.get("device") or "")
+    return str((ports[0].get("device") if ports else "") or "")
+
+
 def cmd_scan(paths, args):
     ports = scan_ports()
     scenes = list_scenes(paths["common_config"], paths["protocol_root"])
@@ -73,7 +84,7 @@ def cmd_scan(paths, args):
     return _ok({
         # A4：先告诉调用方"端口就能直接发，不需要场景"——场景只是可选的知识包
         "direct_hint": "任一端口都能直接发：serial_send(com=\"%s\", baud=115200, command=\"AT\")，不需要场景"
-        % ((ports[0].get("device") if ports else "") or "COM3"),
+        % (_direct_example_port(ports) or "COM3"),
         "ports": ports, "scenes": scenes, "log_root": paths["log_root"]})
 
 

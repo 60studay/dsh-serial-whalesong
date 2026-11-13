@@ -98,13 +98,18 @@ class _Held(object):
             if current is not None:
                 # 同一个口被同一进程的第二个写者进来：明确报错，别静默排队到卡死
                 from .errors import BridgeError
-                raise BridgeError(
-                    "port_busy",
-                    "%s 正在被%s使用（%s），这次没发出去。" % (
+                holder = dict(current)
+                holder.setdefault("scene", self.scene)
+                holder["pid"] = os.getpid()
+                try:
+                    from . import diag
+                    message, hint = diag.busy_report(self.device, self.registry.runtime_root, holder, 0.0)
+                except Exception:
+                    message = "%s 正在被%s使用（%s），这次没发出去。" % (
                         self.device, current.get("scene") or "本进程",
-                        current.get("reason") or "other"),
-                    hint=["等它完成再发；如果是卡住了，先关掉那个页面/会话"],
-                )
+                        current.get("reason") or "other")
+                    hint = ["等它完成再发；如果是卡住了，先关掉那个页面/会话"]
+                raise BridgeError("port_busy", message, hint=hint)
             _local_owners[self.device] = {"scene": self.scene, "reason": self.reason,
                                           "since": time.time()}
         self.since = time.time()
