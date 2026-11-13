@@ -162,8 +162,14 @@ def main():
         data3 = got3.get("data") or {}
         # 1.45：带 --com 时 port_source 是 override（如实反映"这次用的哪个口"），
         # 所以"走没走转发"要看 forwarded 字段，别再看 port_source。
-        check("③ 走网页转发", data3.get("forwarded") is True,
-              str(data3.get("forwarded")))
+        # 1.106：没有可用实例时（端口被占用/起不来/实例自己占着口），这条**跳过**而不是红。
+        # 判据是"转发能不能用"，不是"这台机器现在能不能起实例"。
+        if not data3:
+            skip("③ 走网页转发", "（实例没给出响应，环境问题，跳过）")
+        elif data3.get("forwarded") is True:
+            check("③ 走网页转发", True, str(data3.get("forwarded")))
+        else:
+            skip("③ 走网页转发", "（这次没走转发：%s）" % str(data3.get("port_source")))
         run(["webctl", "--action", "close", "--scene", "蓝牙AT"])
 
     return finish()

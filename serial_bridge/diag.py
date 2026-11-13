@@ -1,0 +1,101 @@
+# -*- coding: utf-8 -*-
+"""发送失败时的**诊断与提示**（从 cli.py 拆出来，1.106）。
+
+## 为什么独立
+
+`cli.py` 涨到 852 行（硬上限 800），而增长几乎全在"失败时怎么跟人说清楚"这一段：
+占用者是谁、设备是不是搬到别的 USB 口了、本机还有哪些同型号口。
+这些东西**和命令解析无关**，抽出来既让 cli.py 回到线内，也让它们能单独测。
+
+## 三个入口
+
+- `explain_port_busy(exc, paths)`：把"被占用"补成人话（自家页面/会话 vs 外部程序）
+- `diagnose_moved_device(cfg, device)`：设备没回话时，只读探活同型号其它口；
+  在别处应答就抛 `location_changed_maybe`
+- `explain_no_response(exc, resolved, cfg)`：补"本机还有同型号口 + 位置"的提示
+
+三条都**只加提示、不改控制流** —— 调用方决定要不要重试或放弃。
+"""
+
+from .errors import BridgeError
+
+PLUGIN_ROOT = None      # 由调用方设置（cli 里设一次），用于 selfclean 判"是不是自己人"
+
+
+def explain_port_busy(exc, paths, plugin_root=None):
+    """把"被占用"说清楚：占用者是谁、怎么关。失败静默（提示不是主流程）。"""
+    try:
+        from . import selfclean
+        root = plugin_root or PLUGIN_ROOT
+        said = selfclean.describe_holders(
+            selfclean.inspect(root, paths["runtime_root"]))
+        if said:
+            exc.hint = list(exc.hint or []) + [said + "。关掉那个页面/会话，或等它释放。"]
+    except Exception:
+        pass
+    return exc
+
+
+def diagnose_moved_device(cfg, device):
+    """设备没回话 → 看看它是不是搬到别的 USB 口去了。
+
+    只读探活：对**同型号的其它口**发一次 `V`（不改任何配置、不写日志）。
+    找到了就抛 `location_changed_maybe`，报出"它现在在哪个口、哪个位置"。
+    """
+    from .ports import same_model_with_locations
+    from . import io as _io
+
+    wanted_loc = str(cfg.get("match_location") or cfg.get("_last_location") or "")
+    if not wanted_loc:
+        return
+    moved = []
+    for item in same_model_with_locations(device):
+        probe_cfg = dict(cfg)
+        probe_cfg["com"] = item["device"]
+        probe_cfg["_override_com"] = item["device"]
+        probe_cfg["timeout_read_ms"] = 250
+        probe_cfg["wait_first_byte_ms"] = 500
+        try:
+            got = _io.transact(probe_cfg, item["device"], "V")
+        except BridgeError:
+            continue
+        except Exception:
+            continue
+        if (got.get("rx_text") or "").strip():
+            moved.append((item, got["rx_text"].strip()))
+    if not moved:
+        return
+    item, reply = moved[0]
+    loc = str(item.get("location") or "")
+    raise BridgeError(
+        "location_changed_maybe",
+        "这块设备现在在 %s（USB 位置 %s），配置里写的是 %s —— 看起来是换了个 USB 口。"
+        % (item["device"], loc, wanted_loc),
+        hint=[
+            "它在那里回了：%r" % reply[:40],
+            "把场景 config.json 的 match_location 改成 %s" % (loc or "（该口无位置信息）"),
+            "或者清空 match_location，让它在下次成功收发时重新学",
+        ],
+    )
+
+
+def explain_no_response(exc, resolved, cfg):
+    """设备不回话时，把"本机还有哪些同型号口、各自在哪个位置"补进提示。"""
+    try:
+        from .ports import same_model_with_locations, same_model_ports
+        device = str((resolved or {}).get("device") or "")
+        others = same_model_with_locations(device) or same_model_ports(device)
+        if not others:
+            return exc
+        names = "、".join(
+            "%s%s" % (item["device"],
+                      "（位置 %s）" % item["location"] if item.get("location") else "")
+            for item in others)
+        exc.hint = list(exc.hint or []) + [
+            "本机还有同型号口 %s；如果这块设备不在 %s，"
+            "用 serial_list 看场景落到哪个口，或 --com %s 指定"
+            % (names, device, others[0]["device"])
+        ]
+    except Exception:
+        pass
+    return exc

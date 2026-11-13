@@ -45,6 +45,8 @@ from . import session as session_mod
 from . import push as push_mod
 # 插件根目录（1.91-B：判断"是不是自己人"必须用绝对路径，不能按名字匹配）
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+from . import diag
+from . import cli_misc
 from .cli_base import (BASE, Logger, _coerce, _emit, _fail, _ok, _paths,
                        _scene, default_log_root)
 # `_default_scene` 是 webctl 的老入口，外部（selfcheck_webctl.py）还在从 cli 导入它
@@ -63,54 +65,6 @@ __all__ = ["BASE", "Logger", "build_parser", "main", "default_log_root",
            "_ok", "_paths", "_scene"]
 
 
-def _diagnose_moved_device(cfg, device):
-    """1.104：设备没回话时，看看它是不是搬到别的 USB 口去了。
-
-    只读探活：对**同型号的其它口**发一次 `V`（不改任何配置、不写日志）。
-    找到了就抛 `location_changed_maybe`，报出"它现在在哪个口、哪个位置"。
-
-    为什么单独成函数：`no_response` 有**两条**抛出路径 ——
-      · `transact` 里抛（走 cmd_send 的 except）
-      · `_require_reply` 在成功发送后判断 empty 抛（**不经过** except）
-    以前只接在 except 上，所以"发送成功但空回显"这条最常见的路根本没诊断（1.104 踩到）。
-    """
-    from .ports import same_model_with_locations
-    from . import io as _io
-
-    wanted_loc = str(cfg.get("match_location") or cfg.get("_last_location") or "")
-    if not wanted_loc:
-        return
-    moved = []
-    for item in same_model_with_locations(device):
-        probe_cfg = dict(cfg)
-        probe_cfg["com"] = item["device"]
-        probe_cfg["_override_com"] = item["device"]
-        probe_cfg["timeout_read_ms"] = 250
-        probe_cfg["wait_first_byte_ms"] = 500
-        try:
-            got = _io.transact(probe_cfg, item["device"], "V")
-        except BridgeError:
-            continue
-        except Exception:
-            continue
-        if (got.get("rx_text") or "").strip():
-            moved.append((item, got["rx_text"].strip()))
-    if not moved:
-        return
-    item, reply = moved[0]
-    loc = str(item.get("location") or "")
-    raise BridgeError(
-        "location_changed_maybe",
-        "这块设备现在在 %s（USB 位置 %s），配置里写的是 %s —— 看起来是换了个 USB 口。"
-        % (item["device"], loc, wanted_loc),
-        hint=[
-            "它在那里回了：%r" % reply[:40],
-            "把场景 config.json 的 match_location 改成 %s" % (loc or "（该口无位置信息）"),
-            "或者清空 match_location，让它在下次成功收发时重新学",
-        ],
-    )
-
-
 def _require_reply(data, cfg):
     """同步发送却一个字节都没收到 → 按 `no_response` 报错，而不是"成功 + 一句警告"。
 
@@ -125,7 +79,7 @@ def _require_reply(data, cfg):
         return data
     # 1.104 路线②：发送成功但一个字都没回 —— 先看设备是不是搬口了
     try:
-        _diagnose_moved_device(cfg, data.get("port") or "")
+        diag.diagnose_moved_device(cfg, data.get("port") or "")
     except BridgeError as inner:
         if inner.kind == "location_changed_maybe":
             raise
@@ -174,90 +128,6 @@ def _forward_to_daemon(paths, scene_name, command, actor, no_wait=False):
     }
 
 
-def cmd_loopback(paths, args):
-    """跨口环回：往 --from 写、从 --to 读（2026-11-10，gcSTM32 反馈第 2 条）。"""
-    from .loopback import loopback
-    if str(args.from_com).upper() == str(args.to_com).upper():
-        raise BridgeError("config", "--from 和 --to 是同一个口；环回必须一写一读两个口。",
-                          hint=["例：loopback --from COM10 --to COM7 --data PING"])
-    logger = Logger(paths["log_root"], getattr(args, "scene", "") or "loopback")
-    result = loopback(args.from_com, args.to_com, args.data,
-                      baud=int(args.baud or 115200), expect=args.expect,
-                      timeout_ms=int(args.timeout_ms or 1500),
-                      newline=serial_io.decode_newline(getattr(args, "newline", "\\r\\n")),
-                      logger=logger)
-    try:
-        from . import push as push_mod
-        push_mod.push_frame(paths, getattr(args, "scene", "") or "",
-                            "[%s→%s] %s" % (args.from_com, args.to_com, result["sent"]),
-                            result["received"], "ai", args.to_com)
-    except Exception:
-        pass
-    return _ok(result)
-
-
-def cmd_close(paths, args):
-    """释放串口会话（serial_close）。没有会话也算成功 —— 幂等。"""
-    com = str(getattr(args, "com", "") or "").strip()
-    if not com:
-        # 不带 com：把所有会话都关掉
-        closed = []
-        try:
-            names = os.listdir(os.path.join(paths["runtime_root"], "state"))
-        except OSError:
-            names = []
-        for name in names:
-            if name.startswith("session-") and name.endswith(".json"):
-                com_x = name[len("session-"):-len(".json")].replace("-", ":")
-                info = session_mod.read_session(paths, com_x)
-                if info:
-                    try:
-                        _session_http(str(info.get("url")), "/close", {}, timeout=5)
-                    except Exception:
-                        pass
-                session_mod.clear_session(paths, com_x)
-                closed.append(com_x)
-        return _ok({"closed": closed, "note": "已释放全部会话" if closed else "没有活动会话"})
-
-    info = session_mod.read_session(paths, com)
-    if info:
-        try:
-            _session_http(str(info.get("url") or ""), "/close", {}, timeout=5)
-        except Exception:
-            pass
-    session_mod.clear_session(paths, com)
-    return _ok({"com": com, "closed": True,
-                "note": "会话已释放" if info else "这个口本来就没有会话"})
-
-
-def cmd_probe_novel(paths, args):
-    """陌生设备探测（1.95）。默认只静听；加 --i-know-the-risk 才发只读探针。"""
-    from .probe_novel import probe
-    cfg = {"baud": 115200, "newline": "\\r\\n", "timeout_read_ms": 300,
-           "wait_first_byte_ms": 500, "com": args.com, "_override_com": args.com}
-    result = probe(cfg, args.com,
-                   seconds=float(getattr(args, "seconds", 3) or 3),
-                   i_know_the_risk=bool(getattr(args, "i_know_the_risk", False)))
-    return _ok(result)
-
-
-def cmd_say(paths, args):
-    """AI → 人 说一句（1.100）。绝不走串口。"""
-    from . import notes
-    record = notes.append(paths["runtime_root"], args.scene, args.text,
-                          actor="ai", target="human")
-    return _ok({"sent": True, "note": record})
-
-
-def cmd_notes(paths, args):
-    """读人说的话（1.100）。AI 每轮读一次。"""
-    from . import notes
-    rows = notes.listing(paths["runtime_root"], args.scene,
-                         since=int(getattr(args, "since", 0) or 0),
-                         target=str(getattr(args, "target", "") or ""))
-    last = rows[-1]["seq"] if rows else int(getattr(args, "since", 0) or 0)
-    return _ok({"scene": args.scene, "notes": rows, "count": len(rows),
-                "since": int(getattr(args, "since", 0) or 0), "last_seq": last})
 
 
 def cmd_send(paths, args):
@@ -562,66 +432,13 @@ def cmd_send(paths, args):
                             push_mod.push_source(actor))
         # 1.63：设备不回话时，如果本机还有**同型号**的另一个口，直接点出来 ——
         # "场景落到 A 口、设备其实插在 B 口"是最常见的坑，只提示接线会让人白拆。
-        # 1.91-B：被占用时把"占用者是谁"说成人话（pid + 场景）。
-        # 只加提示，不动控制流 —— 别在这里重试或杀进程。
         if exc.kind == "port_busy":
-            try:
-                from . import selfclean
-                said = selfclean.describe_holders(
-                    selfclean.inspect(HERE, paths["runtime_root"]))
-                if said:
-                    exc.hint = list(exc.hint or []) + [
-                        said + "。关掉那个页面/会话，或等它释放。"]
-            except Exception:
-                pass
+            diag.explain_port_busy(exc, paths, HERE)
         if exc.kind == "no_response":
-            # 1.104：配置/记忆里写了位置，但那个位置没回话 → 对其它同型号口做一次
-            # **只读探活**（只发 V，不改任何配置），回答"板子搬到哪了"。
-            wanted_loc = str(cfg.get("match_location") or cfg.get("_last_location") or "")
-            if wanted_loc:
-                try:
-                    from .ports import same_model_with_locations
-                    moved = []
-                    for item in same_model_with_locations(resolved["device"]):
-                        probe_cfg = dict(cfg)
-                        probe_cfg["com"] = item["device"]
-                        probe_cfg["_override_com"] = item["device"]
-                        probe_cfg["timeout_read_ms"] = 250
-                        probe_cfg["wait_first_byte_ms"] = 500
-                        try:
-                            got = serial_io.transact(probe_cfg, item["device"], "V")
-                        except BridgeError:
-                            continue
-                        if (got.get("rx_text") or "").strip():
-                            moved.append((item, got["rx_text"].strip()))
-                    if moved:
-                        item, reply = moved[0]
-                        loc = str(item.get("location") or "")
-                        raise BridgeError(
-                            "location_changed_maybe",
-                            "这块设备现在在 %s（USB 位置 %s），配置里写的是 %s；"
-                            "看起来是把它换了个 USB 口。" % (item["device"], loc, wanted_loc),
-                            hint=[
-                                "它在那里回了：%r" % reply[:40],
-                                "把场景 config.json 的 match_location 改成 %s"
-                                % (loc or "（该口无位置信息）"),
-                                "或者清空 match_location，让它在下次成功收发时重新学",
-                            ],
-                        )
-                except BridgeError as inner:
-                    if inner.kind == "location_changed_maybe":
-                        raise
-            others = same_model_with_locations(resolved["device"]) or same_model_ports(resolved["device"])
-            if others:
-                names = "、".join(
-                    "%s%s" % (item["device"],
-                              "（位置 %s）" % item["location"] if item.get("location") else "")
-                    for item in others)
-                exc.hint = list(exc.hint or []) + [
-                    "本机还有同型号口 %s；如果这块设备不在 %s，"
-                    "用 serial_list 看场景落到哪个口，或 --com %s 指定"
-                    % (names, resolved["device"], others[0]["device"])
-                ]
+            # 1.104：设备没回话时先看它是不是搬到别的 USB 口了（只读探活），
+            # 再由 diag 补"本机还有哪些同型号口"
+            diag.diagnose_moved_device(cfg, resolved["device"])
+            diag.explain_no_response(exc, resolved, cfg)
         raise
     # 1.55：页面开着时，页面之外的直发也要进帧流（空回显也算一条 TX）
     push_mod.push_frame(paths, scene.name, args.command,
@@ -683,47 +500,7 @@ def cmd_daemon(paths, args):
     return _ok(status)
 
 
-def cmd_watch(paths, args):
-    """监视/轮询的开关与运行时状态。
 
-    **两个开关完全独立**（文档 3.6 的核心要求）：
-      send_enabled  只管定时发送
-      check_enabled 只管规则判定
-    关掉任意一个，另一个照常工作；改动立即生效（settings 写进共享状态）。
-    """
-    scene = _scene(paths, args.scene)
-    state = SharedState(paths["runtime_root"], scene.name)
-
-    if args.action == "status":
-        current = state.read()
-        return _ok({
-            "scene": scene.name,
-            "watch": current.get("watch") or {},
-            "state": current.get("state"),
-            "alerts": state.read_alerts(10),
-        })
-
-    updates = {}
-    for item in args.set or []:
-        if "=" not in item:
-            raise BridgeError("config", "--set 需要 key=value 形式：%r" % item)
-        key, value = item.split("=", 1)
-        updates[key.strip()] = _coerce(value.strip())
-    if not updates:
-        raise BridgeError("config", "--set 至少要给一个键，例如 send_enabled=true")
-    if args.action == "stop":
-        updates.setdefault("running", False)
-    elif args.action == "start":
-        updates.setdefault("running", True)
-
-    current = state.read()
-    merged = dict(current.get("watch") or {})
-    merged.update(updates)
-    state.update(watch=merged)
-    return _ok({"scene": scene.name, "watch": merged, "changed": updates})
-
-
-# ── 入口 ────────────────────────────────────────────────────────────────────
 def build_parser():
     parser = argparse.ArgumentParser(description="DSH Whalesong（鲸歌）v2")
     sub = parser.add_subparsers(dest="action_name")
@@ -751,18 +528,18 @@ def build_parser():
     probe_cmd.add_argument("--i-know-the-risk", dest="i_know_the_risk",
                            action="store_true",
                            help="允许发只读探针（AT/V/ABCD/AA55）；不发配置类命令")
-    probe_cmd.set_defaults(func=cmd_probe_novel)
+    probe_cmd.set_defaults(func=cli_misc.cmd_probe_novel)
 
     say = sub.add_parser("say", help="AI 对人说一句（绝不走串口）")
     say.add_argument("--scene", required=True)
     say.add_argument("--text", required=True)
-    say.set_defaults(func=cmd_say)
+    say.set_defaults(func=cli_misc.cmd_say)
 
     notes_cmd = sub.add_parser("notes", help="读人说的话（1.100）")
     notes_cmd.add_argument("--scene", required=True)
     notes_cmd.add_argument("--since", type=int, default=0)
     notes_cmd.add_argument("--target", default="")
-    notes_cmd.set_defaults(func=cmd_notes)
+    notes_cmd.set_defaults(func=cli_misc.cmd_notes)
 
     send = sub.add_parser("send")
     send.add_argument("--scene", default="",
@@ -817,20 +594,20 @@ def main(argv=None):
         "scan": cli_query.cmd_scan,
         "info": cli_query.cmd_info,
         "send": cmd_send,
-        "loopback": cmd_loopback,
-        "close": cmd_close,
+        "loopback": cli_misc.cmd_loopback,
+        "close": cli_misc.cmd_close,
         "read": cli_query.cmd_read,
         "status": cli_query.cmd_status,
         "control": cli_query.cmd_control,
-        "watch": cmd_watch,
+        "watch": cli_misc.cmd_watch,
         "web": cli_web.cmd_web,
         "daemon": cmd_daemon,
         "webctl": cli_web.cmd_webctl,
         "prefs": cli_web.cmd_prefs,
         # 1.100 人机传话（绝不走串口）
-        "say": cmd_say,
-        "probe-novel": cmd_probe_novel,
-        "notes": cmd_notes,
+        "say": cli_misc.cmd_say,
+        "probe-novel": cli_misc.cmd_probe_novel,
+        "notes": cli_misc.cmd_notes,
     }[args.action_name]
     try:
         return handler(paths, args)
