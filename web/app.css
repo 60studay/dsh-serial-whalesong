@@ -435,7 +435,7 @@
      必须显式清掉 button 的默认底色/内边距，否则会和原来的"药丸"样式打架；
      动画（底色渐变 + pop）原样保留。 */
   button#controlstate {
-    border: none; cursor: pointer; font-family: inherit; line-height: 1;
+    border: none; cursor: pointer; font: inherit; line-height: 1;
     background: transparent; color: inherit;
   }
   button#controlstate:hover { filter: brightness(1.12); }

@@ -11,6 +11,7 @@ import { initTips } from './js/tips.js';
 import { createConsoleView } from './js/console-view.js';
 import { createFrameView } from './js/frames.js';
 import { initNotes } from './js/notes.js';
+import { initComposer } from './js/composer.js';
 
 /* 鲸歌网页逻辑 · 收发区 + 规则 + 启动（R2b 第一步之后剩下的部分）。
  * 基础设施在 js/core.js、配色和拖动在 js/layout.js，这里靠 import 用它们。
@@ -645,44 +646,7 @@ var startedOnce = false;
     tick();
     startPolling();
   const notes = initNotes({ $, post, api, pushEvent, errLine });
-  // 1.109：**刷新后浏览器会恢复下拉框上次的选择** —— 上次若停在「发给 AI」，
-  // 用户再打字就会进状态轨道而不是串口区（用户实测报过）。
-  // 所以每次加载显式回到「设备」，并让占位文案跟着接收方变化，避免"以为在发串口"。
-  (function sendToInit() {
-    var picker = $('sendTo');
-    var box = $('cmd');
-    if (!picker) return;
-    var hints = {
-      device: '输入指令，回车发送（Shift+回车换行）',
-      ai: '给 AI 说一句，回车发送（不会走串口）',
-      human: '记一笔（只有人看得到，不走串口）',
-    };
-    picker.value = 'device';
-    function refresh() {
-      if (box) box.placeholder = hints[picker.value] || hints.device;
-    }
-    picker.addEventListener('change', refresh);
-    refresh();
-  })();
-  // 1.112：状态本身就是开关（点一下切换人类/AI）。原先两个按钮已删，
-  // `data-action` 的点击绑定保留（CLI/别处仍可能造按钮），但这里给开关单独绑。
-  (function controlToggle() {
-    var pill = $('controlstate');
-    if (!pill) return;
-    function flip() {
-      var current = pill.getAttribute('data-state') || 'human';
-      var next = (current === 'ai') ? 'human' : 'ai';   // ai ⇄ 人类；paused 点一下也回 ai
-      post('/control', { action: next }).then(function (data) {
-        if (!data.ok) { pushEvent('bad', '切换失败：' + errLine(data.error)); return; }
-        pushEvent('', next === 'human' ? '人类接管（AI 暂停在这一步）' : '交给 AI（继续）');
-        tick();
-      });
-    }
-    pill.addEventListener('click', flip);
-    pill.addEventListener('keydown', function (event) {
-      if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); flip(); }
-    });
-  })();
+  initComposer({ $, post, pushEvent, errLine });
   consoleView.setupFontZoom();
   notes.bind();
   (function bindWait() {
