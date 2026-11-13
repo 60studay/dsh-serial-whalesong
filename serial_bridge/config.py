@@ -144,6 +144,8 @@ def list_scenes(common_path, protocol_root):
         except OSError:
             continue
         for name in names:
+            if name.startswith("."):
+                continue          # .trash 之类的管理目录不是场景
             if name in seen:
                 continue          # 同名时前面的根优先
             seen.add(name)

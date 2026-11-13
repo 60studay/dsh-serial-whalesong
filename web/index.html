@@ -141,11 +141,12 @@
       <!-- 1.15：一句话说清"没写死口号也能用"，不做新手引导 -->
       <div class="hint" data-tipify>没写死口号也能用；选过的只存运行期状态（重启仍在），不改 config.json。</div>
       <div class="field">
-        <span>启用的场景配置</span>
+        <span>场景配置 <span class="tip" tabindex="0" role="note"
+          data-tip="场景配置 = 这个设备用哪个口、多少波特率、发什么命令、回什么算正常。不启用也能用：直接选端口 + 波特率发。">i</span></span>
         <!-- 20:15：一个紧凑按钮 + 浮层（收起只占一行，场景多了也不撑长） -->
         <button class="ghost gate-btn" id="sceneGateBtn" type="button">未启用（点开选择） ▾</button>
         <div class="gate-panel" id="sceneGatePanel"></div>
-        <div class="hint">场景配置 = 这个设备用哪个口、多少波特率、发什么命令、回什么算正常。不启用也能用：直接选端口 + 波特率发。</div>
+        <div class="hint" id="sceneGateHint" hidden></div>
       </div>
       <div class="field">
         <span>显示模式</span>

@@ -17,6 +17,15 @@ from ..ports import guess_port, resolve_port, scan_ports
 from ..rules import CHECK_SOURCES, RULE_TYPES, merge_watch, normalize_check_source
 
 
+def scene_gate_seen_cfg(paths, name):
+    """按场景名取配置（resolved 端口用）。取不到就返回空 dict。"""
+    try:
+        from ..config import load_scene
+        return load_scene(paths["common_config"], paths["protocol_root"], name).cfg
+    except Exception:
+        return {}
+
+
 class PortMixin(object):
 
     def _apply_override(self, com, baud):
@@ -62,8 +71,30 @@ class PortMixin(object):
         rows = [{"name": item["name"], "baud": item.get("baud") or 0,
                  "origin": item.get("origin") or "sample",
                  "enabled": item["name"] in enabled} for item in scenes]
+        # 组 3（第 8 件）：两个场景指向同一个口 → 提示"通常选一个就够"
+        same_port_hint = ""
+        try:
+            from ..ports import resolve_port
+            seen = {}
+            for item in rows:
+                try:
+                    resolved = resolve_port(dict(scene_gate_seen_cfg(self.paths, item["name"])))
+                    device = str(resolved.get("device") or "")
+                except Exception:
+                    device = ""
+                if not device:
+                    continue
+                seen.setdefault(device, []).append(item["name"])
+            dup = {dev: names for dev, names in seen.items() if len(names) > 1}
+            if dup:
+                dev, names = sorted(dup.items())[0]
+                same_port_hint = "%s 同时被「%s」指向，通常选一个就够" % (dev, "、".join(names))
+        except Exception:
+            same_port_hint = ""
+
         return {"ok": True, "enabled": sorted(enabled),
                 "order": scene_gate.order(self.paths["runtime_root"]),
+                "same_port_hint": same_port_hint,
                 "scenes": scene_gate.sort_scenes(self.paths["runtime_root"], rows)}
 
     def set_scene_gate(self, names, order=None):

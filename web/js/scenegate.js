@@ -175,6 +175,17 @@ export function initSceneGate(deps) {
       state = data;
       paintButton();
       paintPanel();
+      // 组 3（第 8 件）：两个场景指同一个口时给一句提示
+      const hintBox = document.getElementById('sceneGateHint');
+      if (hintBox) {
+        if (data.same_port_hint) {
+          hintBox.textContent = '⚠ ' + data.same_port_hint;
+          hintBox.hidden = false;
+        } else {
+          hintBox.textContent = '';
+          hintBox.hidden = true;
+        }
+      }
     }).catch(function () {});
   }
 
