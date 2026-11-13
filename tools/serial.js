@@ -9,7 +9,8 @@ export function register({ register, runCli, sceneParam, logRoot }) {
 register({
   name: 'serial_list',
   description:
-        'START HERE for any serial-port task: lists the ports, the scenes, and whether each port is ready.\nUse it before your first send, or whenever the user says a device was plugged in or moved.',
+        'START HERE for any serial-port task: lists the ports (each usable directly, no scene needed) plus the optional scenes.\n' +
+        'Use it before your first send, or whenever the user says a device was plugged in or moved.',
   parameters: {},
   output: {
     schema: {

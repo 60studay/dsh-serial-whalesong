@@ -77,7 +77,8 @@ def main():
         check("paused 提示去点[继续AI]", "继续AI" in reason, reason)
         st.force_state(STATE_HUMAN, "test", "set")
         reason = st.ai_block_reason() or ""
-        check("human 提示去点[交给AI]", "交给AI" in reason, reason)
+        # 1.112 之后页面上的 [交给AI] 按钮没了（改成控制权开关），提示词也跟着改了
+        check("human 提示去点控制权开关", ("控制权开关" in reason or "AI 托管" in reason), reason)
 
         print("\n[3] 门禁不受 presence 影响（取消了两段式宽松放行）")
         st.force_state(STATE_HUMAN, "test", "set")

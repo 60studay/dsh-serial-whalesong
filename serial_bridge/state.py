@@ -394,7 +394,7 @@ class SharedState(object):
             "control_blocked",
             "有人正在看网页，AI 不能自己接管控制权。",
             hint=[
-                "请人在网页上点[交给AI]（或 [继续AI]）",
+                "请人在网页上点控制权开关（切回「AI 托管」）",
                 "或者先关掉网页——没有人在看时 AI 可以自主接管",
                 "这条规则是为了防止 AI 悄悄推翻人类刚做的选择",
             ],
@@ -426,7 +426,7 @@ class SharedState(object):
             return ("AI 当前被暂停（paused）。"
                     "请在网页点[继续AI]，或用 serial_control action=resume 恢复。")
         return ("控制权在人类手上（human）。"
-                "请在网页点[交给AI]，或用 serial_control action=ai 交给 AI。")
+                "请在网页点控制权开关（切回「AI 托管」），或用 serial_control action=ai。")
 
     def presence_alive(self):
         """网页/监视进程最近是否在心跳（说明有人正在看着这一局）。"""

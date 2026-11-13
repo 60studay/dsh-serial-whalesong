@@ -1,0 +1,12 @@
+{
+  "com": "",
+  "match": "CH340",
+  "baud": 115200,
+  "bytesize": 8,
+  "parity": "N",
+  "stopbits": 1,
+  "newline": "\r\n",
+  "timeout_read_ms": 300,
+  "wait_first_byte_ms": 700,
+  "//": "示例场景：不绑定任何设备知识。复制这个目录改成你自己的场景。"
+}

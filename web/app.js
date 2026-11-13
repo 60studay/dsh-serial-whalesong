@@ -286,11 +286,19 @@ var countdownTimer = null;
     lastAlertsRaw = rawAlerts;
     var alerts = rawAlerts.filter(function (a) { return (a.ts || 0) > getDismissedTs(); });
     var bar = $('alertbar');
+  var alertbarTimer = null;   // A2：红条自动收起的计时器
     if (alerts.length) {
       var a = alerts[alerts.length - 1];
       $('alertbarText').textContent = '⚠ ' + (a.time || '') + '  规则「' + (a.rule || '?') + '」触发：' +
         (a.reason || '') + (a.action ? '  → 已执行 ' + a.action : '');
       bar.classList.add('show');
+    // A2（用户）：规则触发的红条**挂 5 秒自动收起**，别一直杵在那儿；
+    // 状态轨道里那条"告警：<规则名>"记录保留，事后能查。
+    if (alertbarTimer) clearTimeout(alertbarTimer);
+    alertbarTimer = setTimeout(function () {
+      bar.classList.remove('show');
+      alertbarTimer = null;
+    }, 5000);
     } else {
       bar.classList.remove('show');
     }
@@ -579,6 +587,7 @@ var startedOnce = false;
     // "没有新的历史可载入"（用户实测：清空后载入历史什么都不出来）。
     frames.reset();
     $('timelineList').textContent = '';
+    if (alertbarTimer) { clearTimeout(alertbarTimer); alertbarTimer = null; }
     $('alertbar').classList.remove('show');
     post('/alerts/clear', {}).then(function (data) {
       if (!data.ok) { pushEvent('bad', '清空告警失败：' + errLine(data.error)); return; }
@@ -593,6 +602,7 @@ var startedOnce = false;
     (lastAlertsRaw || []).forEach(function (a) { latestTs = Math.max(latestTs, a.ts || 0); });
     var nowTs = Date.now() / 1000;
     setDismissedTs(Math.max(latestTs, nowTs));
+    if (alertbarTimer) { clearTimeout(alertbarTimer); alertbarTimer = null; }
     $('alertbar').classList.remove('show');
     pushEvent('', '已关闭告警提示（日志仍保留）');
   });

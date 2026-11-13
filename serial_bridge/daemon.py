@@ -225,7 +225,7 @@ class Daemon(object):
             if not allowed:
                 raise BridgeError("control_blocked",
                                   "控制权是 %s，AI 不能发命令。" % control,
-                                  hint=["在网页点[交给AI]", "或调用 serial_control action=ai"])
+                                  hint=["在网页点控制权开关（切回「AI 托管」）", "或调用 serial_control action=ai"])
 
         newline = _decode_newline(self.scene.cfg.get("newline"))
         if mode == "hex":

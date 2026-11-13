@@ -53,7 +53,8 @@
     "web/js/*.js",
     "protocols/**",
     "packs/**",
-    "vendor/**"
+    "vendor/**",
+    "!_dev/**"
   ],
   "dsh": {
     "bundle": {
