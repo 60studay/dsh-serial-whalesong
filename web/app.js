@@ -639,6 +639,25 @@ var startedOnce = false;
     tick();
     startPolling();
   const notes = initNotes({ $, post, api, pushEvent, errLine });
+  // 1.109：**刷新后浏览器会恢复下拉框上次的选择** —— 上次若停在「发给 AI」，
+  // 用户再打字就会进状态轨道而不是串口区（用户实测报过）。
+  // 所以每次加载显式回到「设备」，并让占位文案跟着接收方变化，避免"以为在发串口"。
+  (function sendToInit() {
+    var picker = $('sendTo');
+    var box = $('cmd');
+    if (!picker) return;
+    var hints = {
+      device: '输入指令，回车发送（Shift+回车换行）',
+      ai: '给 AI 说一句，回车发送（不会走串口）',
+      human: '记一笔（只有人看得到，不走串口）',
+    };
+    picker.value = 'device';
+    function refresh() {
+      if (box) box.placeholder = hints[picker.value] || hints.device;
+    }
+    picker.addEventListener('change', refresh);
+    refresh();
+  })();
   consoleView.setupFontZoom();
   notes.bind();
   (function bindWait() {

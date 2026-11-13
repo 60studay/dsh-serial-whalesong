@@ -36,9 +36,22 @@ export function initNotes(deps) {
     }).catch(function () {});
   }
 
+  /** 启动时把游标对齐到"当前最新一条"，**不重放历史**（1.109）。
+   *
+   * 用户实测报过：一打开页面，状态轨道里就冒出一堆旧传话（"开始测 A…"这些），
+   * 看着像"我刚打的字跑到了状态栏"。其实那是把历史全渲染了一遍。
+   * 现在只显示**页面打开之后**新产生的。
+   */
+  function syncCursor() {
+    api('/notes?since=0').then(function (data) {
+      if (data && data.ok) lastSeq = data.last_seq || 0;
+    }).catch(function () {});
+  }
+
   function bind() {
     // 发送已并入主输入行（接收方选「发给 AI」时由 app.js 调 note 接口），
     // 这里只负责"把别人发的话拉回来显示"。
+    syncCursor();
     setInterval(poll, 3000);
   }
 
