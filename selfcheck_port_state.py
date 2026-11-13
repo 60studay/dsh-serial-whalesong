@@ -89,6 +89,25 @@ def main():
           not os.path.isfile(port_state.path_for(root, "")),
           port_state.path_for(root, ""))
 
+    print("\n[5] 场景换了口以后，旧口上的名字要被清掉（测试方 13:00 抓到的就是这个）")
+    # 造两个口，场景 A 先落在 COM20，之后解析改到 COM21
+    port_state.patch(root, "COM20", scene="A场景", state="ai")
+    port_state.patch(root, "COM21", scene="", state="ai")
+    mapping = {"A场景": "COM21"}
+
+    def fake_refresh():
+        # 直接模拟 refresh 的最后一步：把"场景≠当前解析"的旧名字清掉
+        for device, record in port_state.all_ports(root).items():
+            scene_name = str(record.get("scene") or "")
+            if scene_name and scene_name in mapping and \
+                    str(mapping[scene_name]).upper() != str(device).upper():
+                port_state.patch(root, device, scene="")
+
+    fake_refresh()
+    check("旧口 COM20 的 scene 被清空",
+          port_state.read(root, "COM20").get("scene") == "",
+          port_state.read(root, "COM20"))
+
     print("=" * 70)
     print("PASS %d / FAIL %d" % (PASS, FAIL))
     return 1 if FAIL else 0

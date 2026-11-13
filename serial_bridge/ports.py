@@ -402,6 +402,8 @@ def _resolved(port, source, wanted_com):
         "device": device,
         "description": port.get("description", ""),
         "vid_pid": port.get("vid_pid", ""),
+        "serial_number": port.get("serial_number", ""),
+        "location": port.get("location", ""),
         "source": source,
         "note": note,
     }

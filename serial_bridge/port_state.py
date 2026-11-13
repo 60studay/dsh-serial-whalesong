@@ -170,3 +170,58 @@ def ensure_migrated(runtime_root, backup=True):
     _atomic_write(marker, {"at": round(time.time(), 3), "ports": len(merged),
                            "backup": backup_path})
     return {"migrated": True, "ports": len(merged), "backup": backup_path}
+
+
+def refresh_scene_map(runtime_root, paths):
+    """按**当前解析结果**重写"场景 → 口"的映射（1.101）。
+
+    为什么需要：迁移时我直接信了旧 state 文件里的 `scene` 字段，于是出现
+    "COM11.json 说是 STC8G测试板，可现场 STC8G 明明解析到 COM10" 这种**状态不一致**。
+    场景现在到底落在哪个口，只有 `resolve_port()` 知道 —— 就按它写。
+
+    解析不出来的场景（歧义/没配置）**跳过**，不猜。
+    """
+    from .config import load_scene
+    from .ports import resolve_port
+
+    protocol_root = paths.get("protocol_root") if isinstance(paths, dict) else ""
+    if not protocol_root or not os.path.isdir(protocol_root):
+        return {"updated": 0}
+    updated = 0
+    mapping = {}
+    for name in sorted(os.listdir(protocol_root)):
+        scene_dir = os.path.join(protocol_root, name)
+        if not os.path.isdir(scene_dir):
+            continue
+        try:
+            scene = load_scene(paths.get("common_config", ""), protocol_root, name)
+            resolved = resolve_port(dict(scene.cfg))
+        except Exception:
+            continue                      # 歧义/没配置 → 不写，别猜
+        device = str(resolved.get("device") or "").strip().upper()
+        if not device:
+            continue
+        patch(runtime_root, device, scene=name,
+              location=str(resolved.get("location") or "") or None)
+        mapping[name] = device
+        updated += 1
+    # 关键：**清掉搬走的旧映射** —— 场景换了口以后，老那个口不该还写着它的名字
+    # （测试方 13:00 抓到的正是这个：COM11.json 说是 STC8G，可 STC8G 解析到 COM10）
+    for device, record in all_ports(runtime_root).items():
+        scene_name = str(record.get("scene") or "")
+        if not scene_name or scene_name not in mapping:
+            continue
+        if str(mapping[scene_name]).upper() != str(device).upper():
+            patch(runtime_root, device, scene="")
+    return {"updated": updated}
+
+
+def ensure_fresh(runtime_root, paths=None):
+    """启动时调用：先迁移（一次性），再按当前解析刷新"场景→口"。"""
+    result = ensure_migrated(runtime_root)
+    if paths:
+        try:
+            result["refreshed"] = refresh_scene_map(runtime_root, paths)
+        except Exception:
+            result["refreshed"] = {"updated": 0}
+    return result

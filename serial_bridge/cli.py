@@ -806,6 +806,13 @@ def main(argv=None):
         parser.print_help()
         return 1
     paths = _paths()
+    # L1 步骤 2：启动时把"场景 → 口"按**当前解析结果**刷一遍（旧映射会被清掉）。
+    # 只读解析，不改任何配置；失败也不影响命令本身。
+    try:
+        from . import port_state
+        port_state.ensure_fresh(paths["runtime_root"], paths)
+    except Exception:
+        pass
     handler = {
         "scan": cli_query.cmd_scan,
         "info": cli_query.cmd_info,
