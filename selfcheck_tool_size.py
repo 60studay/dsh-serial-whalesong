@@ -5,7 +5,7 @@
 
 每个工具取这四段的 `JSON.stringify().length`：
 ```
-{ name, description, parameters, output: { schema } }
+{ name, description, parameters }（不含 output.schema，15:35 Q1=A）
 ```
 - 不算 `render` / `execute` 源码，不算缩进；中文按 1 字符
 - 门限：**合计 ≤ 10,000**，**单个 ≤ 2,000**
@@ -59,7 +59,7 @@ const out = registered.map((tool) => ({
     name: tool.name,
     description: tool.description,
     parameters: tool.parameters,
-    output: tool.output ? { schema: tool.output.schema } : undefined,
+    // 15:35 Q1=A：output.schema 不进上下文（只做校验），不计入口径
   }).length,
 }));
 process.stdout.write(JSON.stringify(out));
