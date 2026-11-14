@@ -13,13 +13,21 @@
 */
 
 export function renderGuard(data, body, deps) {
-  const { pushEvent, $, STATE_LABEL, paintNotes, paintPorts } = deps || {};
+  const { pushEvent, $, STATE_LABEL, paintNotes, paintPorts, paintPending } = deps || {};
 
   if (typeof paintNotes === 'function') {
     try {
       paintNotes(data);
     } catch (exc) {
       console.error('renderStatus:notes', exc);
+    }
+  }
+
+  if (typeof paintPending === 'function') {
+    try {
+      paintPending(data);
+    } catch (exc) {
+      console.error('renderStatus:pending', exc);
     }
   }
 

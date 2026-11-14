@@ -103,3 +103,12 @@
     padding: 1px 8px; font-size: 11px; cursor: pointer;
   }
   .port-chip:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* 16:45 B1：待回答问题那一行（到 0 变 ❓，点一下 = 再等 30 秒） */
+  .pending-question {
+    margin: 4px 0 0; padding: 4px 8px;
+    border: 1px solid var(--accent); border-radius: 4px;
+    color: var(--accent); font-size: 12px; cursor: pointer;
+  }
+  .pending-question[hidden] { display: none; }
+  .pending-question.expired { border-color: var(--muted); color: var(--muted); }

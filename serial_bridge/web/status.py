@@ -26,6 +26,14 @@ def _notes_last_read_at(paths):
         return 0.0
 
 
+def _pending_question(paths):
+    try:
+        from .. import pending_question
+        return pending_question.current(paths["runtime_root"])
+    except Exception:
+        return None
+
+
 def _ports_detected(paths):
     """接了哪些设备：口号 + 位置 + 别名 + 最近归哪个场景（16:45 B2）。"""
     try:
@@ -106,6 +114,8 @@ class StatusMixin(object):
             "port": current.get("port") or "",
         # 16:45 B2：接了的端口（含别名与"最近归哪个场景"），页面一行 chip 用它
         "ports_detected": _ports_detected(self.paths),
+        # 16:45 B1：有没有在等人回答"用哪个口"（页面据此显示倒计时/❓）
+        "pending_question": _pending_question(self.paths),
             # 15:20 ⑥：波特率以**实际用的那个**为准（transport.baud），否则页面会显示
             # "COM10 @ 115200" 而实际按 38400 在发，用户以为波特率错了
             "baud": int((self.effective_cfg() or {}).get("baud")

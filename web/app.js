@@ -15,6 +15,7 @@ import { initComposer } from './js/composer.js';
 import { initSceneGate } from './js/scenegate.js';
 import { initNotesRead } from './js/notesread.js';
 import { initPortChips } from './js/portchips.js';
+import { initPending } from './js/pending.js';
 import { createCountdown } from './js/countdown.js';
 import { renderGuard } from './js/renderguard.js';
 import { initControlToggle } from './js/controltoggle.js';
@@ -40,7 +41,8 @@ var countdownTimer = null;
 // 12:50：renderStatus 在初始化之前就会调用它，所以先用占位，晚点再赋值
 var countdown = null;
 var notesRead = null;
-var portChips = null;   // 16:45 B2: 接了的端口那一行
+var portChips = null;
+var pendingBox = null;   // 16:45 B1: 待回答问题那一行   // 16:45 B2: 接了的端口那一行
 
   /* ── 告警条关闭状态（刷新后仍然生效）── */
   var ALERT_DISMISS_KEY = 'sb.alertDismissedTs';
@@ -119,6 +121,7 @@ var portChips = null;   // 16:45 B2: 接了的端口那一行
       pushEvent: pushEvent, $: $, STATE_LABEL: STATE_LABEL,
       paintNotes: notesRead ? notesRead.paint : null,
       paintPorts: portChips ? portChips.paint : null,
+      paintPending: pendingBox ? pendingBox.render : null,
     });
   }
 
@@ -537,10 +540,7 @@ var startedOnce = false;
     // 1.108：一行输入 + 接收方。选「设备」才走串口；其余两条只写 notes（绝不走串口）
     var sendTo = ($('sendTo') && $('sendTo').value) || 'device';
     if (sendTo !== 'device') {
-      post('/notes', { text: text, target: sendTo, actor: 'human' }).then(function (data) {
-        if (!data.ok) { pushEvent('bad', '没发出去：' + errLine(data.error)); return; }
-        notes.render(data.note);
-      });
+      notes.sendTo(sendTo, text);
       return;
     }
     post('/send', {
@@ -660,7 +660,7 @@ var startedOnce = false;
   initComposer({ $, post, pushEvent, errLine });
   initSceneGate({ $, api, post, pushEvent, errLine });
   notesRead = initNotesRead({ $ });
-  portChips = initPortChips({ $, pushEvent });
+  portChips = initPortChips({ $, pushEvent }); pendingBox = initPending({ $, post, pushEvent, errLine });
   countdown = createCountdown({
     getState: function () { return { control: lastState && lastState.control, until: controlUntil }; },
     labelOf: function (c) { return STATE_LABEL[c] || c || ''; },

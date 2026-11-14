@@ -147,6 +147,9 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     except ValueError:
                         since = None
                 return self._json(self.ctx["poll"](force, since))
+            if path == "/question-extend":
+                return self._json(self.ctx["extend_question"](
+                    int(body.get("seconds") or 30)))
             if path == "/scene-gate":
                 return self._json(self.ctx["scene_gate_state"]())
             if path == "/notes":

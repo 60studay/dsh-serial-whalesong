@@ -36,6 +36,29 @@ export function initNotes(deps) {
 
   let lastActionSeq = 0;
 
+  /* 16:45：下拉里的「等待」= "我还在弄，别催" -> 也进 notes（target=ai, need=wait），
+     页面不把问题行收掉（让它继续显示❓）。不做关键词判断。 */
+  /** 非设备目标统一入口（16:45）：ai=发给 AI，human=注释，wait=我还在弄。 */
+  function sendTo(target, text) {
+    const body = String(text || '').trim();
+    if (target === 'wait') {
+      post('/notes', { text: '等待', target: 'ai', actor: 'human', need: 'wait' })
+        .then(function () { pushEvent('', '已告诉 AI：还在处理'); });
+      return;
+    }
+    if (!body) return;
+    post('/notes', { text: body, target: target, actor: 'human', need: 'info' })
+      .then(function (data) {
+        if (!data.ok) { pushEvent('bad', '没发出去：' + errLine(data.error)); return; }
+        render(data.note);
+      });
+  }
+
+  function sendWait() {
+    post('/notes', { text: '等待', target: 'ai', actor: 'human', need: 'wait' })
+      .then(function () { pushEvent('', '已告诉 AI：还在处理'); });
+  }
+
   function render(note) {
     if (!note || !note.text) return;
     if (note.need === 'action' && note.actor === 'ai') {
@@ -103,5 +126,5 @@ export function initNotes(deps) {
     setInterval(poll, 3000);
   }
 
-  return { bind, send, poll, render };
+  return { bind, send, poll, render, sendWait, sendTo };
 }

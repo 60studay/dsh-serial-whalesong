@@ -406,6 +406,27 @@ def cmd_send(paths, args):
         except Exception:
             pass
     except BridgeError as exc:
+        # 16:45 B1：歧义时**问人一次**（不做关键词表），然后停下等
+        if exc.kind == "ambiguous_device" and not getattr(args, "com", "") and not getattr(args, "where", ""):
+            try:
+                from . import notes as notes_mod, pending_question
+                options = [str(item.split()[0]) for item in (exc.candidates or [])][:4]
+                evidence = {opt: "位置 " + opt for opt in options}
+                question = "哪个口是「%s」？" % scene.name
+                pending_question.ask(paths["runtime_root"], question, options,
+                                     evidence=evidence, scene=scene.name)
+                notes_mod.append(paths["runtime_root"], scene.name,
+                                 "%s 候选：%s（回一句口号就行；说「等待」我就继续等）"
+                                 % (question, " / ".join(options)),
+                                 actor="ai", target="human", need="action")
+                raise BridgeError(
+                    "need_port_choice", question + " 候选：" + " / ".join(options),
+                    hint=["回一句口号（如 COM7）即可", "也可以点页面那一行的「再等等」"],
+                    candidates=options)
+            except BridgeError:
+                raise
+            except Exception:
+                pass
         # 1.55：**失败也要留一行**，否则"AI 发了但没回应"在页面上完全看不出来
         push_mod.push_frame(paths, scene.name, args.command, "",
                             push_mod.push_source(actor),

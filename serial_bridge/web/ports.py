@@ -45,6 +45,12 @@ class PortMixin(object):
 
 
     # ── 1.100 人机传话（绝不走串口）─────────────────────────────────
+    def extend_question(self, seconds=30):
+        """「再等等」：把待回答问题的截止时间往后推（16:45 B1）。"""
+        from .. import pending_question
+        payload = pending_question.extend(self.paths["runtime_root"], seconds)
+        return {"ok": bool(payload), "question": payload}
+
     def add_note(self, text, target="human", actor="human", need="info"):
         """记一条传话。只落盘；页面自己轮询显示（状态轨道）。"""
         from .. import notes as notes_mod
