@@ -750,3 +750,13 @@ body.has-bg-img::before { display: none; }
 .pending-row { display: flex; align-items: center; gap: 8px; }
 .pending-row[hidden] { display: none; }
 #btnExtend { font-size: 12px; padding: 2px 10px; }
+
+/* 「接了的」chips 的字：和「等待」同系，但灰一档（用户 15:3x） */
+:root[data-theme="dark"] #portChips .port-chip,
+:root[data-theme="dark"] #portChips .port-chips-label { color: #d6d6d6; }
+:root[data-theme="light"] #portChips .port-chip,
+:root[data-theme="light"] #portChips .port-chips-label { color: #3a3a3a; }
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) #portChips .port-chip,
+  :root:not([data-theme="dark"]) #portChips .port-chips-label { color: #3a3a3a; }
+}

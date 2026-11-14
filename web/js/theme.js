@@ -243,6 +243,9 @@ export function initTheme() {
       panel_alpha: pct($('themePanel').value),
       bg_crop: cropKeep,
       side_image: $('themeSideBg').value.trim(),
+      // 15:3x：侧栏颜色**只有用户真的动过才写**，否则会把主题自带底色写死，
+      // 白天模式下侧栏就一直是黑的（用户抓到的那个现象）。
+      side_color: touched.side_color ? ($('themeSideColor').value || '') : '',
       side_color: $('themeSideColor').value,
       side_alpha: pct($('themeSideAlpha').value),
       accent: $('themeAccent').value
