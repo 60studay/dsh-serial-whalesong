@@ -208,9 +208,18 @@ class Daemon(object):
         if control == STATE_PAUSED:
             raise BridgeError("control_blocked", "控制权是 paused（已暂停），现在不能发命令。",
                               hint=["在网页点[继续AI]，或 human 接管后由人操作"])
-        # 2026-11-14 用户**取消**了"人类发命令 = 自动临时接管"这条机制：
-        # 人自己发一条命令不代表要把控制权抢过来（人明确选了「AI 托管」就该保持）。
-        # 这条是当初描述有误时加的，属无用机制 —— 现在发命令**不动控制权**。
+        if actor != "ai":
+            # 1.44：人类发命令 = 临时接管（带倒计时）。管家这条路径以前**完全没管控制权**，
+            # 于是"人从 CLI/工具发一条"不会让 AI 让位 —— 和网页行为不一致。
+            try:
+                from .uiprefs import read_prefs
+                hold = float(read_prefs(self.paths).get("human_hold_seconds") or 10)
+            except Exception:
+                hold = 10.0
+            self.state.note_human_command(hold_s=hold)
+            current = self.state.read()
+            control = current.get("state") or "ai"
+
         if actor == "ai":
             allowed, _ = self.state.check_ai_allowed()
             if not allowed:

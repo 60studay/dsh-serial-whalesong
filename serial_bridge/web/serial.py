@@ -133,10 +133,9 @@ class SerialMixin(object):
                           "人类发任意命令会自动把控制权拉回 human"],
                 )
         else:
-            # 2026-11-14 用户**取消**了"人类发命令 = 自动临时接管"（原 1.44）：
-            # 人自己发一条命令不代表要把控制权抢过来 —— 选了「AI 托管」就该保持。
-            # 这里是原来调 `note_human_command()` 的位置，现在**不动控制权**。
-            pass
+            # 安全规则 1：人类命令永远优先，AI 托管立即让位。
+            # 1.44：这是"临时接管"（带倒计时），不是永久 —— 时长可在偏好里改。
+            self.state.note_human_command(hold_s=self._human_hold_seconds())
 
         proxied = self._proxy_send_to_daemon(command, mode, actor, source)
         if proxied is not None:
