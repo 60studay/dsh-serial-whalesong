@@ -15,6 +15,7 @@ import { initComposer } from './js/composer.js';
 import { initSceneGate } from './js/scenegate.js';
 import { initNotesRead } from './js/notesread.js';
 import { createCountdown } from './js/countdown.js';
+import { renderGuard } from './js/renderguard.js';
 import { initControlToggle } from './js/controltoggle.js';
 
 /* 鲸歌网页逻辑 · 收发区 + 规则 + 启动（R2b 第一步之后剩下的部分）。
@@ -109,33 +110,12 @@ var countdown = null;
   var // 用户 11-13：人类接管 = 暂停（AI 停在这一步，不会自己重试）
   STATE_LABEL = { human: '暂停中（AI 已停）', ai: 'AI 托管', paused: '已暂停' };
 
-  /* 12:50：renderStatus 以前整段直写，任一字段异常就"假死"（页面停在初始值，
-     控制权开关也点不动）。现在：整段保护 + 出错写一行到状态轨道，
-     并且控制权开关的绑定在启动时无条件完成（不依赖渲染成功）。 */
+  /* 12:50：出错不拖垮整页 —— 具体包装在 web/js/renderguard.js */
   function renderStatus(data) {
-    try {
-      notesRead.paint(data);
-    } catch (exc) {
-      console.error('renderStatus:notes', exc);
-    }
-    try {
-      renderStatusBody(data);
-    } catch (exc) {
-      console.error('renderStatus:body', exc);
-      try {
-        pushEvent('bad', '页面渲染出错（' + (exc && exc.message ? exc.message : exc) + '），部分信息可能没更新');
-      } catch (_) {}
-      // 至少把控制权那块单独补上，别让开关看着像"点了没反应"
-      try {
-        var st = data && data.control;
-        var el = $('controlstate');
-        if (el && st) {
-          el.dataset.state = st;
-          el.textContent = STATE_LABEL[st] || st;
-          if (el.setAttribute) el.setAttribute('aria-checked', st === 'ai' ? 'true' : 'false');
-        }
-      } catch (_) {}
-    }
+    return renderGuard(data, renderStatusBody, {
+      pushEvent: pushEvent, $: $, STATE_LABEL: STATE_LABEL,
+      paintNotes: notesRead ? notesRead.paint : null,
+    });
   }
 
   function renderStatusBody(data) {
