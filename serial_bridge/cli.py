@@ -107,7 +107,6 @@ def cmd_send(paths, args):
         args.scene = _borrowed                 # 走正常场景路径（含门禁/历史/规则）
     elif adhoc_com or _where_location or getattr(args, "location", ""):
         from .config import Scene
-        # 16:15：--where（别名）/ --location（位置）也允许"没有场景"直接发
         _loc = _where_location or str(getattr(args, "location", "") or "").strip()
         scene = Scene("(临时)", "", {
             "com": adhoc_com, "baud": adhoc_baud or 115200,
@@ -133,6 +132,8 @@ def cmd_send(paths, args):
     # L1：让 registry 记下"这个口是谁在用、为什么用"
     cfg["_scene"] = scene.name
     cfg["_runtime_root"] = paths["runtime_root"]   # 16:15 排除法要用历史反查
+    cfg["_paths"] = paths                            # 20:45 C：起会话要用 log/protocol 根
+    cfg["_keep_ms"] = cli_forward.keep_ms(paths, getattr(args, "keep_ms", 0))
     cfg["_command"] = args.command          # diag 用：判断是不是 AT 类命令
     cfg["_reason"] = "tool" if str(getattr(args, "actor", "") or "").lower() == "ai" else "cli"
     # 1.38：临时覆盖 com/baud，**不写回配置**
@@ -155,7 +156,6 @@ def cmd_send(paths, args):
             cfg["_last_location"] = _hist["location"]
     except Exception:
         pass
-    # 1.102：把记忆里的 USB 位置带进解析（场景显式写了 match_location 时以场景为准）
     # ⚠️ 必须放在 state 创建之后 —— 放到前面会 NameError，被 except 吞掉（我踩过一次）
     try:
         saved_loc = str(state.read().get("last_location") or "").strip()
@@ -387,7 +387,6 @@ def cmd_send(paths, args):
         # 1.71：记住这个场景成功的口，下次歧义时优先它
         try:
             state.remember_port(resolved["device"])
-            # 1.102：同时记住 **USB 位置**（口号会变，位置不会）
             loc = str(resolved.get("location") or "").strip()
             if not loc:
                 from .ports import scan_ports
@@ -452,7 +451,6 @@ def cmd_send(paths, args):
         logger.append("RX", result["rx_text"])
     state.update(port=resolved["device"], baud=int(cfg.get("baud") or 0), scene=scene.name)
 
-    # 20:45：回包像乱码时，直接点出"大概率波特率不对"（别再让人对着乱码猜）
     garbage_hint = diag.explain_garbage(result.get("rx_text") or "", resolved, cfg, scene.name)
 
     wait_s = float(result.get("release_wait_s") or 0.0) if isinstance(result, dict) else 0.0
@@ -616,6 +614,8 @@ def build_parser():
                       help="依次试 BAUD_CHOICES，用第一条有回显的档位发这条命令")
     send.add_argument("--yes", action="store_true",
                       help="确认发送场景里标记为 dangerous_commands 的命令")
+    send.add_argument("--keep-ms", dest="keep_ms", type=int, default=0,
+                      help="发完保持会话多少毫秒（默认取偏好 session_keep_ms=3000）")
     send.add_argument("--hold", action="store_true",
                       help="保持串口打开，供后续调用复用（会话）；空闲 60 秒自动释放")
     send.add_argument("--idle", type=float, default=60.0, help="会话空闲多少秒释放（默认 60）")

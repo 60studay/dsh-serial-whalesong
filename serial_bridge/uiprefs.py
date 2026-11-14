@@ -26,11 +26,12 @@ PREFS_NAME = "ui-prefs.json"
 # 默认 **开**（用户 2026-11-09 决定）：用串口就顺手把网页带上，看得见发生了什么。
 # 想要安静的人可以在设置页关掉；关过之后这个文件里就是 False，永远优先于默认值。
 DEFAULTS = {"auto_open_browser": True, "human_hold_seconds": 10,
+            "session_keep_ms": 3000,
             "text_encoding": "auto"}
 _BOOL_KEYS = frozenset(["auto_open_browser"])
 # 1.89：显示/发送的字符集。只认这三档（GB18030 归在 gbk 名下）
 _CHOICE_KEYS = {"text_encoding": ("auto", "utf-8", "gbk")}
-_INT_KEYS = frozenset(["human_hold_seconds"])
+_INT_KEYS = frozenset(["human_hold_seconds", "session_keep_ms"])
 # 1.49：整数键的范围（越界明确报错，不静默夹紧 —— 用户要的是"能填数字"，不是"猜"
 _INT_RANGES = {"human_hold_seconds": (5, 120)}
 
