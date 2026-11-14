@@ -244,13 +244,20 @@ def resolve_port(cfg):
             if len(pinned) == 1:
                 return _resolved(pinned[0], "override", "")
         wanted_loc_override = str(cfg.get("match_location") or cfg.get("_last_location") or "").strip()
-        stale_override = False
-        if len(pinned) == 1 and wanted_loc_override:
+        if len(pinned) == 1:
+            # 2026-11-14 用户："**我选了就该用它**"。以前这里把"和配置里的 USB 位置不一致"
+            # 判成"过期 override"直接**否掉**，于是下拉框选了 COM10、发送却还回到 COM7 ——
+            # 用户的话是"只能识别到一个，我连选的机会都没有了"。
+            # 现在：人的显式选择照样生效，只把不一致如实写进 note（不改人的决定）。
+            note = ""
             actual_loc = str(pinned[0].get("location") or "").strip()
-            if actual_loc and actual_loc != wanted_loc_override:
-                stale_override = True
-        if len(pinned) == 1 and not stale_override:
-            return _resolved(pinned[0], "override", "")
+            if wanted_loc_override and actual_loc and actual_loc != wanted_loc_override:
+                note = ("你选的 %s 在 USB 位置 %s，而场景配置记的是 %s —— 这次就按你选的发"
+                        % (pinned[0].get("device"), actual_loc, wanted_loc_override))
+            resolved = _resolved(pinned[0], "override", "")
+            if note:
+                resolved["note"] = note
+            return resolved
 
     # 用户指定的 com（config 里的 com / --com）= **最高优先**（用户 23:34 明确要求）：
     # 口在就用它，不跟位置记忆对账；口不在才往下降级（位置 → vid_pid → 描述）。
