@@ -10,6 +10,7 @@
 export function initPending(deps) {
   const { $, post, pushEvent, errLine } = deps;
   const box = $('pendingQuestion');
+  const row = $('pendingRow');
   if (!box) return null;
 
   let timer = null;
@@ -18,9 +19,11 @@ export function initPending(deps) {
   function paintText() {
     if (!state) {
       box.hidden = true;
+      if (row) row.hidden = true;
       return;
     }
     box.hidden = false;
+    if (row) row.hidden = false;
     const options = (state.options || []).join(' / ');
     const head = state.expired
       ? '❓ 等你回答：'
@@ -108,7 +111,7 @@ export function initPending(deps) {
   }
 
   // 点这一行 = 再等等（+30 秒）
-  box.addEventListener('click', function () {
+  function extend() {
     if (!state) return;
     post('/question-extend', { seconds: 30 }).then(function (data) {
       if (!data.ok) { pushEvent('bad', '没能延长：' + errLine(data.error)); return; }
@@ -116,7 +119,9 @@ export function initPending(deps) {
       paintText();
       pushEvent('', '已延长 30 秒，等你回答');
     });
-  });
+  }
+  box.addEventListener('click', extend);
+  if ($('btnExtend')) $('btnExtend').addEventListener('click', extend);
   box.title = '点一下 = 再等 30 秒';
 
   const waitBox = $('userWaitLine');

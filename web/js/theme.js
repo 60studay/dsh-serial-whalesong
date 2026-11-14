@@ -235,10 +235,13 @@ export function initTheme() {
   });
 
   $('btnThemeSave').addEventListener('click', function () {
+    // 15:2x：「应用」不能把裁剪丢了——带上现有的 bg_crop
+    var cropKeep = current && current.bg_crop ? current.bg_crop : { x: 0, y: 0, w: 1, h: 1 };
     var patch = {
       bg_image: $('themeBg').value.trim(),
       bg_alpha: pct($('themeAlpha').value),
       panel_alpha: pct($('themePanel').value),
+      bg_crop: cropKeep,
       side_image: $('themeSideBg').value.trim(),
       side_color: $('themeSideColor').value,
       side_alpha: pct($('themeSideAlpha').value),

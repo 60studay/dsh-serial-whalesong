@@ -711,20 +711,7 @@ body.has-bg-image .user-wait-line {
   background: rgba(0, 0, 0, .35);
 }
 
-/* 用户：控制权（AI 托管/人工）和「等待」按钮底色稍微深一点，**不随面板透明度变化**。
-   这两个是"当前状态 + 立即动作"，必须在任何壁纸/透明度下都看得清。 */
-#controlstate,
-#controlbar .wait-btn {
-  background-color: color-mix(in srgb, var(--panel) 92%, #000 8%);
-  border: 1px solid color-mix(in srgb, var(--line) 70%, #000 30%);
-  color: var(--fg-strong, var(--fg));
-  box-shadow: 0 1px 2px rgba(0, 0, 0, .35);
-}
-#controlstate[data-state="ai"],
-#controlbar .wait-btn.active {
-  background-color: color-mix(in srgb, var(--accent) 88%, #000 12%);
-  color: #fff;
-}
+
 
 /* 背景图改用"层 + img"：这样能按裁剪框精确定位（body::before 做不了） */
 #bgLayer {
@@ -757,3 +744,35 @@ body.has-bg-img::before { display: none; }   /* 旧的那层让位 */
 .crop-h.sw { left: -8px; bottom: -8px; cursor: nesw-resize; }
 .crop-h.se { right: -8px; bottom: -8px; cursor: nwse-resize; }
 .crop-zoom { margin-left: 8px; color: var(--accent); }
+
+/* 用户 15:2x：「等待」按钮的字不够清晰 —— 只提亮文字，不改原来的按钮观感 */
+#controlbar .wait-btn {
+  color: var(--fg-strong, var(--fg));
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .8);
+  border: 1px solid color-mix(in srgb, var(--line) 80%, var(--fg) 20%);
+  background: transparent;
+}
+#controlbar .wait-btn:hover { color: var(--accent); border-color: var(--accent); }
+#controlbar .wait-btn.active { color: #fff; background: var(--accent); }
+
+/* 待回答那一行：提示文字 + 「再等等」按钮并排 */
+.pending-row { display: flex; align-items: center; gap: 8px; }
+.pending-row[hidden] { display: none; }
+.pending-question { flex: 1; margin: 0; padding: 4px 8px;
+  border: 1px solid var(--accent); border-radius: 4px; color: var(--accent); font-size: 12px; }
+.pending-question.expired { border-color: var(--muted); color: var(--muted); }
+#btnExtend { font-size: 12px; padding: 2px 10px; }
+
+/* 15:2x：控制权沿用原来的 pill 配色（用户说之前那样好看），
+   「等待」按钮只把字提亮、加一点描边，保证任何壁纸下都读得清。 */
+#controlbar .wait-btn {
+  padding: 4px 12px; border-radius: 4px; font-size: 13px; font-weight: 600;
+  background: transparent; color: var(--fg-strong, var(--fg));
+  border: 1px solid color-mix(in srgb, var(--line) 75%, var(--fg) 25%);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .85);
+  cursor: pointer;
+}
+#controlbar .wait-btn:hover { color: #fff; border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 70%, transparent); }
+#controlbar .wait-btn.active { color: #fff; background: var(--pill-ai-bg);
+  border-color: var(--pill-ai-bg); text-shadow: none; }
