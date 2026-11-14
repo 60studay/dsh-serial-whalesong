@@ -127,7 +127,11 @@
 
   /* 「接了的」和「上次读取」并排，省一行高度 */
   .hint-rows { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; }
-  .hint-rows #notesReadHint { margin-left: auto; }
+  /* 2026-11-15 00:40：状态灯贴着前面的对话框，值守那一组推到最右（分格清楚） */
+  .hint-rows #notesReadHint { margin-left: 0; }
+  .hint-rows .guard-box { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; }
+  .hint-rows #guardMinutes { width: 56px; padding: 1px 4px; font-size: 12px; }
+  .hint-rows .guard-unit { font-size: 11px; color: var(--muted); }
 
   /* 控制权旁边的「等待」：点一下让 AI 停手 60 秒；生效中高亮，再点提前结束 */
   #controlbar .wait-btn {

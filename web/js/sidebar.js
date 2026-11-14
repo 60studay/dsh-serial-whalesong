@@ -144,8 +144,15 @@ export function initSidebar(opts) {
       .then(apply).catch(function () {});
   }
 
+  function minutesWanted() {
+    var box = document.getElementById('guardMinutes');
+    var value = parseInt(box && box.value, 10);
+    if (!value || value < 1) return 30;
+    return Math.min(600, value);
+  }
+
   btn.addEventListener('click', function () {
-    var body = { action: info.active ? 'stop' : 'start', minutes: 30 };
+    var body = { action: info.active ? 'stop' : 'start', minutes: minutesWanted() };
     fetch('/guard', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

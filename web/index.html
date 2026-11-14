@@ -109,8 +109,13 @@
     <div class="hint-rows">
       <div id="aiChat" class="ai-chat"></div>
       <div id="portChips" class="port-chips" hidden></div>
-      <button class="ghost" id="guardBtn" title="值守：期间 AI 不能关端口/收工，只有你能结束">开始值守</button>
       <div id="notesReadHint" class="notes-read-hint" hidden></div>
+      <span id="guardBox" class="guard-box">
+        <input id="guardMinutes" type="number" min="1" max="600" step="1" value="30"
+               title="值守多少分钟（中途有人说话不会重置总时长）" />
+        <span class="guard-unit">分钟</span>
+        <button class="ghost" id="guardBtn" title="值守：期间 AI 不能关端口/收工，只有你能结束">开始值守</button>
+      </span>
     </div>
     </div>
 
