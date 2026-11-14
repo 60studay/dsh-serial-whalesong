@@ -209,7 +209,7 @@ export function initTheme() {
   /* 15:1x：裁剪弹窗 */
   var bgCrop = initBgCrop({
     $: $, post: post, errLine: errText,
-    pushEvent: function (kind, text) { note(text, kind === 'bad' ? 'bad' : 'ok'); },
+    notify: function (kind, text) { note(text, kind === 'bad' ? 'bad' : 'ok'); },
     onSaved: function (crop) {
       var layer = document.getElementById('bgLayer');
       var img = document.getElementById('bgImg');
