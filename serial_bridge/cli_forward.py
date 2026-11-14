@@ -423,3 +423,18 @@ def scene_for_location(paths, location):
         return port_history.scene_at_location(paths["runtime_root"], location)
     except Exception:
         return ""
+
+
+def refuse_if_user_waiting(paths):
+    """用户按了「等待」-> AI 什么都不做（16:55）。不是失败，是"请等"。"""
+    from .errors import BridgeError
+    from . import user_wait
+
+    waiting = user_wait.current(paths["runtime_root"])
+    if not waiting:
+        return
+    raise BridgeError(
+        "user_waiting",
+        "用户在等（还剩 %d 秒）—— 我这边什么都不做。" % waiting["seconds_left"],
+        hint=["等倒计时结束，或等用户在页面上点一下结束等待",
+              "用户在等的时候不要反复试命令"])

@@ -42,8 +42,13 @@ export function initNotes(deps) {
   function sendTo(target, text) {
     const body = String(text || '').trim();
     if (target === 'wait') {
-      post('/notes', { text: '等待', target: 'ai', actor: 'human', need: 'wait' })
-        .then(function () { pushEvent('', '已告诉 AI：还在处理'); });
+      // 16:55：不只是"说一句"，而是开一个**可见倒计时**（默认 120 秒），AI 期间停手
+      post('/user-wait', { seconds: 120, note: body || '等我一下' })
+        .then(function (data) {
+          if (!data.ok) { pushEvent('bad', '没能开始等待：' + errLine(data.error)); return; }
+          pushEvent('', '已开始等待（120 秒）—— AI 期间什么都不做');
+          if (deps.reloadWait) deps.reloadWait();
+        });
       return;
     }
     if (!body) return;

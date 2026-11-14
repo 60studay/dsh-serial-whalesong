@@ -51,6 +51,16 @@ class PortMixin(object):
         payload = pending_question.extend(self.paths["runtime_root"], seconds)
         return {"ok": bool(payload), "question": payload}
 
+    def start_wait(self, seconds=120, note=""):
+        """用户按「等待」：AI 停手（16:55）。"""
+        from .. import user_wait
+        return {"ok": True, "user_wait": user_wait.start(self.paths["runtime_root"],
+                                                         seconds, note)}
+
+    def stop_wait(self):
+        from .. import user_wait
+        return {"ok": user_wait.cancel(self.paths["runtime_root"])}
+
     def add_note(self, text, target="human", actor="human", need="info"):
         """记一条传话。只落盘；页面自己轮询显示（状态轨道）。"""
         from .. import notes as notes_mod

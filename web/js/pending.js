@@ -39,7 +39,33 @@ export function initPending(deps) {
     paintText();
   }
 
+  /** 16:55：用户按下的「等待」也要有可见倒计时，点一下 = 提前结束。 */
+  let waitState = null;
+  let waitTimer = null;
+
+  function paintWait() {
+    const box2 = $('userWaitLine');
+    if (!box2) return;
+    if (!waitState) { box2.hidden = true; return; }
+    box2.hidden = false;
+    box2.textContent = '⏳ 等待中：还有 ' + waitState.seconds_left + ' 秒（AI 什么都不做）  · 点这里提前结束';
+  }
+
+  function tickWait() {
+    if (!waitState) return;
+    waitState.seconds_left = Math.max(0, (waitState.seconds_left || 0) - 1);
+    if (waitState.seconds_left <= 0) { waitState = null; }
+    paintWait();
+  }
+
+  function renderWait(data) {
+    waitState = (data && data.user_wait) || null;
+    paintWait();
+    if (!waitTimer) waitTimer = setInterval(tickWait, 1000);
+  }
+
   function render(data) {
+    renderWait(data);
     const next = (data && data.pending_question) || null;
     const changed = JSON.stringify(next && next.asked_at) !== JSON.stringify(state && state.asked_at);
     state = next;
@@ -67,5 +93,16 @@ export function initPending(deps) {
   });
   box.title = '点一下 = 再等 30 秒';
 
-  return { render };
+  const waitBox = $('userWaitLine');
+  if (waitBox) {
+    waitBox.addEventListener('click', function () {
+      post('/user-wait', { action: 'stop' }).then(function () {
+        waitState = null;
+        paintWait();
+        pushEvent('', '已结束等待，AI 可以继续');
+      });
+    });
+  }
+
+  return { render, reloadWait: function () { render({ user_wait: waitState }); } };
 }

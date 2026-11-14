@@ -121,6 +121,7 @@ def cmd_send(paths, args):
             hint=["serial_list 看当前插着哪些口",
                   "例如 serial_send(com=\"COM10\", text=\"AT\")"],
         )
+    cli_forward.refuse_if_user_waiting(paths)
     # A4 / 19:45：**场景默认不开放**，用到才开放（workspace 级）。
     # 直连（只给 --com）不经过这里，所以"不知道用什么"的人永远有一条路可走。
     if args.scene:

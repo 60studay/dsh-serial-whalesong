@@ -540,6 +540,8 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin):
             "set_scene_gate": self.set_scene_gate,
             "create_scene": self.create_scene,
             "extend_question": self.extend_question,
+            "start_wait": self.start_wait,
+            "stop_wait": self.stop_wait,
             "read_scene_commands": self.read_scene_commands,
             "update_scene": self.update_scene,
             "delete_scene": self.delete_scene,

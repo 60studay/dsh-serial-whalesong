@@ -26,6 +26,14 @@ def _notes_last_read_at(paths):
         return 0.0
 
 
+def _user_wait(paths):
+    try:
+        from .. import user_wait
+        return user_wait.current(paths["runtime_root"])
+    except Exception:
+        return None
+
+
 def _pending_question(paths):
     try:
         from .. import pending_question
@@ -116,6 +124,8 @@ class StatusMixin(object):
         "ports_detected": _ports_detected(self.paths),
         # 16:45 B1：有没有在等人回答"用哪个口"（页面据此显示倒计时/❓）
         "pending_question": _pending_question(self.paths),
+        # 16:55：用户按下的「等待」——AI 什么都不做，等到期或来新指令
+        "user_wait": _user_wait(self.paths),
             # 15:20 ⑥：波特率以**实际用的那个**为准（transport.baud），否则页面会显示
             # "COM10 @ 115200" 而实际按 38400 在发，用户以为波特率错了
             "baud": int((self.effective_cfg() or {}).get("baud")

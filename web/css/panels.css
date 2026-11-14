@@ -112,3 +112,11 @@
   }
   .pending-question[hidden] { display: none; }
   .pending-question.expired { border-color: var(--muted); color: var(--muted); }
+
+  /* 16:55：等待中的倒计时（点一下提前结束） */
+  .user-wait-line {
+    margin: 4px 0 0; padding: 4px 8px;
+    border: 1px dashed var(--accent); border-radius: 4px;
+    color: var(--accent); font-size: 12px; cursor: pointer;
+  }
+  .user-wait-line[hidden] { display: none; }
