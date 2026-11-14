@@ -19,6 +19,7 @@ import urllib.error
 import urllib.request
 
 from .cli_base import BASE
+from . import diag
 from . import io as serial_io
 from .errors import BridgeError
 from . import session as session_mod
@@ -312,3 +313,100 @@ def send_with_budget(cfg, device, command, budget_s=None, retry_once=False,
     retry["retry_first"] = {"bytes": result.get("bytes") or 0,
                             "hex": (result.get("rx_hex") or "")[:80]}
     return retry
+
+
+def resolve_where(paths, where):
+    """`--where` 只收**别名**（15:45）：解析成 USB 位置；不是别名就明确报错。
+
+    口号不放进 where —— 口号会变、别名是人起的名字，混在一起又是一类"猜"的坑。
+    """
+    wanted = str(where or "").strip()
+    if not wanted:
+        return ""
+    from . import port_names
+    from .errors import BridgeError
+
+    location = port_names.location_of(paths["runtime_root"], wanted)
+    if not location:
+        raise BridgeError(
+            "config",
+            "where=%s 不是已登记的别名。" % wanted,
+            hint=["别名在 state/port-names.json：先起名 port-name --location 1-9 --name 车底盘线",
+                  "要按口号发请用 --com COM7"])
+    return location
+
+
+def maybe_rename_port(paths, args):
+    """`send --location 1-9 --name 车底盘线`：不起发送，只登记别名（15:45）。"""
+    location = str(getattr(args, "location", "") or "").strip()
+    alias = str(getattr(args, "name", "") or "").strip()
+    if not (location and alias):
+        return False
+    from . import port_names
+    port_names.rename(paths["runtime_root"], location, alias)
+    return True
+
+
+def _forward_to_daemon(paths, scene_name, command, actor, no_wait=False):
+    """管家在跑就把命令交给它（三级降级的第一级）。
+
+    返回**已经组织好的 data dict**；管家没跑/不可达时返回 None，调用方继续降级。
+    管家返回的业务错误（控制权/格式）照原样抛出去，不能降级——那不是"连不上"。
+    """
+    from . import daemon as daemon_mod
+    info = daemon_mod.read_instance(paths, scene_name)
+    if not info:
+        return None
+    result = daemon_mod.request(
+        info.get("url") or "", "/send",
+        {"text": command, "mode": "text", "actor": actor,
+         "wait_ms": 0 if no_wait else None},
+        timeout=5.0)
+    if result is None:
+        return None                       # 管家死了/端口不通 → 降级
+    if not result.get("ok"):
+        err = result.get("error") or {}
+        raise BridgeError(err.get("kind") or "internal",
+                          err.get("message") or "管家拒绝了这个命令",
+                          hint=err.get("hint"))
+    payload = result.get("data") or {}
+    return {
+        "scene": scene_name,
+        "command": command,
+        "port": payload.get("port") or "",
+        "port_source": "daemon",
+        "note": "已发出（不等回显）" if no_wait else "经由管家（常驻连接）",
+        "response": payload.get("response") or "",
+        "response_hex": payload.get("response_hex") or "",
+        "bytes": int(payload.get("bytes") or 0),
+        "submit_ms": int(payload.get("submit_ms") or 0),
+        "elapsed_ms": int(payload.get("elapsed_ms") or 0),
+        "empty": bool(payload.get("empty")),
+        "submitted": bool(payload.get("submitted")),
+        "via": "daemon",
+        "transport": payload.get("transport"),
+    }
+
+
+def _require_reply(data, cfg):
+    """同步发送却一个字节都没收到 → 按 `no_response` 报错，而不是"成功 + 一句警告"。
+
+    为什么改成抛错：
+      · 调用方（AI / 脚本）几乎总是为了拿回显才发命令，**空的成功结果是最容易
+        被忽略的失败**——模型看到 ok=true 就以为命令执行了
+      · `errors.py` 早就把 `no_response` 定义成一类故障，停留在警告文本里等于没用
+      · 真正"发完就走、不等回显"的场合用 `--no-wait` / `wait:false`，
+        那条路带 `submitted=true`，不经过这个判断
+    """
+    if data.get("submitted") or not data.get("empty"):
+        return data
+    # 1.104 路线②：发送成功但一个字都没回 —— 先看设备是不是搬口了
+    try:
+        _scene_name = str(cfg.get("_scene") or "")
+        if not cfg.get("_explicit_com"):
+            diag.diagnose_moved_device(cfg, data.get("port") or "")
+    except BridgeError as inner:
+        if inner.kind == "location_changed_maybe":
+            raise
+    raise serial_io.describe_no_response(
+        {"device": data.get("port") or "串口"}, cfg)

@@ -66,73 +66,6 @@ __all__ = ["BASE", "Logger", "build_parser", "main", "default_log_root",
            "_ok", "_paths", "_scene"]
 
 
-def _require_reply(data, cfg):
-    """同步发送却一个字节都没收到 → 按 `no_response` 报错，而不是"成功 + 一句警告"。
-
-    为什么改成抛错：
-      · 调用方（AI / 脚本）几乎总是为了拿回显才发命令，**空的成功结果是最容易
-        被忽略的失败**——模型看到 ok=true 就以为命令执行了
-      · `errors.py` 早就把 `no_response` 定义成一类故障，停留在警告文本里等于没用
-      · 真正"发完就走、不等回显"的场合用 `--no-wait` / `wait:false`，
-        那条路带 `submitted=true`，不经过这个判断
-    """
-    if data.get("submitted") or not data.get("empty"):
-        return data
-    # 1.104 路线②：发送成功但一个字都没回 —— 先看设备是不是搬口了
-    try:
-        _scene_name = str(cfg.get("_scene") or "")
-        if not cfg.get("_explicit_com"):
-            diag.diagnose_moved_device(cfg, data.get("port") or "")
-    except BridgeError as inner:
-        if inner.kind == "location_changed_maybe":
-            raise
-    raise serial_io.describe_no_response(
-        {"device": data.get("port") or "串口"}, cfg)
-
-
-def _forward_to_daemon(paths, scene_name, command, actor, no_wait=False):
-    """管家在跑就把命令交给它（三级降级的第一级）。
-
-    返回**已经组织好的 data dict**；管家没跑/不可达时返回 None，调用方继续降级。
-    管家返回的业务错误（控制权/格式）照原样抛出去，不能降级——那不是"连不上"。
-    """
-    from . import daemon as daemon_mod
-    info = daemon_mod.read_instance(paths, scene_name)
-    if not info:
-        return None
-    result = daemon_mod.request(
-        info.get("url") or "", "/send",
-        {"text": command, "mode": "text", "actor": actor,
-         "wait_ms": 0 if no_wait else None},
-        timeout=5.0)
-    if result is None:
-        return None                       # 管家死了/端口不通 → 降级
-    if not result.get("ok"):
-        err = result.get("error") or {}
-        raise BridgeError(err.get("kind") or "internal",
-                          err.get("message") or "管家拒绝了这个命令",
-                          hint=err.get("hint"))
-    payload = result.get("data") or {}
-    return {
-        "scene": scene_name,
-        "command": command,
-        "port": payload.get("port") or "",
-        "port_source": "daemon",
-        "note": "已发出（不等回显）" if no_wait else "经由管家（常驻连接）",
-        "response": payload.get("response") or "",
-        "response_hex": payload.get("response_hex") or "",
-        "bytes": int(payload.get("bytes") or 0),
-        "submit_ms": int(payload.get("submit_ms") or 0),
-        "elapsed_ms": int(payload.get("elapsed_ms") or 0),
-        "empty": bool(payload.get("empty")),
-        "submitted": bool(payload.get("submitted")),
-        "via": "daemon",
-        "transport": payload.get("transport"),
-    }
-
-
-
-
 def cmd_scene_enable(paths, args):
     """开放/关闭一个场景（A4）。默认不开放，用到才开放。"""
     from . import scene_gate
@@ -158,21 +91,7 @@ def cmd_port_name(paths, args):
 def cmd_send(paths, args):
     # 1.35：**场景可省**。只给 --com 时造一个临时场景，用完就丢 ——
     # 场景是"长期配置"，不该是"入场券"（对面 14:30 的判据）。
-    # 16:15：where 只收别名（口号请用 com）；解析成位置后再由 match_location 认口
-    _where = str(getattr(args, "where", "") or "").strip()
-    if _where:
-        from . import port_names
-        _loc = port_names.location_of(paths["runtime_root"], _where)
-        if not (len(_loc.split("-")) >= 1 and _loc):
-            raise BridgeError(
-                "config",
-                "where=%s 不是已登记的别名。" % _where,
-                hint=["别名在 state/port-names.json 里；先给它起名：send --location 1-9 --name 车底盘线",
-                      "要按口号发请用 --com COM7"])
-        adhoc_com = ""
-        _where_location = _loc
-    else:
-        _where_location = ""
+    _where_location = cli_forward.resolve_where(paths, getattr(args, "where", ""))
     adhoc_com = str(getattr(args, "com", "") or "").strip()
     adhoc_baud = int(getattr(args, "baud", 0) or 0)
     if args.scene:
@@ -198,11 +117,8 @@ def cmd_send(paths, args):
     if args.scene:
         from . import scene_gate
         scene_gate.require(paths["runtime_root"], scene.name)
-    if getattr(args, "name", "") and getattr(args, "location", ""):
-        from . import port_names
-        port_names.rename(paths["runtime_root"], args.location, args.name)
-        return _ok({"location": args.location, "alias": args.name,
-                    "note": "已记住：%s -> %s" % (args.location, args.name)})
+    if cli_forward.maybe_rename_port(paths, args):
+        return _ok({"renamed": True})
     cfg = dict(scene.cfg)
     # L1：让 registry 记下"这个口是谁在用、为什么用"
     cfg["_scene"] = scene.name
@@ -352,10 +268,10 @@ def cmd_send(paths, args):
         return _ok(data)
 
     # 一级：管家在跑 → 走它（常驻连接，~几十毫秒）
-    via_daemon = _forward_to_daemon(paths, scene.name, args.command, actor,
+    via_daemon = cli_forward._forward_to_daemon(paths, scene.name, args.command, actor,
                                     no_wait=bool(getattr(args, "no_wait", False)))
     if via_daemon is not None:
-        return _ok(_require_reply(via_daemon, cfg))
+        return _ok(cli_forward._require_reply(via_daemon, cfg))
 
     # 二级：网页在跑时统一走它的 /send，这样用户能在页面上看到 AI 发了什么。
     forwarded = _forward_to_web(paths, scene.name, args.command, actor,
@@ -414,7 +330,7 @@ def cmd_send(paths, args):
                 state.remember_port(data["port"])
         except Exception:
             pass
-        return _ok(_require_reply(data, cfg))
+        return _ok(cli_forward._require_reply(data, cfg))
 
     resolved = resolve_port(cfg)
 
@@ -528,7 +444,7 @@ def cmd_send(paths, args):
         "elapsed_ms": result["elapsed_ms"],
         "empty": result["empty"],
     }
-    return _ok(_require_reply(data, cfg))
+    return _ok(cli_forward._require_reply(data, cfg))
 
 
 def cmd_daemon(paths, args):
