@@ -273,12 +273,20 @@ def send_with_budget(cfg, device, command, budget_s=None, retry_once=False,
         if _root:
             # 注意：用**解析后的 device**，不是 cfg["com"] —— 场景靠 match_location 时
             # cfg 里根本没有 com，之前就是这里拿到空串，复用永远不命中。
-            _url = reuse_session((cfg or {}).get("_paths") or {"runtime_root": _root},
-                                 str(device or ""))
-            # 没有会话且开了 keep -> 先起一个（发完保持 keep_ms，下次直接复用）
+            _paths = (cfg or {}).get("_paths") or {"runtime_root": _root}
+            _url = reuse_session(_paths, str(device or ""),
+                                 int((cfg or {}).get("baud") or 0))
+            # 没会话且开了 keep -> 先起一个（发完保持 keep_ms，下次直接复用）
             if not _url:
+                # 口上可能有个**波特率对不上**的旧会话：先请它让开，
+                # 否则下面 _ensure_session 会连回那个旧会话、按错的速率发命令。
+                try:
+                    _gone, _waited = yield_session(_paths, str(device or ""))
+                    if _gone:
+                        cfg["_yielded_ms"] = _waited
+                except Exception:
+                    pass
                 _keep = int((cfg or {}).get("_keep_ms") or 0)
-                _paths = (cfg or {}).get("_paths") or {}
                 if _keep > 0 and _paths:
                     try:
                         _url = _ensure_session(_paths, device,
@@ -529,10 +537,12 @@ def resolve_or_ask(paths, scene, cfg):
                   "也可以直接 serial_send(com=\"COM7\", ...)"],
             candidates=options)
 
-def reuse_session(paths, com):
+def reuse_session(paths, com, baud=0):
     """20:45 C：**复用已开着的会话**（口不重复开 → 板子不反复复位）。
 
-    有会话且还活着就直接把命令交给它；没有就返回 None，让调用方照原路开一次口。
+    有会话且还活着、**波特率也对得上**就直接把命令交给它；否则返回 None。
+    波特率必须比：会话是按自己的 baud 开的，让 38400 的命令走 115200 的会话
+    等于把命令发到错误的线路速率上（以前不看 baud，是个静默错）。
     这也顺带解决"别人要口"的一半：别人看到会话会先走它，不会硬抢。
     """
     if not com:
@@ -544,6 +554,13 @@ def reuse_session(paths, com):
     url = str((info or {}).get("url") or "")
     if not url or not _session_alive(url):
         return None
+    try:
+        want = int(baud or 0)
+        has = int((info or {}).get("baud") or 0)
+    except (TypeError, ValueError):
+        want = has = 0
+    if want and has and want != has:
+        return None                  # 波特率不对：让调用方先让位再按自己的开
     return url
 
 

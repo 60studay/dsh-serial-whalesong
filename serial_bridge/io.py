@@ -78,8 +78,8 @@ def _open_with_retry(cfg, device, baud=None, attempts=3, gap_s=0.25,
 
     `may_yield=True` 时（只在真正要写字节的路径上传）：第一次 `port_busy`
     先请自家会话让位，让开就**立刻**重试（不睡那 250ms）。
-    `may_yield=False`（`drain` 这类只读路径）绝不让位 —— 页面每秒都在 drain，
-    见人就放会把"保持住别复位板子"这件事整垮。
+    `drain` 这条只给**手动「读一次」**用（页面轮询不走它），所以也让位：
+    人点了按钮就是"别人要口"，会话该让。
     """
     last = None
     deadline = cfg.get("_deadline")          # 14:25 ③：单次 send 的总预算
@@ -242,7 +242,7 @@ def _drain_impl(cfg, device, duration_ms=400, baud=None):
     budget_ms = max(int(duration_ms), first_byte_ms)
 
     started = time.time()
-    ser = _open_with_retry(cfg, device, baud)
+    ser = _open_with_retry(cfg, device, baud, may_yield=True)
     try:
         out = b""
         t0 = time.time()
