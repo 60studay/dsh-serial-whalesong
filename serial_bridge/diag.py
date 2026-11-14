@@ -17,6 +17,9 @@
 三条都**只加提示、不改控制流** —— 调用方决定要不要重试或放弃。
 """
 
+import io
+import json
+import os
 import time
 
 from .errors import BridgeError
@@ -206,6 +209,30 @@ def _free_usb_port(device, runtime_root):
     return ""
 
 
+def _is_ours(pid, runtime_root=""):
+    """这个 pid 是不是"我们自己人"：本进程，或本插件的一个页面实例。"""
+    try:
+        if int(pid) == os.getpid():
+            return "本进程"
+    except (TypeError, ValueError):
+        return ""
+    try:
+        state_dir = os.path.join(runtime_root, "state")
+        for name in os.listdir(state_dir):
+            if not name.endswith(".web.json"):
+                continue
+            try:
+                with io.open(os.path.join(state_dir, name), encoding="utf-8-sig") as handle:
+                    info = json.load(handle)
+            except (OSError, ValueError):
+                continue
+            if int(info.get("pid") or 0) == int(pid):
+                return "本插件的页面实例"
+    except Exception:
+        pass
+    return ""
+
+
 def busy_report(device, runtime_root, holder=None, elapsed=0.0, extra_hints=None):
     """占口报错要**说清四件事**（L1 步骤 3 / 设计文档 G3）。
 
@@ -222,6 +249,9 @@ def busy_report(device, runtime_root, holder=None, elapsed=0.0, extra_hints=None
     use = REASON_TEXT.get(reason, REASON_TEXT["other"])
     if scene and pid:
         who = "「%s」的%s（pid %s）" % (scene, use, pid)
+    elif pid and _is_ours(pid, runtime_root):
+        # 13:25：自家占的不能说成"外部程序"，否则用户会去关别人的程序
+        who = "%s（pid %s）" % (_is_ours(pid, runtime_root), pid)
     elif pid and reason in ("other", ""):
         who = "外部程序（pid %s）" % pid
     elif pid:

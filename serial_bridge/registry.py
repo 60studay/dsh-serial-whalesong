@@ -95,6 +95,20 @@ class _Held(object):
     def __enter__(self):
         with _local_lock:
             current = _local_owners.get(self.device)
+            # 13:25：**本进程的另一个线程**正在用这个口（网页的读线程 / 定时发送）时，
+            # 不该立刻报 busy —— 先等它一小会儿（一次发送通常几十毫秒）。
+            # 等不到再报，并且要如实说明"是自家在用"，不能说成外部程序。
+            if current is not None and current.get("thread") != threading.get_ident():
+                deadline = time.time() + 2.0
+                while time.time() < deadline:
+                    _local_lock.release()
+                    try:
+                        time.sleep(0.05)
+                    finally:
+                        _local_lock.acquire()
+                    current = _local_owners.get(self.device)
+                    if current is None or current.get("thread") == threading.get_ident():
+                        break
             if current is not None:
                 # 同一个口被同一进程的第二个写者进来：明确报错，别静默排队到卡死
                 from .errors import BridgeError
@@ -105,13 +119,14 @@ class _Held(object):
                     from . import diag
                     message, hint = diag.busy_report(self.device, self.registry.runtime_root, holder, 0.0)
                 except Exception:
-                    message = "%s 正在被%s使用（%s），这次没发出去。" % (
+                    message = "%s 正被本插件自己用着（%s / %s），这次没发出去。" % (
                         self.device, current.get("scene") or "本进程",
                         current.get("reason") or "other")
                     hint = ["等它完成再发；如果是卡住了，先关掉那个页面/会话"]
                 raise BridgeError("port_busy", message, hint=hint)
             _local_owners[self.device] = {"scene": self.scene, "reason": self.reason,
-                                          "since": time.time()}
+                                          "since": time.time(),
+                                          "thread": threading.get_ident()}
         self.since = time.time()
         self.ctx = port_lock(self.registry.cfg, self.device)
         try:
