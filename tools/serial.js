@@ -230,12 +230,12 @@ register({
         baud: { type: 'integer', description: 'Baud rate that answered (autoBaud=true).' },
         hints: {
           type: 'array',
-          description: 'Human-language advice from the bridge (e.g. "baud rate looks wrong" when the reply is garbage).',
+          description: 'Advice from the bridge (e.g. baud rate looks wrong).',
           items: { type: 'string' },
         },
         baudTried: {
           type: 'array',
-          description: 'Every baud rate that was tried, in order, with what happened (autoBaud=true).',
+          description: 'Baud rates tried, in order (autoBaud=true).',
           items: {
             type: 'object',
             properties: {

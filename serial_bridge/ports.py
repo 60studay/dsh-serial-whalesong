@@ -411,6 +411,16 @@ def resolve_port(cfg):
         resolved = _resolved(ports[0], "only_port", "")
         resolved["note"] = "场景没配置串口，当前只有 %s，已默认使用" % ports[0]["device"]
         return resolved
+    if wanted_location:
+        # 配了位置但那个位置现在没口：这是"位置对不上"，不是"没配置"
+        raise BridgeError(
+            "no_device",
+            "场景配置要求 USB 位置 %s，但现在没有哪个串口在那个位置。" % wanted_location,
+            hint=["是不是换了 USB 口？（换口后 location 会变）",
+                  "把 config.json 的 match_location 改成现在的位置，或清空让它重新学",
+                  "用 serial_list 看当前每个口的位置"] + _available_hint(ports),
+            candidates=[port_label(p) for p in ports],
+        )
     raise BridgeError(
         "config",
         "场景配置里没有指定串口（com / match / match_vid_pid / match_serial 都是空的）。",
@@ -472,6 +482,16 @@ def _prefer_last_port(cfg, hits):
 
 
 def _ambiguous(value, field, hits, ports):
+    # 0 个匹配是"没找到"，不是"分不清" —— 文案必须分开（测试方 11:45 抓到的）
+    if not hits:
+        return BridgeError(
+            "no_device",
+            "没找到匹配的串口设备（按 %s=%s）。" % (field, value),
+            hint=["确认设备插好、驱动装好",
+                  "用 serial_list 看当前有哪些口",
+                  "或直接用 com 指定一个口"] + _available_hint(ports),
+            candidates=[port_label(p) for p in ports],
+        )
     return BridgeError(
         "ambiguous_device",
         # ②⑥ 别只说"无法确定"：直接把候选点出来，并给一条能照抄的调用
