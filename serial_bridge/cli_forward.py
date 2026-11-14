@@ -547,6 +547,56 @@ def reuse_session(paths, com):
     return url
 
 
+YIELD_BUDGET_MS = 200     # 20:45：请求方最多等这么久（写完当前那条 + 关句柄）
+
+
+def yield_session(paths, com, budget_ms=None):
+    """20:45 C 第 3 步：请**我们自己**的会话让开这个口（别人要用）。
+
+    A 方案：让位立刻生效，请求方最多等 200ms；例外是"这条命令正在写字节"，
+    那就等它写完（正常 <50ms）再放 —— 半条命令比"等一下"更糟。
+
+    返回 `(是否放掉了, 等了多久毫秒)`：
+      · 没有会话 / 会话已经死了 → `(False, 0)`，调用方照原路重试打开
+      · 会话在 → 请求 `/release`，等到状态文件消失（=句柄真的关了）为止
+
+    为什么等"状态文件消失"而不是等 `/release` 的 HTTP 回包：
+    回包只说明"我收到了"，真正放开句柄、能让别人 open 的是 close() 之后。
+    """
+    if not com or not paths:
+        return False, 0
+    budget = int(budget_ms or YIELD_BUDGET_MS)
+    try:
+        info = session_mod.read_session(paths, com)
+    except Exception:
+        return False, 0
+    url = str((info or {}).get("url") or "")
+    if not url:
+        return False, 0
+    started = time.time()
+    try:
+        _session_http(url, "/release", {}, timeout=max(0.2, budget / 1000.0))
+    except Exception:
+        # 连不上 = 这个会话已经没了：把状态文件清掉，别让调用方以为口还被占着
+        try:
+            session_mod.clear_session(paths, com)
+        except Exception:
+            pass
+        return True, int((time.time() - started) * 1000)
+    deadline = started + max(0.05, budget / 1000.0)
+    gone = False
+    while time.time() < deadline:
+        try:
+            if not session_mod.read_session(paths, com):
+                gone = True
+                break
+        except Exception:
+            gone = True
+            break
+        time.sleep(0.02)
+    return gone, int((time.time() - started) * 1000)
+
+
 def adapt_session_result(got, command="", started=0.0):
     """把会话 `/send` 的返回**补齐**成 CLI 直接发的形状（20:45 C 第 1 步）。
 

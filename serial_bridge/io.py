@@ -44,16 +44,46 @@ def open_port(cfg, device, baud=None):
     return create_transport(cfg, device, baud).open()
 
 
-def _open_with_retry(cfg, device, baud=None, attempts=3, gap_s=0.25):
+def _yield_session_once(cfg, device):
+    """碰到 `port_busy` 时先问一句：**是不是我们自家会话占着**？
+
+    20:45 C 第 3 步：是就请它让开（写完当前那条再放），不是就返回 False
+    让调用方照常报错。返回自增用的毫秒数（0 表示没让）。
+    """
+    try:
+        from . import cli_forward
+        paths = (cfg or {}).get("_paths")
+        if not paths:
+            root = str((cfg or {}).get("_runtime_root") or "")
+            if not root:
+                from .locking import _default_runtime_root
+                root = _default_runtime_root()
+            paths = {"runtime_root": root}
+        released, waited = cli_forward.yield_session(paths, str(device or ""))
+        if released:
+            cfg["_yielded_ms"] = waited
+        return waited if released else 0
+    except Exception:
+        return 0
+
+
+def _open_with_retry(cfg, device, baud=None, attempts=3, gap_s=0.25,
+                     may_yield=False):
     """打开连接，遇到"被占用"时短暂重试。
 
     为什么需要：同一个口可能被另一个客户端瞬间占用——最常见的是网页的
     定时发送线程刚好在开关口，或者用户的串口助手刚点开一下。
     这种瞬时冲突重试几次就过去了，直接报错反而像"插件坏了"。
     真被长期占用时三次都失败再报，文案仍是"被占用 + 该关掉谁"。
+
+    `may_yield=True` 时（只在真正要写字节的路径上传）：第一次 `port_busy`
+    先请自家会话让位，让开就**立刻**重试（不睡那 250ms）。
+    `may_yield=False`（`drain` 这类只读路径）绝不让位 —— 页面每秒都在 drain，
+    见人就放会把"保持住别复位板子"这件事整垮。
     """
     last = None
     deadline = cfg.get("_deadline")          # 14:25 ③：单次 send 的总预算
+    yielded = False
     for index in range(max(1, attempts)):
         if deadline and time.time() >= deadline:
             from .errors import BridgeError as _BE
@@ -66,6 +96,10 @@ def _open_with_retry(cfg, device, baud=None, attempts=3, gap_s=0.25):
             if exc.kind != "port_busy":
                 raise
             last = exc
+            if may_yield and not yielded:
+                yielded = True
+                if _yield_session_once(cfg, device):
+                    continue                 # 让开了就立刻再开一次，不睡
             if index < attempts - 1:
                 time.sleep(min(gap_s, max(0.0, (deadline - time.time())) if deadline else gap_s))
     raise last
@@ -106,7 +140,7 @@ def _transact_impl(cfg, device, payload, baud=None, raw_bytes=None):
     newline = decode_newline(cfg.get("newline"), "\\r\\n")
 
     started = time.time()
-    ser = _open_with_retry(cfg, device, baud)
+    ser = _open_with_retry(cfg, device, baud, may_yield=True)
     try:
         ser.reset_input_buffer()
         if raw_bytes is not None:
@@ -178,7 +212,7 @@ def _send_only_impl(cfg, device, payload, baud=None, raw_bytes=None):
     """
     newline = decode_newline(cfg.get("newline"), "\\r\\n")
     started = time.time()
-    ser = _open_with_retry(cfg, device, baud)
+    ser = _open_with_retry(cfg, device, baud, may_yield=True)
     try:
         ser.write(raw_bytes if raw_bytes is not None
                   else _encode_text(cfg, payload) + newline)

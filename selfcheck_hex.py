@@ -60,7 +60,9 @@ def install_fake():
     from serial_bridge import io as sio
     port = FakePort()
 
-    sio._open_with_retry = lambda cfg, device, baud=None: port
+    # `**kw` 是刻意的：`_open_with_retry` 后来多了 `may_yield`（20:45 C 让位），
+    # 假实现要跟着放宽签名，否则测的是"调用签名"不是"字节对不对"。
+    sio._open_with_retry = lambda cfg, device, baud=None, **kw: port
     return port
 
 

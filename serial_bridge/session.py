@@ -99,6 +99,10 @@ class Session(object):
         self.logger = Logger(paths["log_root"], "会话")
         self.ser = None
         self.lock = threading.Lock()
+        # 20:45 C 第 3 步（让位）：只护住"写字节"这一小段。
+        # 别人要口时我们**把当前这条写完就放**（正常 <50ms），不在读回显上拖人。
+        self._write_lock = threading.Lock()
+        self._releasing = threading.Event()
         self.last_use = time.time()
         self.seq = 0
         self.stop_event = threading.Event()
@@ -121,6 +125,31 @@ class Session(object):
         clear_session(self.paths, self.com)
         self.logger.append("SESSION", "释放端口 %s（会话结束）" % self.com)
 
+    def release(self):
+        """20:45 C 第 3 步：**别人要口就立刻放手**（例外：写完当前这条再放）。
+
+        顺序是刻意的：
+          1. 先立 `_releasing` 标记 —— 正在读回显的那条 send 会尽快收场
+             （字节其实早就发出去了，只是不再等满 1.2 秒的回显窗口）
+          2. 抢 `_write_lock` —— 如果这条命令正在写字节，等它写完（正常 <50ms），
+             半条命令发出去比"等一下"更糟
+          3. `close()` 关句柄并删除状态文件 —— 请求方看到状态文件没了就立刻重试打开，
+             所以这里的删除**必须**发生在 close 之后
+          4. 关 HTTP：本会话使命结束
+        """
+        if self._releasing.is_set():
+            return
+        self._releasing.set()
+        self.logger.append("SESSION", "有人要口，让位（写完当前这条就放）%s" % self.com)
+        with self._write_lock:
+            pass
+        self.close()
+        self.stop_event.set()
+        try:
+            self.httpd.shutdown()
+        except Exception:
+            pass
+
     # ── 收发 ────────────────────────────────────────────────────────────
     def send(self, text, wait=True):
         command = str(text or "")
@@ -131,7 +160,9 @@ class Session(object):
             if self.ser is None:
                 raise BridgeError("port_busy", "会话已释放，请重新发起一次 hold 调用。")
             try:
-                self.ser.write((command + "\r\n").encode("utf-8"))
+                # 让位例外：write 已经开始就把这一条写完再放手（半条命令更糟）
+                with self._write_lock:
+                    self.ser.write((command + "\r\n").encode("utf-8"))
             except Exception as exc:
                 # 拔线/驱动掉：会话必须自己收场（判据 6）
                 self.logger.append("SESSION", "写入失败，会话关闭：%s" % exc)
@@ -142,16 +173,36 @@ class Session(object):
                 return {"ok": True, "submitted": True, "seq": n}
             raw = b""
             deadline = time.time() + 1.2
+            # ⚠️ 总预算必须有：车底盘这类**主动上报**的设备 10Hz 刷 `$P/$M/$S`，
+            # "等线路安静"永远等不到 —— 静默窗口每来一字节就续命，这条 send 就永不返回
+            # （实测：CLI 卡 8 秒后被 watchdog 杀掉，连接被重置）。
+            total = deadline + 0.6
             while time.time() < deadline and not raw:
-                chunk = self.ser.read(256)
+                if self._releasing.is_set():
+                    break
+                self.last_use = time.time()     # 正在发/收，别让空闲看门狗把它当闲着
+                try:
+                    chunk = self.ser.read(256)
+                except Exception:
+                    if self._releasing.is_set():
+                        break
+                    raise
                 if chunk:
                     raw += chunk
                 else:
                     time.sleep(0.01)
             if raw:
                 quiet = time.time() + 0.25
-                while time.time() < quiet:
-                    chunk = self.ser.read(256)
+                while time.time() < quiet and time.time() < total:
+                    if self._releasing.is_set():
+                        break
+                    self.last_use = time.time()
+                    try:
+                        chunk = self.ser.read(256)
+                    except Exception:
+                        if self._releasing.is_set():
+                            break
+                        raise
                     if chunk:
                         raw += chunk
                         quiet = time.time() + 0.25
@@ -168,6 +219,8 @@ class Session(object):
                 "rx_text": text_out,
                 "rx_hex": " ".join("%02X" % b for b in raw),
                 "bytes": len(raw),
+                # 这一条是"写到一半被要求让位"的：字节已发完，回显只收了这部分
+                "yielded": self._releasing.is_set(),
             }
 
     # ── HTTP ────────────────────────────────────────────────────────────
@@ -235,6 +288,11 @@ class Session(object):
                 if self.path.startswith("/close"):
                     self._json(200, {"ok": True, "closed": True})
                     threading.Thread(target=self._stop, daemon=True).start()
+                    return
+                if self.path.startswith("/release"):
+                    # 让别人要口时能一步到位：先回话，再在后台真正放手
+                    self._json(200, {"ok": True, "released": True, "com": session.com})
+                    threading.Thread(target=session.release, daemon=True).start()
                     return
                 if self.path.startswith("/send"):
                     try:
