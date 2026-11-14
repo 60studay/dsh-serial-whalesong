@@ -19,7 +19,7 @@ import json
 import os
 import time
 
-DEFAULT_MINUTES = 5
+DEFAULT_MINUTES = 1
 NOTE_NAG_S = 60.0          # 超过这么久没读 notes，就催 AI 去看
 IDLE_END_S = 300.0         # 这么久没有人工输入 -> 值守自动结束（用户 00:30）
 

@@ -169,7 +169,7 @@ def _guard_suggest(paths):
     语境定义（用户 23:2x）：**任务需要人在现实世界里配合**（上电/拔插线/按住 BOOT/看轮子），
     而 AI 看不见也控制不了 —— 这时候才该开值守，保住端口、别收工。
     """
-    out = {"likely_needed": False, "why": "", "how": "serial_guard(action=start, minutes=5)"}
+    out = {"likely_needed": False, "why": "", "how": "serial_guard(action=start, minutes=1)"}
     try:
         from . import guard, notes
         if guard.active(paths["runtime_root"]):

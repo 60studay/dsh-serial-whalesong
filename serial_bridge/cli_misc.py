@@ -120,7 +120,7 @@ def cmd_guard(paths, args):
     action = str(getattr(args, "action", "") or "status").strip().lower()
     by = str(getattr(args, "by", "") or "ai").strip()
     if action == "start":
-        minutes = int(getattr(args, "minutes", 0) or 5)
+        minutes = int(getattr(args, "minutes", 0) or 1)
         info = guard_mod.start(root, minutes, by)
         try:
             from . import notes as notes_mod

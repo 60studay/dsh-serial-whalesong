@@ -152,7 +152,7 @@ export function initSidebar(opts) {
   function minutesWanted() {
     var box = document.getElementById('guardMinutes');
     var value = parseInt(box && box.value, 10);
-    if (!value || value < 1) return 5;
+    if (!value || value < 1) return 1;
     return Math.min(600, value);
   }
 
