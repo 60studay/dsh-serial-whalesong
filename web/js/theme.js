@@ -52,7 +52,12 @@ export function applyTheme(theme) {
     panel_alpha: a(t.panel_alpha),
     side_image: t.side_image || '',
     side_color: t.side_color || '',
-    side_alpha: a(t.side_alpha)
+    side_alpha: a(t.side_alpha),
+    // 15:5x：**这两个必须一起收进来**。以前这里是白名单重建 current，
+    // 漏了 bg_view/bg_crop -> 每次 applyTheme（包括点「应用」）后
+    // current.bg_view 变 undefined -> 背景按 cover 居中 = 用户说的"回最初的样子"。
+    bg_view: t.bg_view || null,
+    bg_crop: t.bg_crop || null,
   };
 
   // 自由变量（别人写的皮肤变量）**先套**，官方项后设 —— 冲突时**官方优先**。
