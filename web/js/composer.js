@@ -25,19 +25,6 @@ export function initComposer(deps) {
   }
 
   picker.addEventListener('change', refresh);
-
-  /* 用户 15:5x：**选完串口以后，发送对象被带成「发给 AI」**。
-     这里明确一条：只要"用哪个口"变了，发送对象就回到「设备」——
-     因为选口这个动作本身就表示"我要跟设备说话"。 */
-  function resetToDevice() {
-    picker.value = 'device';
-    refresh();
-  }
-  var portSel = $('portSelect');
-  if (portSel) portSel.addEventListener('change', resetToDevice);
-  var baudSel = $('baudSelect');
-  if (baudSel) baudSel.addEventListener('change', resetToDevice);
-
   refresh();
-  return { refresh: refresh, resetToDevice: resetToDevice };
+  return { refresh };
 }
