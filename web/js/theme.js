@@ -12,6 +12,7 @@
  */
 
 import { $, api, post, errText } from './core.js';
+import { layoutBackground, initBgCrop } from './bgcrop.js';
 
 var current = {};
 var appliedExtra = [];
@@ -78,6 +79,21 @@ export function applyTheme(theme) {
     : Number(current.panel_alpha) || 1;
   root.style.setProperty('--control-alpha', String(controlAlpha));
   document.body.classList.toggle('has-bg-image', hasImage);
+
+  /* 15:1x：背景图按裁剪框显示（x/y/w/h 归一化） */
+  const layer = document.getElementById('bgLayer');
+  const img = document.getElementById('bgImg');
+  if (layer && img) {
+    document.body.classList.toggle('has-bg-img', hasImage);
+    if (hasImage) {
+      const src = current.bg_image;
+      if (img.getAttribute('src') !== src) {
+        img.onload = function () { layoutBackground(img, layer, current.bg_crop); };
+        img.setAttribute('src', src);
+      }
+      layoutBackground(img, layer, current.bg_crop);
+    }
+  }
   /* 用户：拉低透明度后字和背景一样灰 -> 让字"稍微白一点儿"。
      有背景图时把前景色提亮一档（深色主题接近纯白，浅色主题接近纯黑），
      只动前景，不改用户的背景/透明度设置。 */
@@ -190,6 +206,20 @@ function wirePicker(btnId, fileId, fieldId) {
 }
 
 export function initTheme() {
+  /* 15:1x：裁剪弹窗 */
+  var bgCrop = initBgCrop({
+    $: $, post: post, errLine: errText,
+    pushEvent: function (kind, text) { note(text, kind === 'bad' ? 'bad' : 'ok'); },
+    onSaved: function (crop) {
+      var layer = document.getElementById('bgLayer');
+      var img = document.getElementById('bgImg');
+      if (img && layer) layoutBackground(img, layer, crop);
+    },
+  });
+  if ($('btnCrop')) $('btnCrop').addEventListener('click', function () {
+    if (bgCrop) bgCrop.open(current.bg_crop);
+  });
+
   var btnOpen = $('btnOpenTheme');
   if (!btnOpen) return;                 // 页面上没有这批控件就别折腾
 

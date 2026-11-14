@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="/css/panels.css">
 </head>
 <body>
+<div id="bgLayer"><img id="bgImg" alt=""></div>
   <div id="bootError" class="boot-error" hidden></div>
   <script>
     /* 13:25：启动期错误必须**看得见**。以前 app.js 的 import 阶段失败，页面就停在静态 HTML，
@@ -279,6 +280,23 @@
 
 <!-- 外观弹窗（2.2）：背景图 / 面板透明度 / 侧栏底色与图 / 主色。
      全部只落到 CSS 变量上；值存在运行期状态（不进 config、不进仓库）。 -->
+<!-- 背景图裁剪（用户 15:1x）：拖一个框，选出要显示的那一块 -->
+<div id="cropModal" class="modal">
+  <div class="modal-box" style="max-height:86vh;overflow-y:auto">
+    <h3>裁剪背景图</h3>
+    <div class="hint">在图上按住拖动，框里那块就是网页上显示的部分。</div>
+    <div id="cropWrap" class="crop-wrap">
+      <img id="cropImg" alt="">
+      <div id="cropBox" class="crop-box"></div>
+    </div>
+    <div class="row" style="justify-content:flex-end;gap:8px;margin-top:10px">
+      <button class="ghost" id="btnCropReset">整张</button>
+      <button class="ghost" id="btnCropCancel">取消</button>
+      <button id="btnCropSave">保存</button>
+    </div>
+  </div>
+</div>
+
 <div id="themeModal" class="modal">
   <div class="modal-box" style="max-height:80vh;overflow-y:auto">
     <h3>外观</h3>
@@ -290,6 +308,9 @@
         <button class="ghost" id="btnBgPick" title="从电脑里选一张图">选图…</button>
       </div>
       <input type="file" id="fileBg" accept="image/*" hidden>
+      <div class="row" style="margin-top:6px">
+        <button class="ghost" id="btnCrop" title="拖动选框，决定网页上显示图片的哪一块">裁剪…</button>
+      </div>
     </div>
     <div class="field">
       <span>背景图浓度 <small>（0 = 看不见图，100 = 图最清楚）</small></span>

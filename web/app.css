@@ -710,3 +710,40 @@ body.has-bg-image .pending-question,
 body.has-bg-image .user-wait-line {
   background: rgba(0, 0, 0, .35);
 }
+
+/* 用户：控制权（AI 托管/人工）和「等待」按钮底色稍微深一点，**不随面板透明度变化**。
+   这两个是"当前状态 + 立即动作"，必须在任何壁纸/透明度下都看得清。 */
+#controlstate,
+#controlbar .wait-btn {
+  background-color: color-mix(in srgb, var(--panel) 92%, #000 8%);
+  border: 1px solid color-mix(in srgb, var(--line) 70%, #000 30%);
+  color: var(--fg-strong, var(--fg));
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .35);
+}
+#controlstate[data-state="ai"],
+#controlbar .wait-btn.active {
+  background-color: color-mix(in srgb, var(--accent) 88%, #000 12%);
+  color: #fff;
+}
+
+/* 背景图改用"层 + img"：这样能按裁剪框精确定位（body::before 做不了） */
+#bgLayer {
+  position: fixed; inset: 0; z-index: -1; overflow: hidden;
+  pointer-events: none; opacity: var(--bg-alpha, 1);
+}
+#bgImg { position: absolute; left: 0; top: 0; display: none; }
+body.has-bg-img #bgImg { display: block; }
+body.has-bg-img::before { display: none; }   /* 旧的那层让位 */
+
+/* 裁剪弹窗 */
+.crop-wrap {
+  position: relative; width: 100%; height: 46vh; overflow: hidden;
+  border: 1px solid var(--line); border-radius: 6px; cursor: crosshair;
+  background: rgba(0, 0, 0, .25);
+}
+.crop-wrap img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.crop-box {
+  position: absolute; border: 2px solid var(--accent);
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, .45);
+  pointer-events: none;
+}

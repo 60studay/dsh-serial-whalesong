@@ -28,6 +28,9 @@ THEME_NAME = "ui-theme.json"
 
 DEFAULTS = {
     "bg_image": "",      # 空 = 不铺背景图
+    # 背景图只显示哪一块（归一化 0~1：x/y/w/h）。用户 15:1x："选图时能拖裁剪框"。
+    # 存比例不存像素：换窗口大小、换分辨率都还原得回来。
+    "bg_crop": {"x": 0.0, "y": 0.0, "w": 1.0, "h": 1.0},
     "bg_alpha": 1.0,     # 背景图的不透明度（只影响背景层）
     "accent": "",        # 空 = 用主题自带主色
     # 用户 18:5x：收发区/状态轨道/输入框"和背景不搭"，希望能调透明度
@@ -51,6 +54,21 @@ _ALLOWED_PREFIXES = ("http://", "https://", "data:image/", "/theme/image/")
 _HEX_RE = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
 
 
+def _check_crop(raw):
+    """裁剪框：归一化的 x/y/w/h；坏值一律回到"整张图"。"""
+    default = {"x": 0.0, "y": 0.0, "w": 1.0, "h": 1.0}
+    if not isinstance(raw, dict):
+        return default
+    try:
+        x = max(0.0, min(1.0, float(raw.get("x", 0.0))))
+        y = max(0.0, min(1.0, float(raw.get("y", 0.0))))
+        w = max(0.02, min(1.0 - x, float(raw.get("w", 1.0))))
+        h = max(0.02, min(1.0 - y, float(raw.get("h", 1.0))))
+    except (TypeError, ValueError):
+        return default
+    return {"x": round(x, 4), "y": round(y, 4), "w": round(w, 4), "h": round(h, 4)}
+
+
 def theme_path(paths):
     return os.path.join(paths["runtime_root"], THEME_NAME)
 
@@ -70,6 +88,7 @@ def read_theme(paths):
         return data
     if isinstance(raw.get("bg_image"), str):
         data["bg_image"] = raw["bg_image"]
+    data["bg_crop"] = _check_crop(raw.get("bg_crop"))
     try:
         data["bg_alpha"] = max(0.0, min(1.0, float(raw.get("bg_alpha", 1.0))))
     except (TypeError, ValueError):
@@ -123,6 +142,8 @@ def write_theme(paths, patch):
             merged[key] = _check_bg_image(value, key)
         elif key in ("bg_alpha", "panel_alpha", "side_alpha"):
             merged[key] = _check_alpha(value, key)
+        elif key == "bg_crop":
+            merged[key] = _check_crop(value)
         elif key == "accent":
             merged["accent"] = _check_accent(value)
         elif key == "side_color":
