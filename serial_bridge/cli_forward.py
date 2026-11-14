@@ -266,6 +266,21 @@ def send_with_budget(cfg, device, command, budget_s=None, retry_once=False,
     现在：一个 deadline 贯穿"等释放/打开/重发"，每一步都看剩余时间；
     超时文案写清卡在哪一步。
     """
+    # 20:45 C：**有活着的会话就直接交给它**，不再开一次口（板子不反复复位）。
+    # 用 cfg 里已有的 _runtime_root 拼一个最小 paths，避免改签名。
+    try:
+        _root = str((cfg or {}).get("_runtime_root") or "")
+        if _root:
+            _url = reuse_session({"runtime_root": _root}, str((cfg or {}).get("com") or ""))
+            if _url:
+                _got = _session_http(_url, "/send", {"text": command, "wait": True}, timeout=15)
+                if _got.get("ok"):
+                    _got = dict(_got)
+                    _got["reused_session"] = True
+                    return _got
+    except Exception:
+        pass
+
     budget = float(budget_s if budget_s is not None else SEND_BUDGET_S)
     deadline = time.time() + budget
     local_cfg = dict(cfg or {})
@@ -498,3 +513,20 @@ def resolve_or_ask(paths, scene, cfg):
                   "或点页面那一行的「再等等」",
                   "也可以直接 serial_send(com=\"COM7\", ...)"],
             candidates=options)
+
+def reuse_session(paths, com):
+    """20:45 C：**复用已开着的会话**（口不重复开 → 板子不反复复位）。
+
+    有会话且还活着就直接把命令交给它；没有就返回 None，让调用方照原路开一次口。
+    这也顺带解决"别人要口"的一半：别人看到会话会先走它，不会硬抢。
+    """
+    if not com:
+        return None
+    try:
+        info = session_mod.read_session(paths, com)
+    except Exception:
+        return None
+    url = str((info or {}).get("url") or "")
+    if not url or not _session_alive(url):
+        return None
+    return url
