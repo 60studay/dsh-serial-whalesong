@@ -138,6 +138,24 @@ def start(runtime_root, minutes=None, by="human"):
     return view(runtime_root)
 
 
+def touch(runtime_root, by="human"):
+    """人在说话 -> 值守顺延一个完整时长（用户 23:3x：有人说话倒计时不算数）。
+
+    只延 active 的值守；已经结束的不复活。
+    """
+    if not active(runtime_root):
+        return view(runtime_root)
+    data = raw(runtime_root)
+    minutes = int(data.get("minutes") or DEFAULT_MINUTES)
+    data["until"] = time.time() + minutes * 60.0
+    data["last_human_at"] = time.time()
+    try:
+        _write_file(state_path(runtime_root), data)
+    except OSError:
+        pass
+    return view(runtime_root)
+
+
 def stop(runtime_root, by="human"):
     data = raw(runtime_root)
     data.update({"active": False, "ended_at": time.time(), "ended_by": by or "human"})

@@ -43,6 +43,13 @@ def notes_path(runtime_root, scene):
 
 
 def append(runtime_root, scene, text, actor="ai", target="human", need="info", options=None):
+    # 人在说话 -> 值守顺延（别让他在忙的时候值守到点关掉）
+    if str(actor) == "human":
+        try:
+            from . import guard as guard_mod
+            guard_mod.touch(runtime_root)
+        except Exception:
+            pass
     """追加一条。返回落盘后的那条记录（带 seq / ts）。"""
     body = str(text or "").strip()
     if not body:
