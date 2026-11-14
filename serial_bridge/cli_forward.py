@@ -564,3 +564,18 @@ def adapt_session_result(got, command="", started=0.0):
     out.setdefault("command", command)
     out["ok"] = bool(out.get("ok", True))
     return out
+
+
+def keep_ms(paths, override=0):
+    """发完保持会话多少毫秒：命令行 > 偏好 > 默认 3000（20:45 C）。"""
+    try:
+        value = int(override or 0)
+        if value:
+            return value
+    except (TypeError, ValueError):
+        pass
+    try:
+        from .uiprefs import read_prefs
+        return int(read_prefs(paths).get("session_keep_ms") or 0)
+    except Exception:
+        return 3000
