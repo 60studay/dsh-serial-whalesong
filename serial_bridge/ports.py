@@ -266,6 +266,18 @@ def resolve_port(cfg):
         named = _match_by_device(ports, wanted_com)
         if named:
             return _resolved(named[0], "com", wanted_com)
+        # 2026-11-14 22:40（对面抓到的回归）：`--com` 是**显式指名道姓**，
+        # 这个口号现在没有设备就该直接说 no_device，**不许**再掉进下面的位置诊断
+        # 去报 location_changed（"上次这个场景用 USB 位置 1-3.1 没设备了"——
+        # 用户明明指着 COM10，却被一句历史位置拦住）。
+        if cfg.get("_explicit_com"):
+            raise BridgeError(
+                "no_device",
+                "现在没有 %s 这个口。" % wanted_com,
+                hint=["serial_list 看当前插着哪些口",
+                      "Windows 拔插后会换口号，按位置找可以点「AI 自动选择」",
+                      "确认这条线插好了、驱动在"],
+            )
         wanted_com_missing = True       # 写了这个口但它不在：降级时要如实说
 
     # 0.5) **按 USB 物理位置**（1.102）：CH340 克隆片没序列号，这是唯一稳的身份。
