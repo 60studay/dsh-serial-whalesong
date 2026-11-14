@@ -31,6 +31,9 @@ DEFAULTS = {
     # 背景图只显示哪一块（归一化 0~1：x/y/w/h）。用户 15:1x："选图时能拖裁剪框"。
     # 存比例不存像素：换窗口大小、换分辨率都还原得回来。
     "bg_crop": {"x": 0.0, "y": 0.0, "w": 1.0, "h": 1.0},
+    # 15:4x：所见即所得 —— 直接存"缩放 + 图片中心点"，拖动/滚轮改它
+    # {"scale": 1.0, "cx": 0.5, "cy": 0.5}（cx/cy 是视口中心落在图片上的归一化坐标）
+    "bg_view": {"scale": 0.0, "cx": 0.5, "cy": 0.5},
     "bg_alpha": 1.0,     # 背景图的不透明度（只影响背景层）
     "accent": "",        # 空 = 用主题自带主色
     # 用户 18:5x：收发区/状态轨道/输入框"和背景不搭"，希望能调透明度
@@ -52,6 +55,24 @@ DEFAULTS = {
 
 _ALLOWED_PREFIXES = ("http://", "https://", "data:image/", "/theme/image/")
 _HEX_RE = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
+
+
+def _check_view(raw):
+    """背景"所见即所得"状态：scale=0 表示自动（cover）。"""
+    default = {"scale": 0.0, "cx": 0.5, "cy": 0.5}
+    if not isinstance(raw, dict):
+        return default
+    try:
+        scale = float(raw.get("scale", 0.0))
+        cx = float(raw.get("cx", 0.5))
+        cy = float(raw.get("cy", 0.5))
+    except (TypeError, ValueError):
+        return default
+    if scale < 0:
+        scale = 0.0
+    return {"scale": round(scale, 5),
+            "cx": round(max(0.0, min(1.0, cx)), 5),
+            "cy": round(max(0.0, min(1.0, cy)), 5)}
 
 
 def _check_crop(raw):
@@ -89,6 +110,7 @@ def read_theme(paths):
     if isinstance(raw.get("bg_image"), str):
         data["bg_image"] = raw["bg_image"]
     data["bg_crop"] = _check_crop(raw.get("bg_crop"))
+    data["bg_view"] = _check_view(raw.get("bg_view"))
     try:
         data["bg_alpha"] = max(0.0, min(1.0, float(raw.get("bg_alpha", 1.0))))
     except (TypeError, ValueError):
@@ -142,6 +164,8 @@ def write_theme(paths, patch):
             merged[key] = _check_bg_image(value, key)
         elif key in ("bg_alpha", "panel_alpha", "side_alpha"):
             merged[key] = _check_alpha(value, key)
+        elif key == "bg_view":
+            merged[key] = _check_view(value)
         elif key == "bg_crop":
             merged[key] = _check_crop(value)
         elif key == "accent":

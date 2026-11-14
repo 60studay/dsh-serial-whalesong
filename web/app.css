@@ -728,11 +728,12 @@ body.has-bg-img::before { display: none; }
 
 .modal.crop-modal { z-index: 300; }
 .crop-wrap {
-  position: relative; width: 100%; height: 46vh; overflow: hidden;
+  position: relative; width: 100%; aspect-ratio: 16 / 9; max-height: 62vh;
+  overflow: hidden;
   border: 1px solid var(--line); border-radius: 6px; cursor: crosshair;
   background: rgba(0, 0, 0, .25);
 }
-.crop-wrap img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.crop-wrap img { position: absolute; left: 0; top: 0; max-width: none; max-height: none; }
 .crop-box {
   position: absolute; border: 2px solid var(--accent); cursor: move;
   box-shadow: 0 0 0 9999px rgba(0, 0, 0, .45);

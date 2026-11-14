@@ -91,7 +91,7 @@ export function applyTheme(theme) {
         img.onload = function () { layoutBackground(img, layer, current.bg_crop); };
         img.setAttribute('src', src);
       }
-      layoutBackground(img, layer, current.bg_crop);
+      layoutBackground(img, layer, current.bg_view || current.bg_crop);
     }
   }
   /* 用户：拉低透明度后字和背景一样灰 -> 让字"稍微白一点儿"。
@@ -217,7 +217,7 @@ export function initTheme() {
     },
   });
   if ($('btnCrop')) $('btnCrop').addEventListener('click', function () {
-    if (bgCrop) bgCrop.open(current.bg_crop);
+    if (bgCrop) bgCrop.open(current.bg_view);
   });
 
   var btnOpen = $('btnOpenTheme');
@@ -242,6 +242,7 @@ export function initTheme() {
       bg_alpha: pct($('themeAlpha').value),
       panel_alpha: pct($('themePanel').value),
       bg_crop: cropKeep,
+      bg_view: (current && current.bg_view) || { scale: 0, cx: 0.5, cy: 0.5 },
       side_image: $('themeSideBg').value.trim(),
       // 15:3x：侧栏颜色**只有用户真的动过才写**，否则会把主题自带底色写死，
       // 白天模式下侧栏就一直是黑的（用户抓到的那个现象）。

@@ -286,19 +286,13 @@
 <!-- 背景图裁剪（用户 15:1x）：拖一个框，选出要显示的那一块 -->
 <div id="cropModal" class="modal crop-modal">
   <div class="modal-box" style="max-height:86vh;overflow-y:auto">
-    <h3>裁剪背景图</h3>
-    <div class="hint">框和网页同比例：框内拖动 = 平移，拖四角或滚轮 = 缩放。框里那块就是网页上显示的部分。<span id="cropZoom" class="crop-zoom"></span></div>
+    <h3>调整背景图</h3>
+    <div class="hint">这块就是网页的实际大小：**按住左键拖动**图片，**滚轮**缩放。看到什么，保存后就是什么。<span id="cropZoom" class="crop-zoom"></span></div>
     <div id="cropWrap" class="crop-wrap">
       <img id="cropImg" alt="">
-      <div id="cropBox" class="crop-box">
-        <span class="crop-h nw" data-handle="nw"></span>
-        <span class="crop-h ne" data-handle="ne"></span>
-        <span class="crop-h sw" data-handle="sw"></span>
-        <span class="crop-h se" data-handle="se"></span>
-      </div>
     </div>
     <div class="row" style="justify-content:flex-end;gap:8px;margin-top:10px">
-      <button class="ghost" id="btnCropReset">整张</button>
+      <button class="ghost" id="btnCropReset">适应窗口</button>
       <button class="ghost" id="btnCropCancel">取消</button>
       <button id="btnCropSave">保存</button>
     </div>
