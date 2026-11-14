@@ -540,7 +540,7 @@ var startedOnce = false;
     // 1.108：一行输入 + 接收方。选「设备」才走串口；其余两条只写 notes（绝不走串口）
     var sendTo = ($('sendTo') && $('sendTo').value) || 'device';
     if (sendTo !== 'device') {
-      notes.sendTo(sendTo, text);
+      notesRead.sendTo(sendTo, text);
       return;
     }
     post('/send', {
@@ -668,7 +668,7 @@ var startedOnce = false;
   initControlToggle({ $, post, pushEvent, errLine,
     tick: function () { tick(); } });
   consoleView.setupFontZoom();
-  notes.bind();
+  notesRead.bind();
   (function bindWait() {
     var button = $('btnWaitPort');
     if (button) button.addEventListener('click', startWaiting);

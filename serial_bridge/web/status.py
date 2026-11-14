@@ -56,8 +56,8 @@ def _ports_detected(paths):
             out.append({
                 "device": device,
                 "location": location,
+                # 只给"哪个口/在哪"，不贴场景标签（用户：别替功能下定义）
                 "alias": port_names.name_of(paths["runtime_root"], location) if location else "",
-                "last_scene": port_history.scene_of_port(paths["runtime_root"], device),
             })
         return out
     except Exception:

@@ -663,3 +663,20 @@
   font-size: 12px;
   letter-spacing: .04em;
 }
+
+/* 16:60（用户）：浅色背景图 + 低透明度时，按钮/输入框上的字会糊掉。
+   规则：面板可以透明，**控件保持最低不透明度**，文字加一层描边。 */
+button, select, input, textarea {
+  background-color: color-mix(in srgb, var(--panel)
+    calc(var(--control-alpha, var(--panel-alpha)) * 100%), transparent);
+}
+body.has-bg-image button,
+body.has-bg-image select,
+body.has-bg-image input,
+body.has-bg-image textarea,
+body.has-bg-image .tab,
+body.has-bg-image .hint,
+body.has-bg-image .port-chips,
+body.has-bg-image .port-chip {
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .85), 0 0 1px rgba(0, 0, 0, .7);
+}

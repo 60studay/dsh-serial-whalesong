@@ -69,6 +69,15 @@ export function applyTheme(theme) {
   root.style.setProperty('--bg-image', current.bg_image ? 'url("' + current.bg_image + '")' : 'none');
   root.style.setProperty('--bg-alpha', String(current.bg_alpha));
   root.style.setProperty('--panel-alpha', String(current.panel_alpha));
+  /* 16:60（用户）：浅色背景图 + 低透明度时，按钮上的字会糊。
+     ① 控件（按钮/输入框）不低于 0.72 不透明度 —— 面板可以透明，按键不能看不清
+     ② 有背景图时给文字加一层描边（text-shadow），浅底深底都还能读 */
+  const hasImage = Boolean(current.bg_image);
+  const controlAlpha = hasImage
+    ? Math.max(0.72, Number(current.panel_alpha) || 0)
+    : Number(current.panel_alpha) || 1;
+  root.style.setProperty('--control-alpha', String(controlAlpha));
+  document.body.classList.toggle('has-bg-image', hasImage);
   root.style.setProperty('--side-image', current.side_image ? 'url("' + current.side_image + '")' : 'none');
   root.style.setProperty('--side-alpha', String(current.side_alpha));
   if (current.side_color) root.style.setProperty('--side-color', current.side_color);

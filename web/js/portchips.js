@@ -26,10 +26,10 @@ export function initPortChips(deps) {
       const chip = document.createElement('button');
       chip.type = 'button';
       chip.className = 'port-chip';
-      const alias = item.alias || (item.location ? '未命名口(' + item.location + ')' : '');
-      chip.textContent = alias ? (alias + ' · ' + item.device) : item.device;
-      chip.title = [alias, item.device, item.location ? '(' + item.location + ')' : '',
-                    item.last_scene ? '最近归：' + item.last_scene : ''].filter(Boolean).join(' ');
+      // 16:60（用户）：这里**只表达用哪个口**，不挂场景/功能语义——
+      // "这个口是干嘛的"由人自己说，不由界面替他贴标签。
+      chip.textContent = item.location ? (item.device + ' (' + item.location + ')') : item.device;
+      chip.title = '点一下 = 用 ' + item.device;
       chip.addEventListener('click', function () {
         const input = $('cmd');
         if (!input) return;
