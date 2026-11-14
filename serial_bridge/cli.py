@@ -133,6 +133,13 @@ def cmd_send(paths, args):
     # L1：让 registry 记下"这个口是谁在用、为什么用"
     cfg["_scene"] = scene.name
     cfg["_runtime_root"] = paths["runtime_root"]   # 16:15 排除法要用历史反查
+    cfg["_paths"] = paths                            # 20:45 C：起会话要用 log/protocol 根
+    try:
+        from .uiprefs import read_prefs as _read_prefs
+        _pref_keep = int(_read_prefs(paths).get("session_keep_ms") or 0)
+    except Exception:
+        _pref_keep = 3000
+    cfg["_keep_ms"] = int(getattr(args, "keep_ms", 0) or 0) or _pref_keep
     cfg["_command"] = args.command          # diag 用：判断是不是 AT 类命令
     cfg["_reason"] = "tool" if str(getattr(args, "actor", "") or "").lower() == "ai" else "cli"
     # 1.38：临时覆盖 com/baud，**不写回配置**
@@ -616,6 +623,8 @@ def build_parser():
                       help="依次试 BAUD_CHOICES，用第一条有回显的档位发这条命令")
     send.add_argument("--yes", action="store_true",
                       help="确认发送场景里标记为 dangerous_commands 的命令")
+    send.add_argument("--keep-ms", dest="keep_ms", type=int, default=0,
+                      help="发完保持会话多少毫秒（默认取偏好 session_keep_ms=3000）")
     send.add_argument("--hold", action="store_true",
                       help="保持串口打开，供后续调用复用（会话）；空闲 60 秒自动释放")
     send.add_argument("--idle", type=float, default=60.0, help="会话空闲多少秒释放（默认 60）")
