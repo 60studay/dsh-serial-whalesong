@@ -115,7 +115,10 @@ class _Held(object):
             # 等不到再报，并且要如实说明"是自家在用"，不能说成外部程序。
             if current is not None and current.get("thread") != threading.get_ident():
                 # 等别的线程时**不能超总预算**（14:25 ③：单次 send 3 秒硬上限）
-                budget = 2.0
+                # 19:0x 实测：页面连发两条命令时，第一条要等回显 ~1.8 秒（设备一直在刷数据），
+                # 第二条 2 秒就判失败 —— 用户看到的是"同一个口老报被占用"。
+                # 放到 4 秒：真冲突就排队，慢一点但能发出去。
+                budget = 4.0
                 total_deadline = (self.registry.cfg or {}).get("_deadline")
                 if total_deadline:
                     budget = max(0.0, min(budget, float(total_deadline) - time.time()))
@@ -135,6 +138,15 @@ class _Held(object):
                 holder = dict(current)
                 holder.setdefault("scene", self.scene)
                 holder["pid"] = os.getpid()
+                if current.get("thread") is not None:
+                    # 本进程内的另一条发送（最常见：页面上连着点两下）
+                    raise BridgeError(
+                        "port_busy",
+                        "上一条命令还没发完（还在等回显），这条排队等了 %.1f 秒没轮到。"
+                        % max(0.0, time.time() - float(current.get("since") or time.time())),
+                        hint=["同一条线上一个口同时只能有一个写者",
+                              "等上一条的回显回来（设备一直刷数据时最长约 1.8 秒）再发",
+                              "连续发命令时别并着发，一条一条来"])
                 try:
                     from . import diag
                     message, hint = diag.busy_report(self.device, self.registry.runtime_root, holder, 0.0)

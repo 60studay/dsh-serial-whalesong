@@ -171,6 +171,35 @@ def _notes_last_read_at(paths):
         return 0.0
 
 
+def _unread_from_human(paths, scene_name):
+    """人类在页面上"发给 AI"的话里，我还没读过的那几条（最多 5 条）。
+
+    为什么放进 status：页面的留言只是写进 notes 文件，**没有任何东西来通知 AI**。
+    用户实测过一次"我暂停了 AI 并说明了情况"，而我完全不知道 —— 这就是那个洞。
+    现在只要 AI 调一次 status / serial_status，就能看到 `human_said` 里有话。
+    """
+    out = {"count": 0, "items": []}
+    try:
+        from . import notes
+    except Exception:
+        return out
+    try:
+        mark = float(notes.last_read_at(paths["runtime_root"]) or 0)
+        rows = notes.listing(paths["runtime_root"], scene_name, since=0)
+        for row in rows:
+            if str(row.get("actor")) != "human" or str(row.get("target")) != "ai":
+                continue
+            if float(row.get("ts") or 0) <= mark:
+                continue
+            out["items"].append({"seq": row.get("seq"), "text": row.get("text") or "",
+                                 "need": row.get("need") or ""})
+        out["count"] = len(out["items"])
+        out["items"] = out["items"][-5:]
+    except Exception:
+        pass
+    return out
+
+
 def _web_watching(paths, scene_name):
     """网页在不在看：有实例文件、pid 活着、端口在听。陈旧实例会被清理并如实报 False。"""
     try:
@@ -258,6 +287,10 @@ def cmd_status(paths, args):
         "web_watching": _web_watching(paths, scene.name),
         # 11:50 第 8 件：AI 上次读留言的时间（工作区级，不按场景分）
         "notes_last_read_at": _notes_last_read_at(paths),
+        # 19:0x 用户实测撞到的洞：他在页面上"暂停 AI 并说明情况"，我这边**一点都不知道**
+        #（页面上发的话只写进 notes，AI 不会被通知）。所以把"我还没读过的人类留言"
+        # 直接塞进 status —— 任何 AI 只要调一次 status 就能看见，不用靠人再催一遍。
+        "human_said": _unread_from_human(paths, scene.name),
         "transport": transport_info,
         "alerts": state.read_alerts(args.alerts),
         "alerts_path": state.alerts_path,
