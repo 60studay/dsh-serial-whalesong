@@ -21,6 +21,7 @@ import time
 
 DEFAULT_MINUTES = 30
 NOTE_NAG_S = 60.0          # 超过这么久没读 notes，就催 AI 去看
+IDLE_END_S = 300.0         # 这么久没有人工输入 -> 值守自动结束（用户 00:30）
 
 YOUR_JOB = ("Guard is active: listen to the user, put their command on the serial port, "
             "report the result back to them. Do not wrap up on your own.")
@@ -73,12 +74,48 @@ def seconds_left(runtime_root):
         return 0.0
 
 
+def _last_human_at(runtime_root):
+    """最近一次**人**说话的时刻（notes 里 actor=human 的最大 ts）；读不到就当现在。"""
+    try:
+        from . import notes as notes_mod
+        scene = ""
+        try:
+            data = raw(runtime_root)
+            scene = str(data.get("scene") or "")
+        except Exception:
+            scene = ""
+        rows = notes_mod.listing(runtime_root, scene, since=0) if scene else []
+        stamps = [float(r.get("ts") or 0) for r in rows if str(r.get("actor")) == "human"]
+        if stamps:
+            return max(stamps)
+    except Exception:
+        pass
+    return 0.0
+
+
 def active(runtime_root):
     """现在是不是在值守里（到期自动作废并落盘，别让"过期坚守"骗人）。"""
     data = raw(runtime_root)
     if not data.get("active"):
         return False
     left = seconds_left(runtime_root)
+    try:
+        started_at = float(data.get("started_at") or 0.0)
+    except (TypeError, ValueError):
+        started_at = 0.0
+    # 从"开值守"和"最后一次人说话"里取**较晚**的那个算起：
+    # 否则刚开值守时，如果上一条人话已经是 6 分钟前，一开就立刻被判空闲结束。
+    reference = max(started_at, _last_human_at(runtime_root))
+    if (time.time() - reference) > IDLE_END_S:
+        data["active"] = False
+        data["ended_at"] = time.time()
+        data["ended_by"] = "idle"
+        data["note"] = "值守结束（5 分钟无人工输入）"
+        try:
+            _write_file(state_path(runtime_root), data)
+        except OSError:
+            pass
+        return False
     if left <= 0:
         data["active"] = False
         data["ended_at"] = time.time()

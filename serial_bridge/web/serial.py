@@ -108,8 +108,17 @@ class SerialMixin(object):
                 return
             try:
                 from .. import notes as notes_mod
-                brief = str(reason or "").split("（")[0].split("(")[0].strip()
-                brief = brief[:20] or "未知原因"
+                raw = str(reason or "")
+                table = (
+                    ("无响应", "端口无响应"),
+                    ("占用", "端口被占用"),
+                    ("不存在", "端口不存在"),
+                    ("位置变了", "端口位置变了"),
+                    ("被拒绝", "控制权不在 AI"),
+                )
+                brief = next((short for word, short in table if word in raw), "")
+                if not brief:
+                    brief = raw.split("（")[0].split("(")[0].strip()[:20] or "未知原因"
                 notes_mod.annotate(self.paths["runtime_root"], self.scene.name,
                                    _said_note.get("seq"), "（未发出：%s）" % brief)
             except Exception:
