@@ -89,3 +89,17 @@
     font-size: 12px; border-radius: 4px;
   }
   .boot-error[hidden] { display: none; }
+
+  /* 「接了的」端口 chip：一行，不大改布局 */
+  .port-chips {
+    display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+    font-size: 11px; color: var(--muted); margin: 4px 0 0;
+  }
+  .port-chips[hidden] { display: none; }
+  .port-chips-label { color: var(--muted); }
+  .port-chip {
+    background: transparent; color: var(--fg);
+    border: 1px solid var(--line); border-radius: 10px;
+    padding: 1px 8px; font-size: 11px; cursor: pointer;
+  }
+  .port-chip:hover { border-color: var(--accent); color: var(--accent); }

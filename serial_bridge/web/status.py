@@ -26,6 +26,28 @@ def _notes_last_read_at(paths):
         return 0.0
 
 
+def _ports_detected(paths):
+    """接了哪些设备：口号 + 位置 + 别名 + 最近归哪个场景（16:45 B2）。"""
+    try:
+        from .. import port_history, port_names
+        from ..ports import scan_ports
+        out = []
+        for item in scan_ports():
+            if not str(item.get("vid_pid") or "").strip():
+                continue          # 只列真 USB 口，蓝牙虚拟口不算"接了的设备"
+            device = str(item.get("device") or "")
+            location = str(item.get("location") or "")
+            out.append({
+                "device": device,
+                "location": location,
+                "alias": port_names.name_of(paths["runtime_root"], location) if location else "",
+                "last_scene": port_history.scene_of_port(paths["runtime_root"], device),
+            })
+        return out
+    except Exception:
+        return []
+
+
 class StatusMixin(object):
 
     # ── 状态 ────────────────────────────────────────────────────────────────
@@ -82,6 +104,8 @@ class StatusMixin(object):
         "control_changed_by": current.get("changed_by") or "",
             "alerts": self.state.read_alerts(5),
             "port": current.get("port") or "",
+        # 16:45 B2：接了的端口（含别名与"最近归哪个场景"），页面一行 chip 用它
+        "ports_detected": _ports_detected(self.paths),
             # 15:20 ⑥：波特率以**实际用的那个**为准（transport.baud），否则页面会显示
             # "COM10 @ 115200" 而实际按 38400 在发，用户以为波特率错了
             "baud": int((self.effective_cfg() or {}).get("baud")

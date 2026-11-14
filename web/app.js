@@ -14,6 +14,7 @@ import { initNotes } from './js/notes.js';
 import { initComposer } from './js/composer.js';
 import { initSceneGate } from './js/scenegate.js';
 import { initNotesRead } from './js/notesread.js';
+import { initPortChips } from './js/portchips.js';
 import { createCountdown } from './js/countdown.js';
 import { renderGuard } from './js/renderguard.js';
 import { initControlToggle } from './js/controltoggle.js';
@@ -38,8 +39,8 @@ var controlBy = '';
 var countdownTimer = null;
 // 12:50：renderStatus 在初始化之前就会调用它，所以先用占位，晚点再赋值
 var countdown = null;
-// 13:25：同理，renderStatus 会先用到 notesRead（const 后置声明 → TDZ）
 var notesRead = null;
+var portChips = null;   // 16:45 B2: 接了的端口那一行
 
   /* ── 告警条关闭状态（刷新后仍然生效）── */
   var ALERT_DISMISS_KEY = 'sb.alertDismissedTs';
@@ -117,11 +118,11 @@ var notesRead = null;
     return renderGuard(data, renderStatusBody, {
       pushEvent: pushEvent, $: $, STATE_LABEL: STATE_LABEL,
       paintNotes: notesRead ? notesRead.paint : null,
+      paintPorts: portChips ? portChips.paint : null,
     });
   }
 
   function renderStatusBody(data) {
-    // 22:20：陈旧页面实例被清理时，在状态轨道说一句（用户问过要不要提示）
     if (data && data.web_watching && data.web_watching.cleaned) {
       pushEvent('', '刚才那个页面实例已退出，记录已清理');
     }
@@ -659,9 +660,10 @@ var startedOnce = false;
   initComposer({ $, post, pushEvent, errLine });
   initSceneGate({ $, api, post, pushEvent, errLine });
   notesRead = initNotesRead({ $ });
+  portChips = initPortChips({ $, pushEvent });
   countdown = createCountdown({
     getState: function () { return { control: lastState && lastState.control, until: controlUntil }; },
-    labelOf: function (control) { return STATE_LABEL[control] || control || ''; },
+    labelOf: function (c) { return STATE_LABEL[c] || c || ''; },
   });
   initControlToggle({ $, post, pushEvent, errLine,
     tick: function () { tick(); } });
