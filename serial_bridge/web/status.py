@@ -78,7 +78,8 @@ class StatusMixin(object):
             # 1.44：人接管的倒计时（epoch 秒；None=永久）。前端按它本地算"还剩几秒"，
             # 不额外轮询。返回前先结算一次到期，保证字段和 state 一致。
             "control_until": current.get("control_until"),
-            "control_by": current.get("changed_by") or "",
+            # 14:15 ④：字段只留一个名字，control_by 是 changed_by 的旧别名，已删
+        "control_changed_by": current.get("changed_by") or "",
             "alerts": self.state.read_alerts(5),
             "port": current.get("port") or "",
             "baud": current.get("baud") or int(self.effective_cfg().get("baud") or 0),

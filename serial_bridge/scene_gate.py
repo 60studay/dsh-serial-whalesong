@@ -79,8 +79,10 @@ def _migrate(runtime_root):
     data = _load(runtime_root)
     if not data.get("seeded"):
         return
+    # 迁移：老文件里的 explicit 并回 enabled（只保留一个列表）
     explicit = [n for n in (data.get("explicit") or []) if n]
     data.pop("seeded", None)
+    data.pop("explicit", None)
     data["enabled"] = explicit
     _save(runtime_root, data)
 
@@ -104,7 +106,7 @@ def is_enabled(runtime_root, scene):
     return str(scene or "") in enabled(runtime_root)
 
 
-def enable(runtime_root, scene, on=True):
+def enable(runtime_root, scene, on=True, reason="user"):
     name = str(scene or "").strip()
     if not name:
         return False
@@ -112,12 +114,15 @@ def enable(runtime_root, scene, on=True):
     _migrate(runtime_root)
     data = _load(runtime_root)
     names = [n for n in (data.get("enabled") or []) if n != name]
-    explicit = [n for n in (data.get("explicit") or []) if n != name]
+    data.pop("explicit", None)      # 13:00：只保留 enabled 一个列表
+    by = dict(data.get("enabled_by") or {})
     if on:
         names.append(name)
-        explicit.append(name)
+        by[name] = str(reason or "user")
+    else:
+        by.pop(name, None)
     data["enabled"] = names
-    data["explicit"] = explicit
+    data["enabled_by"] = by
     _save(runtime_root, data)
     return True
 
@@ -143,8 +148,9 @@ def set_enabled(runtime_root, names):
     keep = [str(n).strip() for n in (names or []) if str(n).strip()]
     data = _load(runtime_root)
     data.pop("seeded", None)
+    data.pop("explicit", None)
     data["enabled"] = sorted(set(keep))
-    data["explicit"] = sorted(set(keep))
+    data["enabled_by"] = {n: "user" for n in data["enabled"]}
     _save(runtime_root, data)
     return data["enabled"]
 

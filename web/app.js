@@ -351,7 +351,7 @@ var notesRead = null;
 
     lastState = data;
     controlUntil = (typeof data.control_until === 'number') ? data.control_until : null;  // 1.44
-    controlBy = data.control_by || '';
+    controlBy = data.control_changed_by || data.control_by || '';   // 14:15④ 旧名兼容
     if (countdown) countdown.paint();
     // 1.61：实例/页面过期就提醒一次（改完 HTML/JS 不重启实例也能知道）
     (function () {
