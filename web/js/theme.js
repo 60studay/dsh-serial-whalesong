@@ -88,10 +88,10 @@ export function applyTheme(theme) {
     if (hasImage) {
       const src = current.bg_image;
       if (img.getAttribute('src') !== src) {
-        img.onload = function () { layoutBackground(img, layer, current.bg_crop); };
+        img.onload = function () { layoutBackground(img, layer, current.bg_view); };
         img.setAttribute('src', src);
       }
-      layoutBackground(img, layer, current.bg_view || current.bg_crop);
+      layoutBackground(img, layer, current.bg_view);
     }
   }
   /* 用户：拉低透明度后字和背景一样灰 -> 让字"稍微白一点儿"。
@@ -244,7 +244,6 @@ export function initTheme() {
       // 15:3x：侧栏颜色**只有用户真的动过才写**，否则会把主题自带底色写死，
       // 白天模式下侧栏就一直是黑的（用户抓到的那个现象）。
       side_color: touched.side_color ? ($('themeSideColor').value || '') : '',
-      side_color: $('themeSideColor').value,
       side_alpha: pct($('themeSideAlpha').value),
       accent: $('themeAccent').value
     };
