@@ -152,7 +152,8 @@ def main():
                 skip("② 歧义时给候选", "（口被外部程序占着，环境问题，跳过）")
             else:
                 check("② 歧义时给候选而不是崩",
-                      kind2 in ("ambiguous_device", "no_device")
+                      # 17:45：歧义现在先问人（need_port_choice），同样是"给候选不崩"
+                      kind2 in ("ambiguous_device", "no_device", "need_port_choice")
                       and bool(err.get("candidates") or err.get("hint")),
                       json.dumps(err, ensure_ascii=False)[:160])
     print("\n[3] 起实例后：send 走转发")
