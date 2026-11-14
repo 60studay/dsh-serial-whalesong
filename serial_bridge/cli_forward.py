@@ -272,22 +272,10 @@ def send_with_budget(cfg, device, command, budget_s=None, retry_once=False,
         _root = str((cfg or {}).get("_runtime_root") or "")
         if _root:
             _url = reuse_session({"runtime_root": _root}, str((cfg or {}).get("com") or ""))
-            # 没有会话且开了 keep -> 先起一个（发完保持 keep_ms，下次直接复用）
-            if not _url:
-                _keep = int((cfg or {}).get("_keep_ms") or 0)
-                _paths = (cfg or {}).get("_paths") or {}
-                if _keep > 0 and _paths:
-                    try:
-                        _url = _ensure_session(_paths, device,
-                                               int((cfg or {}).get("baud") or 115200),
-                                               idle=max(0.5, _keep / 1000.0))
-                    except Exception:
-                        _url = None
             if _url:
-                _t0 = time.time()
                 _got = _session_http(_url, "/send", {"text": command, "wait": True}, timeout=15)
                 if _got.get("ok"):
-                    _got = adapt_session_result(_got, command, _t0)
+                    _got = dict(_got)
                     _got["reused_session"] = True
                     return _got
     except Exception:
@@ -542,40 +530,3 @@ def reuse_session(paths, com):
     if not url or not _session_alive(url):
         return None
     return url
-
-
-def adapt_session_result(got, command="", started=0.0):
-    """把会话 `/send` 的返回**补齐**成 CLI 直接发的形状（20:45 C 第 1 步）。
-
-    会话返回缺 `elapsed_ms` 等字段，下游按 CLI 的形状读就会 KeyError。
-    这里做一层薄适配：缺什么补什么，语义保持一致。
-    """
-    out = dict(got or {})
-    text = str(out.get("rx_text") or out.get("response") or "")
-    out["response"] = text
-    out.setdefault("rx_hex", out.get("hex") or "")
-    out.setdefault("bytes", len(text.encode("utf-8", "replace")) if text else 0)
-    out.setdefault("empty", not bool(text.strip()))
-    if "elapsed_ms" not in out:
-        try:
-            out["elapsed_ms"] = int(max(0.0, time.time() - float(started or time.time())) * 1000)
-        except Exception:
-            out["elapsed_ms"] = 0
-    out.setdefault("command", command)
-    out["ok"] = bool(out.get("ok", True))
-    return out
-
-
-def keep_ms(paths, override=0):
-    """发完保持会话多少毫秒：命令行 > 偏好 > 默认 3000（20:45 C）。"""
-    try:
-        value = int(override or 0)
-        if value:
-            return value
-    except (TypeError, ValueError):
-        pass
-    try:
-        from .uiprefs import read_prefs
-        return int(read_prefs(paths).get("session_keep_ms") or 0)
-    except Exception:
-        return 3000
