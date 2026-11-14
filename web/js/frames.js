@@ -51,6 +51,14 @@ export function createFrameView(opts) {
     if (!data.ok) return;
     (data.frames || []).forEach(function (f) {
       if (frameSeen(f)) return;
+      // 2026-11-15 00:50（对面抓的）：note 帧是"人/AI 说的话"，也带 rx 字段，
+      // 以前被当成串口回显渲染 -> 用户看到"我说的话出现在串口内容里"。
+      // system 帧同理：它属于状态轨道，不该进回显区。
+      if (f.kind === 'note') {
+        appendNote((f.source === 'human' ? '💬 ' : '💬 AI ') + (f.rx || f.tx || ''));
+        return;
+      }
+      if (f.kind === 'system') return;
       appendTx(f.source || 'auto', f.tx, f.ts);
       if (dispMode() === 'hex') {
         if (f.hex) append(f.hex + '\n', f.ts, f.port);
@@ -97,6 +105,9 @@ export function createFrameView(opts) {
     var firstLogRow = null;
     frames.forEach(function (f) {
       if (frameSeen(f)) return;
+      // 2026-11-15：note / system 帧不进串口回显区（历史重放也一样）
+      if (f.kind === 'note') { appendNote('💬 ' + (f.rx || f.tx || '')); return; }
+      if (f.kind === 'system') return;
       // 自动补的那一段先打一条分隔线，明确"以下是页面打开前发生的"
       if (auto && f.from_log && !firstLogRow) {
         firstLogRow = true;
@@ -124,6 +135,9 @@ export function createFrameView(opts) {
       var added = 0;
       frames.forEach(function (f) {
         if (frameSeen(f)) return;
+        // 2026-11-15：note / system 帧不进串口回显区（历史重放也一样）
+        if (f.kind === 'note') { appendNote('💬 ' + (f.rx || f.tx || '')); return; }
+        if (f.kind === 'system') return;
         added += 1;
         appendTx(f.source || 'auto', f.tx, f.ts);
         if (dispMode() === 'hex') { if (f.hex) append(f.hex + '\n', f.ts, f.port); }

@@ -126,7 +126,11 @@ export function initSidebar(opts) {
   var info = { active: false, minutes_left: 0 };
 
   function paint() {
-    btn.textContent = info.active ? ('结束值守（剩 ' + info.minutes_left + ' 分）') : '开始值守';
+    var who = info.started_by === 'human' ? '（你开的）'
+      : (info.started_by ? '（' + info.started_by + ' 开的）' : '');
+    btn.textContent = info.active
+      ? ('结束值守（剩 ' + info.minutes_left + ' 分' + who + '）')
+      : '开始值守';
     btn.classList.toggle('on', !!info.active);
   }
 
@@ -135,6 +139,7 @@ export function initSidebar(opts) {
     if (g && typeof g.active === 'boolean') {
       info.active = g.active;
       info.minutes_left = g.minutes_left || 0;
+      info.started_by = g.started_by || '';
       paint();
     }
   }

@@ -130,8 +130,9 @@ def active(runtime_root):
 
 def start(runtime_root, minutes=None, by="human"):
     minutes = int(minutes or DEFAULT_MINUTES)
+    who = (by or "human")
     data = {"active": True, "until": time.time() + minutes * 60.0,
-            "minutes": minutes, "started_by": by or "human",
+            "minutes": minutes, "started_by": who, "started_via": who,
             "started_at": time.time()}
     _write_file(state_path(runtime_root), data)
     return view(runtime_root)
@@ -150,7 +151,9 @@ def view(runtime_root):
         return {"active": False, "minutes_left": 0, "started_by": ""}
     data = raw(runtime_root)
     left = int(round(seconds_left(runtime_root) / 60.0))
-    return {"active": True, "minutes_left": left, "started_by": data.get("started_by") or "human"}
+    return {"active": True, "minutes_left": left,
+            "started_by": data.get("started_by") or "human",
+            "started_via": data.get("started_via") or data.get("started_by") or "human"}
 
 
 def _notes_stale(runtime_root):
