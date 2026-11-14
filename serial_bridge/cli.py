@@ -182,6 +182,14 @@ def cmd_send(paths, args):
     if adhoc_baud:
         cfg["baud"] = adhoc_baud
     state = SharedState(paths["runtime_root"], scene.name)
+    # 14:25 ①：**位置记忆只从 port-history 取**（唯一来源）
+    try:
+        from . import port_history
+        _hist = port_history.for_scene(paths["runtime_root"], scene.name)
+        if _hist and _hist.get("location"):
+            cfg["_last_location"] = _hist["location"]
+    except Exception:
+        pass
     # 1.102：把记忆里的 USB 位置带进解析（场景显式写了 match_location 时以场景为准）
     # ⚠️ 必须放在 state 创建之后 —— 放到前面会 NameError，被 except 吞掉（我踩过一次）
     try:
@@ -423,7 +431,14 @@ def cmd_send(paths, args):
                         loc = str(item.get("location") or "")
                         break
             if loc:
-                state.remember_location(loc)
+                # 14:25 ①：位置记忆只写 port-history（唯一来源），state 里不再存
+                try:
+                    from . import port_history
+                    port_history.remember(paths["runtime_root"], resolved["device"],
+                                          scene=scene.name, location=loc,
+                                          vid_pid=str(resolved.get("vid_pid") or ""))
+                except Exception:
+                    pass
         except Exception:
             pass
     except BridgeError as exc:

@@ -583,15 +583,26 @@ class SharedState(object):
         return count
 
     def remember_location(self, location):
-        """记住这个场景上次成功收发时，串口所在的 **USB 物理位置**（1.102）。
-
-        为什么记位置而不是口号：口号会随插拔顺序变，位置是"插在哪个 USB 口"，
-        同一根线插回去就不变。CH340 克隆片没有序列号，这是唯一稳的身份。
-        """
+        """位置记忆：写进 port-history（14:25 ①：state 不再单独存 last_location）。"""
         try:
-            self.update(last_location=str(location or ""))
+            from . import port_history
+            entry = port_history.for_scene(self.runtime_root, self.scene_name) or {}
+            device = str(entry.get("device") or "")
+            if device:
+                port_history.remember(self.runtime_root, device,
+                                      scene=self.scene_name,
+                                      location=str(location or ""))
         except Exception:
             pass
+
+    def _history(self, device, **extra):
+        """把"这个口刚成功用过"写进唯一的历史文件（14:25 ①）。"""
+        try:
+            from . import port_history
+            return port_history.remember(self.runtime_root, device,
+                                         scene=self.scene_name, **extra)
+        except Exception:
+            return None
 
     def remember_port(self, device):
         """记住这个场景上次真正发成功过的口（1.71）。
@@ -601,6 +612,7 @@ class SharedState(object):
         歧义时优先它不是猜，是"上次就这个口通的"。
         """
         try:
+            self._history(device)
             self.update(last_port=str(device or ""))
         except Exception:
             pass
