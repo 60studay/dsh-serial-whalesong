@@ -197,7 +197,9 @@ def main():
         check("描述匹配 + com 收窄（大小写不敏感）", got.get("device") == "COM10", got)
 
         got = resolve_port({"match_serial": "SN-A", "com": "COM11"})
-        check("序列号已能唯一命中时不看 com", got.get("device") == "COM10", got)
+        # 23:34 用户定：**用户指定的 com 最高优先**，所以这条判据反过来了 ——
+        # 现在"给了 com 就用 com"，序列号只在该口不在时才起作用。
+        check("给了 com 就用 com（用户指定最高优先）", got.get("device") == "COM11", got)
 
         print("\n[8] 1.18：页面选的口写进 state、活过重启、能回到自动识别")
         check_override_persistence()

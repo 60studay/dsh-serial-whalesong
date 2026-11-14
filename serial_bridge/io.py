@@ -108,8 +108,10 @@ def _transact_impl(cfg, device, payload, baud=None, raw_bytes=None):
             # 二进制协议（Modbus 等）的帧长度是定死的，多补 2 字节会直接破坏帧；
             # 需要 CRLF 就在 hex 里写明 "0D 0A"。
             ser.write(raw_bytes)
+            _flush_tx(ser)
         else:
             ser.write(_encode_text(cfg, payload) + newline)
+            _flush_tx(ser)
         out = b""
         t0 = time.time()
         last_byte = None
@@ -155,6 +157,7 @@ def _transact_impl(cfg, device, payload, baud=None, raw_bytes=None):
             detail=str(exc),
         )
     finally:
+        _flush_tx(ser)
         try:
             ser.close()
         except Exception:
@@ -173,11 +176,14 @@ def _send_only_impl(cfg, device, payload, baud=None, raw_bytes=None):
     try:
         ser.write(raw_bytes if raw_bytes is not None
                   else _encode_text(cfg, payload) + newline)
+        # 只发不收的风险更大：write 完立刻 close 会把还在驱动缓冲里的字节丢掉
+        _flush_tx(ser)
         submit_ms = int((time.time() - started) * 1000)
     except Exception as exc:
         raise BridgeError("internal", "向 %s 写入失败。" % device,
                           hint=["设备可能被拔掉"], detail=str(exc))
     finally:
+        _flush_tx(ser)
         try:
             ser.close()
         except Exception:
@@ -227,6 +233,7 @@ def _drain_impl(cfg, device, duration_ms=400, baud=None):
             "elapsed_ms": int((time.time() - started) * 1000),
         }
     finally:
+        _flush_tx(ser)
         try:
             ser.close()
         except Exception:
@@ -319,6 +326,23 @@ def drain(cfg, device, duration_ms=400, baud=None):
     """
     with port_lock(cfg, device):
         return _drain_impl(cfg, device, duration_ms, baud)
+
+
+def _flush_tx(ser):
+    """等 TX 真的发完（pyserial 的 flush **就是等发送完成**，不是清缓冲）。
+
+    ⚠️ 别当成没用删掉：`ser.write()` 只是把字节交给驱动，
+    紧接着 `close()` 会把还没上线的字节一起丢掉 —— 这就是"偶尔少一条/半条"的根。
+    """
+    try:
+        ser.flush()
+    except Exception:
+        pass
+    try:
+        import time as _time
+        _time.sleep(0.01)      # 给驱动一点时间把最后几个字节推出去
+    except Exception:
+        pass
 
 
 def _decode_rx(cfg, raw):

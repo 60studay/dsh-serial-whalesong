@@ -252,6 +252,15 @@ def resolve_port(cfg):
         if len(pinned) == 1 and not stale_override:
             return _resolved(pinned[0], "override", "")
 
+    # 用户指定的 com（config 里的 com / --com）= **最高优先**（用户 23:34 明确要求）：
+    # 口在就用它，不跟位置记忆对账；口不在才往下降级（位置 → vid_pid → 描述）。
+    wanted_com_missing = False
+    if wanted_com:
+        named = _match_by_device(ports, wanted_com)
+        if named:
+            return _resolved(named[0], "com", wanted_com)
+        wanted_com_missing = True       # 写了这个口但它不在：降级时要如实说
+
     # 0.5) **按 USB 物理位置**（1.102）：CH340 克隆片没序列号，这是唯一稳的身份。
     #      两种来源：场景配置 `match_location`，或上次成功收发时记住的 `last_location`。
     wanted_location = str(cfg.get("match_location") or "").strip()
@@ -263,7 +272,12 @@ def resolve_port(cfg):
     if wanted_location:
         hits = _match_by_location(ports, wanted_location)
         if len(hits) == 1:
-            return _resolved(hits[0], "match_location", wanted_com)
+            resolved = _resolved(hits[0], "match_location", wanted_com)
+            if wanted_com_missing:
+                resolved["note"] = ("配置里写的 %s 不在了（拔插后 Windows 会换号），"
+                                    "已按 USB 位置 %s 解析到 %s" % (wanted_com, wanted_location,
+                                                              resolved["device"]))
+            return resolved
         if not hits and str(cfg.get("_last_location") or "").strip():
             # 记住的位置**不在了** → 明确说"位置变了"，不许静默错配
             raise BridgeError(
@@ -460,9 +474,15 @@ def _prefer_last_port(cfg, hits):
 def _ambiguous(value, field, hits, ports):
     return BridgeError(
         "ambiguous_device",
-        "按 %s=%s 匹配到 %d 个串口，无法确定用哪个。" % (field, value, len(hits)),
+        # ②⑥ 别只说"无法确定"：直接把候选点出来，并给一条能照抄的调用
+        "有 %d 个口都符合（%s=%s），请直接用 com 指定：%s"
+        % (len(hits), field, value,
+           " / ".join(str(item.get("device") or "") for item in hits)),
         hint=[
-            "在场景 config.json 里把 \"com\" 写成其中一个具体串口号，或改用更精确的 match_vid_pid",
+            "例如：serial_send(com=\"%s\", baud=115200, command=\"AT\")"
+            % str((hits[0] if hits else {}).get("device") or "COM7"),
+            "或把场景 config.json 的 \"com\" 写成其中一个具体串口号",
+            "也可以用更精确的 match_vid_pid / match_location",
         ] + _available_hint(ports),
         candidates=[port_label(p) for p in hits],
     )

@@ -202,3 +202,36 @@ def update_commands(scene_dir, set_rows=None, upsert=None, delete=None, note="")
     _write(path, _collapse(_read(path)))
     _log(scene_dir, action)
     return current, action
+
+
+NOTE_HEAD = "## 补充说明"
+
+
+def append_note(scene_dir, text):
+    """把一段散文放进「## 补充说明」（命令表之后、变更记录之前）。
+
+    以前直接往文件末尾追加，结果文字插进了「变更记录」中间，把列表劈开。
+    现在结构固定：散文 → 补充说明；变更记录永远是最后一节。
+    """
+    path = os.path.join(scene_dir, "protocol.md")
+    body = _read(path).rstrip()
+    block = str(text or "").strip()
+    if not block:
+        return False
+
+    # 先把「变更记录」整段摘出来
+    changelog = ""
+    index = body.find(CHANGELOG_HEAD)
+    if index != -1:
+        changelog = body[index:].rstrip()
+        body = body[:index].rstrip()
+
+    if NOTE_HEAD in body:
+        body = body.rstrip() + "\n\n" + block
+    else:
+        body = body.rstrip() + "\n\n" + NOTE_HEAD + "\n\n" + block
+
+    if changelog:
+        body = body.rstrip() + "\n\n" + changelog
+    _write(path, body + "\n")
+    return True

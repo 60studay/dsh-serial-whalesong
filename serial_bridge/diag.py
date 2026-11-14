@@ -84,6 +84,18 @@ def diagnose_moved_device(cfg, device):
 def explain_no_response(exc, resolved, cfg, *words):
     """设备不回话时：本机同型号口 + **设备知识里常用的波特率**（来自 packs，不硬编码）。"""
     """设备不回话时，把"本机还有哪些同型号口、各自在哪个位置"补进提示。"""
+    # ② AT 没反应 → 很可能这块设备根本没有 AT 指令集（别让人继续试下去）
+    try:
+        command = str((cfg or {}).get("_command") or "").strip().upper()
+        if command.startswith("AT"):
+            exc.hint = list(exc.hint or []) + [
+                "这块设备对 AT 没反应，很可能**不是 AT 固件设备**（HC-05/ESP 之类才有 AT）。",
+                "别继续试 AT，先用 serial_probe(com=\"%s\", iKnowTheRisk=true) 认一下是什么设备。"
+                % str((resolved or {}).get("device") or "COMx"),
+            ]
+    except Exception:
+        pass
+
     # ① 波特率：从 packs 查"这类设备常用多少"，并给一条可直接执行的调用
     try:
         from . import packs

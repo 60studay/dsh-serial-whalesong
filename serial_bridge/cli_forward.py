@@ -156,7 +156,7 @@ def send_with_release_wait(cfg, device, command, retry_busy=False):
     step = 0.2
     while True:
         try:
-            result = serial_io.transact(cfg, device, command)
+            result = send_with_release_wait(cfg, device, command, retry_busy=retry_busy)
             if waited:
                 result = dict(result)
                 result["release_wait_s"] = round(waited, 1)
@@ -240,3 +240,36 @@ def auto_baud_send(paths, scene, cfg, args, actor, resolved_device):
         "note": "自动波特率：%d 有回应（试了 %d 档，证据见 evidence）"
                 % (hit["baud"], len(tried)),
     })
+
+
+def send_with_retry_once(cfg, device, command, retry_once=False, dangerous=False,
+                         retry_busy=False):
+    """发一条；`retry_once=true` 且回包为空/是噪声时**只重发一次**（10:30 第 5 件）。
+
+    默认关闭：重发在某些设备上会执行两遍（例如"重启"），所以必须显式要。
+    危险命令一律不重发，并且在返回里说明为什么不重发。
+    """
+    result = serial_io.transact(cfg, device, command)
+    if not retry_once:
+        return result
+
+    text = (result.get("rx_text") or "").strip()
+    retry_needed = not text
+    if text:
+        try:
+            from .probe_novel import _is_noise
+            retry_needed = _is_noise(text)
+        except Exception:
+            retry_needed = False
+    if not retry_needed:
+        return result
+    if dangerous:
+        result = dict(result)
+        result["retry_note"] = "首条回包不干净，但这是危险命令 —— **没有重发**"
+        return result
+
+    retry = send_with_release_wait(cfg, device, command, retry_busy=False)
+    retry = dict(retry)
+    retry["retry_note"] = "首条为空或污染，已重发一次"
+    retry["retry_first"] = {"bytes": result.get("bytes") or 0, "hex": (result.get("rx_hex") or "")[:80]}
+    return retry

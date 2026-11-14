@@ -36,7 +36,7 @@ import time
 from .errors import BridgeError
 
 # 等多久放弃（命令最长也就几秒）
-LOCK_TIMEOUT_S = 5.0
+LOCK_TIMEOUT_S = 2.5
 # 锁文件超过这么久一定认为是死的（崩溃残留）
 LOCK_STALE_S = 30.0
 # 轮询间隔

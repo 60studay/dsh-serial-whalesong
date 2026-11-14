@@ -171,6 +171,7 @@ def cmd_send(paths, args):
     cfg = dict(scene.cfg)
     # L1：让 registry 记下"这个口是谁在用、为什么用"
     cfg["_scene"] = scene.name
+    cfg["_command"] = args.command          # diag 用：判断是不是 AT 类命令
     cfg["_reason"] = "tool" if str(getattr(args, "actor", "") or "").lower() == "ai" else "cli"
     # 1.38：临时覆盖 com/baud，**不写回配置**
     if adhoc_com:
@@ -402,8 +403,12 @@ def cmd_send(paths, args):
             stale_page = bool(_cleaned)
         except Exception:
             stale_page = False
-        result = cli_forward.send_with_release_wait(
-            cfg, resolved["device"], args.command, retry_busy=stale_page)
+        result = cli_forward.send_with_retry_once(
+            cfg, resolved["device"], args.command,
+            retry_once=bool(getattr(args, "retry_once", False)),
+            dangerous=(_danger is not None), retry_busy=stale_page)
+        if getattr(args, "retry_once", False) is False and isinstance(result, dict):
+            result.pop("retry_note", None)
         # 1.71：记住这个场景成功的口，下次歧义时优先它
         try:
             state.remember_port(resolved["device"])
@@ -459,6 +464,7 @@ def cmd_send(paths, args):
         "response": result["rx_text"],
         "response_hex": result["rx_hex"],
         "bytes": result["bytes"],
+        **({"retry_note": result["retry_note"]} if result.get("retry_note") else {}),
         **({"release_wait_s": wait_s} if wait_s
            else {}),
         **({"note": "等了 %.1f 秒（页面刚关闭，串口句柄在释放）" % wait_s} if wait_s else {}),
@@ -585,6 +591,8 @@ def build_parser():
     send.add_argument("--command", required=True)
     send.add_argument("--as", dest="actor", default="human", choices=["human", "ai"])
     send.add_argument("--auto", action="store_true", help="按自动命令处理，强制白名单检查")
+    send.add_argument("--retry-once", dest="retry_once", action="store_true",
+                      help="回包为空/污染时重发一次（默认关；危险命令永不重发）")
     send.add_argument("--auto-baud", action="store_true",
                       help="依次试 BAUD_CHOICES，用第一条有回显的档位发这条命令")
     send.add_argument("--yes", action="store_true",

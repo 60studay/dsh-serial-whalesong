@@ -253,10 +253,8 @@ def cmd_scene_update(paths, args):
             scene_dir, set_rows=rows, upsert=upsert, delete=delete,
             note=str(getattr(args, "note", "") or ""))
     if getattr(args, "protocol_append", ""):
-        path = os.path.join(scene_dir, "protocol.md")
-        with io.open(path, "a", encoding="utf-8", newline="\n") as handle:
-            handle.write("\n" + str(args.protocol_append).rstrip() + "\n")
-        action = (action + "；" if action else "") + "protocol_append：追加一段说明"
+        commands_table.append_note(scene_dir, str(args.protocol_append))
+        action = (action + "；" if action else "") + "protocol_append：写进「补充说明」"
     if not action:
         raise BridgeError("config", "要给一个操作：--command-set / --command-upsert / "
                                     "--command-delete / --protocol-append")
