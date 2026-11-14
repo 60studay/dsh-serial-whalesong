@@ -35,14 +35,6 @@ export function initPortChips(deps) {
         if (!input) return;
         input.value = item.device;          // 只填口号
         input.focus();
-        /* 用户 16:0x：**点了某个口，就等于"我要跟这个口说话"**，
-           所以把发送对象拨回「设备」。不这样的话，上一次停在「发给 AI」的人
-           打一条命令回车，消息会进状态轨道 —— 他会以为插件没发出去。 */
-        const sel = $('sendTo');
-        if (sel) {
-          sel.value = 'device';
-          sel.dispatchEvent(new Event('change'));
-        }
       });
       box.appendChild(chip);
     });
