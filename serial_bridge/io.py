@@ -53,7 +53,13 @@ def _open_with_retry(cfg, device, baud=None, attempts=3, gap_s=0.25):
     真被长期占用时三次都失败再报，文案仍是"被占用 + 该关掉谁"。
     """
     last = None
+    deadline = cfg.get("_deadline")          # 14:25 ③：单次 send 的总预算
     for index in range(max(1, attempts)):
+        if deadline and time.time() >= deadline:
+            from .errors import BridgeError as _BE
+            raise _BE("deadline_exceeded", "打开 %s 超时（总预算用完了）。" % device,
+                      hint=["换一个口试试", "口可能被别的程序长期占着"],
+                      detail="step=open")
         try:
             return open_port(cfg, device, baud)
         except BridgeError as exc:
@@ -61,7 +67,7 @@ def _open_with_retry(cfg, device, baud=None, attempts=3, gap_s=0.25):
                 raise
             last = exc
             if index < attempts - 1:
-                time.sleep(gap_s)
+                time.sleep(min(gap_s, max(0.0, (deadline - time.time())) if deadline else gap_s))
     raise last
 
 

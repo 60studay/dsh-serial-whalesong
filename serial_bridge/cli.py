@@ -403,8 +403,10 @@ def cmd_send(paths, args):
             stale_page = bool(_cleaned)
         except Exception:
             stale_page = False
-        result = cli_forward.send_with_retry_once(
+        # 14:25 ③：所有重试策略收进一个 3 秒总预算里
+        result = cli_forward.send_with_budget(
             cfg, resolved["device"], args.command,
+            budget_s=float(getattr(args, "send_budget", 0) or 0) or None,
             retry_once=bool(getattr(args, "retry_once", False)),
             dangerous=(_danger is not None), retry_busy=stale_page)
         if getattr(args, "retry_once", False) is False and isinstance(result, dict):
@@ -594,6 +596,8 @@ def build_parser():
     send.add_argument("--command", required=True)
     send.add_argument("--as", dest="actor", default="human", choices=["human", "ai"])
     send.add_argument("--auto", action="store_true", help="按自动命令处理，强制白名单检查")
+    send.add_argument("--send-budget", dest="send_budget", type=float, default=0.0,
+                      help="单次发送总预算（秒，默认 3.0；超时立刻报 deadline_exceeded）")
     send.add_argument("--retry-once", dest="retry_once", action="store_true",
                       help="回包为空/污染时重发一次（默认关；危险命令永不重发）")
     send.add_argument("--auto-baud", action="store_true",

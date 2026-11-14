@@ -99,7 +99,12 @@ class _Held(object):
             # 不该立刻报 busy —— 先等它一小会儿（一次发送通常几十毫秒）。
             # 等不到再报，并且要如实说明"是自家在用"，不能说成外部程序。
             if current is not None and current.get("thread") != threading.get_ident():
-                deadline = time.time() + 2.0
+                # 等别的线程时**不能超总预算**（14:25 ③：单次 send 3 秒硬上限）
+                budget = 2.0
+                total_deadline = (self.registry.cfg or {}).get("_deadline")
+                if total_deadline:
+                    budget = max(0.0, min(budget, float(total_deadline) - time.time()))
+                deadline = time.time() + budget
                 while time.time() < deadline:
                     _local_lock.release()
                     try:

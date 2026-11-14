@@ -156,7 +156,7 @@ def send_with_release_wait(cfg, device, command, retry_busy=False):
     step = 0.2
     while True:
         try:
-            result = send_with_release_wait(cfg, device, command, retry_busy=retry_busy)
+            result = serial_io.transact(cfg, device, command)
             if waited:
                 result = dict(result)
                 result["release_wait_s"] = round(waited, 1)
@@ -272,4 +272,71 @@ def send_with_retry_once(cfg, device, command, retry_once=False, dangerous=False
     retry = dict(retry)
     retry["retry_note"] = "首条为空或污染，已重发一次"
     retry["retry_first"] = {"bytes": result.get("bytes") or 0, "hex": (result.get("rx_hex") or "")[:80]}
+    return retry
+
+
+SEND_BUDGET_S = 3.0
+
+
+def send_with_budget(cfg, device, command, budget_s=None, retry_once=False,
+                     dangerous=False, retry_busy=False):
+    """一次发送的**总预算**（14:25 ③）：默认 3 秒，超了立刻报 `deadline_exceeded`。
+
+    以前三条重试策略各自 sleep（等释放 2s + 打开重试 3×0.25s + 显式重发），
+    叠起来总耗时不可预测（实测被拖到 60 秒，用户以为插件卡死）。
+    现在：一个 deadline 贯穿"等释放/打开/重发"，每一步都看剩余时间；
+    超时文案写清卡在哪一步。
+    """
+    budget = float(budget_s if budget_s is not None else SEND_BUDGET_S)
+    deadline = time.time() + budget
+    local_cfg = dict(cfg or {})
+    local_cfg["_deadline"] = deadline
+
+    def _fail(step, exc=None):
+        from .errors import BridgeError
+        return BridgeError(
+            "deadline_exceeded",
+            "发送超时（%.1f 秒预算用完）：卡在 %s。" % (budget, step),
+            hint=["口可能被别的程序长期占着",
+                  "或设备没上电/接线不对",
+                  "可以直接 serial_status 看占用者是谁"],
+            detail=(str(exc) if exc else "") + " step=%s" % step,
+        )
+
+    try:
+        result = send_with_release_wait(local_cfg, device, command,
+                                       retry_busy=retry_busy)
+    except Exception as exc:
+        kind = getattr(exc, "kind", "")
+        if time.time() >= deadline and kind != "port_busy":
+            raise _fail("等待串口可用", exc)
+        raise
+
+    if not retry_once:
+        return result
+
+    text = (result.get("rx_text") or "").strip()
+    need_retry = not text
+    if text:
+        try:
+            from .probe_novel import _is_noise
+            need_retry = _is_noise(text)
+        except Exception:
+            need_retry = False
+    if not need_retry:
+        return result
+    if dangerous:
+        result = dict(result)
+        result["retry_note"] = "首条回包不干净，但这是危险命令 —— 没有重发"
+        return result
+    if time.time() >= deadline:
+        result = dict(result)
+        result["retry_note"] = "首条回包不干净，但 3 秒预算已经用完 —— 没有重发"
+        return result
+
+    retry = send_with_release_wait(local_cfg, device, command, retry_busy=False)
+    retry = dict(retry)
+    retry["retry_note"] = "首条为空或污染，已重发一次"
+    retry["retry_first"] = {"bytes": result.get("bytes") or 0,
+                            "hex": (result.get("rx_hex") or "")[:80]}
     return retry
