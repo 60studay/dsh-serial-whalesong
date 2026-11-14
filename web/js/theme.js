@@ -78,6 +78,17 @@ export function applyTheme(theme) {
     : Number(current.panel_alpha) || 1;
   root.style.setProperty('--control-alpha', String(controlAlpha));
   document.body.classList.toggle('has-bg-image', hasImage);
+  /* 用户：拉低透明度后字和背景一样灰 -> 让字"稍微白一点儿"。
+     有背景图时把前景色提亮一档（深色主题接近纯白，浅色主题接近纯黑），
+     只动前景，不改用户的背景/透明度设置。 */
+  if (hasImage) {
+    const light = document.documentElement.getAttribute('data-theme') === 'light';
+    root.style.setProperty('--fg-strong', light ? '#0b0b0b' : '#ffffff');
+    root.style.setProperty('--muted-strong', light ? '#333333' : 'rgba(255, 255, 255, .88)');
+  } else {
+    root.style.removeProperty('--fg-strong');
+    root.style.removeProperty('--muted-strong');
+  }
   root.style.setProperty('--side-image', current.side_image ? 'url("' + current.side_image + '")' : 'none');
   root.style.setProperty('--side-alpha', String(current.side_alpha));
   if (current.side_color) root.style.setProperty('--side-color', current.side_color);

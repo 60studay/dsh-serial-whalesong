@@ -680,3 +680,33 @@ body.has-bg-image .port-chips,
 body.has-bg-image .port-chip {
   text-shadow: 0 1px 2px rgba(0, 0, 0, .85), 0 0 1px rgba(0, 0, 0, .7);
 }
+
+/* 有背景图时文字提亮一档（用户在浅色壁纸 + 低透明度下看不清，2026-11-14 15:0x） */
+body.has-bg-image,
+body.has-bg-image button,
+body.has-bg-image select,
+body.has-bg-image input,
+body.has-bg-image textarea {
+  color: var(--fg-strong, var(--fg));
+}
+body.has-bg-image .hint,
+body.has-bg-image .port-chips,
+body.has-bg-image .notes-read-hint,
+body.has-bg-image .pending-question {
+  color: var(--fg-strong, var(--fg));
+}
+/* chip 自身再垫一层半透明底：壁纸再亮也压得住 */
+/* 注意：panels.css 里有 #portChips .port-chip（id+class），优先级更高，
+   所以这里必须带上 #portChips 才压得住 */
+body.has-bg-image #portChips .port-chip,
+body.has-bg-image #portChips .port-chips-label {
+  color: var(--fg-strong, var(--fg));
+}
+body.has-bg-image #portChips .port-chip {
+  background: color-mix(in srgb, var(--panel) 78%, transparent);
+  border-color: color-mix(in srgb, var(--fg-strong, var(--fg)) 45%, transparent);
+}
+body.has-bg-image .pending-question,
+body.has-bg-image .user-wait-line {
+  background: rgba(0, 0, 0, .35);
+}
