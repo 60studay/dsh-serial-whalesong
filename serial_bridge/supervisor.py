@@ -124,7 +124,7 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin):
         return cfg
 
 
-    def guard_action(self, action, minutes=30):
+    def guard_action(self, action, minutes=5):
         """值守开关（页面按钮走这里）。人点的，一律 by=human。
 
         action: start / extend（续 N 分钟）/ stop
@@ -135,7 +135,7 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin):
         action = str(action or "start").strip().lower()
         if action in ("stop", "end"):
             return {"ok": True, "guard": guard.stop(root, "human")}
-        return {"ok": True, "guard": guard.start(root, int(minutes or 30), "human")}
+        return {"ok": True, "guard": guard.start(root, int(minutes or 5), "human")}
 
     def current_device(self):
         """**status 和 send 共用这一套解析**（1.105）。
