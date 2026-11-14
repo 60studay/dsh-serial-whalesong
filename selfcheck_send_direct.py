@@ -15,6 +15,13 @@
 它需要一块**真板子**；一块都没有时整体 SKIP（不是失败）。
 用哪个口由环境变量指定，未指定时自动挑第一个 CH340。
 
+⚠️ **默认整条跳过，不碰真机**（2026-11-14 用户定的）：以前跑全量自检时，
+这里会往"会回话的真口"发 `AT`（用例写死），用户那块口上并没有蓝牙模块，
+看到满屏 AT 以为插件在乱猜口。现在要测就显式给 `SB_HW=1`
+（或 `SB_PORT=COM11`，两个都给最稳）：
+
+    set SB_HW=1  &&  python selfcheck_send_direct.py
+
 运行：python selfcheck_send_direct.py
 """
 import json
@@ -96,10 +103,26 @@ def pick_port():
     return ports[0]["device"] if ports else ""
 
 
+def hw_allowed():
+    """默认**不碰真机**：这条自检会往真口发 `AT`，用户口上可能根本没插蓝牙模块。
+
+    2026-11-14 用户明确要求"暂时默认跳过 AT 指令检测"。要跑就显式开：
+      · `SB_HW=1`  → 允许碰真机（自动挑会回话的口）
+      · `SB_PORT=COM11` → 既然已经指名道姓指定口，也视为同意碰真机
+    """
+    if os.environ.get("SB_HW", "").strip().lower() in ("1", "true", "yes", "on"):
+        return True
+    return bool(os.environ.get("SB_PORT", "").strip())
+
+
 def main():
     print("=" * 70)
     print("没有网页实例时的直发（1.35 的核心路径）")
     print("=" * 70)
+
+    if not hw_allowed():
+        skip("直发三连（真机）", "（默认不碰真机：要测就设 SB_HW=1，或 SB_PORT=COMx 指定口）")
+        return finish()
 
     # 1.104：优先用会回话的口（沉默口会走诊断分支，不适合"能通"用例）
     port = os.environ.get("SB_PORT") or find_answering_port() or pick_port()
