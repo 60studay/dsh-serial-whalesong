@@ -13,6 +13,9 @@ v3 起底层改成 Transport：这里只保留"业务级收发"（发一条、�
 具体是串口还是 TCP 由 transport.py 决定，本文件不 import pyserial。
 """
 
+import json
+import os
+import threading
 import time
 
 from .errors import BridgeError
@@ -23,6 +26,178 @@ from .transport import create_transport
 # 单次收发最多收多少字节。防止"设备一直刷数据"把内存吃满，
 # 也给刷屏设备一个硬上限（实测 STC8G 靶子会连发 OK PONG）。
 MAX_RX_BYTES = 256 * 1024
+
+# ── 轻模式保活口（20:5x 丙，测试方选的方案）──────────────────────────────
+#
+# 页面轻模式原来每条命令都 open/close 一次：连发 5 条就是 5 次开关。
+# 每次开 CH340 都会拉 DTR/RTS，板子可能被反复复位，首字节也更容易脏。
+# 这里给一个**进程内**的保活句柄：同一个口 + 同一个波特率在 keep 秒内复用同一个
+# Transport；只要不续命，看门狗到点就关（所以"3 秒内放开"是硬保证）。
+#
+# 为什么放在 io 这一层：页面手动发送、定时发送、规则处置**最后都走 transact**，
+# 加在最上面这层才能都吃到；放 web/serial 里就只能救一条路径。
+# 只在 cfg 里显式给了 `keep_port_s` 的调用方才开启（页面给的就是它）。
+_KEEP = {"ser": None, "device": "", "baud": 0, "until": 0.0, "thread": None}
+_keep_lock = threading.Lock()
+KEEP_DEFAULT_S = 3.0
+
+
+def _keep_seconds(cfg):
+    try:
+        return float((cfg or {}).get("keep_port_s") or 0.0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _keep_marker_path(cfg, device):
+    """保活标记文件：让**别的进程**知道"这个口是我家网页保活着的，几秒后自己放"。
+
+    没有它的话，别人撞到 port_busy 会把自家网页当成"外部程序占用"（1.47 那类误报），
+    而且只能硬失败。有了它就能"等一下再开"。
+    """
+    root = str((cfg or {}).get("_runtime_root") or "")
+    if not root:
+        try:
+            from .locking import _default_runtime_root
+            root = _default_runtime_root()
+        except Exception:
+            return ""
+    safe = "".join(ch if (ch.isalnum() or ch in "-_.") else "_" for ch in str(device or ""))
+    return os.path.join(root, "locks", "%s.keep.json" % (safe or "unknown"))
+
+
+def _keep_marker_write(cfg, device, baud, until):
+    path = _keep_marker_path(cfg, device)
+    if not path:
+        return
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump({"pid": os.getpid(), "device": device, "baud": baud,
+                       "until": until}, handle, ensure_ascii=False)
+    except OSError:
+        pass
+
+
+def _keep_marker_clear(cfg, device):
+    path = _keep_marker_path(cfg, device)
+    if not path:
+        return
+    try:
+        os.unlink(path)
+    except OSError:
+        pass
+
+
+def wait_kept_port(cfg, device, max_s=3.5):
+    """别人要口、撞到 port_busy 时：若是**自家网页的保活**在占着，就等它放。
+
+    返回 True 表示"等它放开了，可以重试打开"。没有标记/标记是死的 → False（照常报错）。
+    """
+    path = _keep_marker_path(cfg, device)
+    if not path or not os.path.exists(path):
+        return False
+    try:
+        with open(path, encoding="utf-8-sig") as handle:
+            info = json.load(handle)
+    except (OSError, ValueError):
+        return False
+    try:
+        from .locking import _pid_alive
+        if not _pid_alive(info.get("pid")):
+            _keep_marker_clear(cfg, device)
+            return False
+    except Exception:
+        pass
+    budget = float(max_s)
+    deadline = (cfg or {}).get("_deadline")
+    if deadline:
+        budget = min(budget, max(0.0, float(deadline) - time.time()))
+    waited = 0.0
+    while waited < budget:
+        if not os.path.exists(path):
+            return True
+        time.sleep(0.1)
+        waited += 0.1
+    return not os.path.exists(path)
+
+
+def _keep_drop_locked():
+    ser = _KEEP["ser"]
+    device = _KEEP["device"]
+    _KEEP["ser"] = None
+    _KEEP["until"] = 0.0
+    if ser is not None:
+        try:
+            ser.close()
+        except Exception:
+            pass
+    if device:
+        _keep_marker_clear(None, device)
+
+
+def _keep_take(cfg, device, baud):
+    """有同口同波特率的保活句柄就拿去用；否则返回 None（照常新开）。"""
+    if _keep_seconds(cfg) <= 0:
+        return None
+    with _keep_lock:
+        ser = _KEEP["ser"]
+        if ser is None:
+            return None
+        same = (_KEEP["device"] == str(device or "")
+                and int(_KEEP["baud"] or 0) == int(baud or 0))
+        if not same:
+            _keep_drop_locked()          # 换了口/波特率：旧的先放掉
+            return None
+        _KEEP["ser"] = None              # 交出去用，看门狗别再管它
+        _KEEP["until"] = 0.0
+        _keep_marker_clear(cfg, _KEEP["device"])
+        return ser
+
+
+def _keep_put(cfg, device, baud, ser):
+    """用完别关，交给看门狗保活 keep 秒。返回 True 表示"接管了，别关"。"""
+    seconds = _keep_seconds(cfg)
+    if seconds <= 0 or ser is None:
+        return False
+    with _keep_lock:
+        old = _KEEP["ser"]
+        if old is not None and old is not ser:
+            try:
+                old.close()
+            except Exception:
+                pass
+        _KEEP["ser"] = ser
+        _KEEP["device"] = str(device or "")
+        _KEEP["baud"] = int(baud or 0)
+        _KEEP["until"] = time.time() + seconds
+        _keep_marker_write(cfg, _KEEP["device"], _KEEP["baud"], _KEEP["until"])
+        if _KEEP["thread"] is None:
+            thread = threading.Thread(target=_keep_watchdog, name="keep-port", daemon=True)
+            _KEEP["thread"] = thread
+            thread.start()
+    return True
+
+
+def _keep_watchdog():
+    """到点就关句柄（不续命一定放）。句柄被拿走用的时候自己退出，下轮再起。"""
+    while True:
+        time.sleep(0.1)
+        with _keep_lock:
+            if _KEEP["ser"] is None:
+                _KEEP["thread"] = None
+                return
+            if time.time() < _KEEP["until"]:
+                continue
+            _keep_drop_locked()
+            _KEEP["thread"] = None
+            return
+
+
+def release_kept_port():
+    """把本进程里保活着的口立刻放掉（页面切模式/关闭时用）。"""
+    with _keep_lock:
+        _keep_drop_locked()
 
 
 def decode_newline(value, default="\\r\\n"):
@@ -100,6 +275,10 @@ def _open_with_retry(cfg, device, baud=None, attempts=3, gap_s=0.25,
                 yielded = True
                 if _yield_session_once(cfg, device):
                     continue                 # 让开了就立刻再开一次，不睡
+            # 20:5x 丙：可能是**自家网页**在保活这个口（最多 3 秒）。
+            # 这种情况下不要报"外部程序占用"、也不要硬失败 —— 等它放开了再开。
+            if may_yield and wait_kept_port(cfg, device):
+                continue
             if index < attempts - 1:
                 time.sleep(min(gap_s, max(0.0, (deadline - time.time())) if deadline else gap_s))
     raise last
@@ -140,7 +319,11 @@ def _transact_impl(cfg, device, payload, baud=None, raw_bytes=None):
     newline = decode_newline(cfg.get("newline"), "\\r\\n")
 
     started = time.time()
-    ser = _open_with_retry(cfg, device, baud, may_yield=True)
+    # 丙：先看本进程有没有"保活着的同一个口"，有就直接用它（省一次开合）
+    ser = _keep_take(cfg, device, baud)
+    if ser is None:
+        ser = _open_with_retry(cfg, device, baud, may_yield=True)
+    keep_ok = False
     try:
         ser.reset_input_buffer()
         if raw_bytes is not None:
@@ -178,6 +361,7 @@ def _transact_impl(cfg, device, payload, baud=None, raw_bytes=None):
             elif (now - last_byte) * 1000 >= quiet_ms:
                 break
             time.sleep(0.01)
+        keep_ok = True          # 这一条收发正常，句柄值得保活
         return {
             "tx": str(payload),
             "rx_bytes": out,
@@ -198,10 +382,13 @@ def _transact_impl(cfg, device, payload, baud=None, raw_bytes=None):
         )
     finally:
         _flush_tx(ser)
-        try:
-            ser.close()
-        except Exception:
-            pass
+        # 收尾：开了保活的调用方（页面轻模式）把句柄交给看门狗，
+        # 其余调用方照旧立刻关 —— 「3 秒内放开」靠看门狗保证。
+        if not (keep_ok and _keep_put(cfg, device, baud, ser)):
+            try:
+                ser.close()
+            except Exception:
+                pass
 
 
 def _send_only_impl(cfg, device, payload, baud=None, raw_bytes=None):
@@ -212,22 +399,27 @@ def _send_only_impl(cfg, device, payload, baud=None, raw_bytes=None):
     """
     newline = decode_newline(cfg.get("newline"), "\\r\\n")
     started = time.time()
-    ser = _open_with_retry(cfg, device, baud, may_yield=True)
+    ser = _keep_take(cfg, device, baud)
+    if ser is None:
+        ser = _open_with_retry(cfg, device, baud, may_yield=True)
+    keep_ok = False
     try:
         ser.write(raw_bytes if raw_bytes is not None
                   else _encode_text(cfg, payload) + newline)
         # 只发不收的风险更大：write 完立刻 close 会把还在驱动缓冲里的字节丢掉
         _flush_tx(ser)
         submit_ms = int((time.time() - started) * 1000)
+        keep_ok = True
     except Exception as exc:
         raise BridgeError("internal", "向 %s 写入失败。" % device,
                           hint=["设备可能被拔掉"], detail=str(exc))
     finally:
         _flush_tx(ser)
-        try:
-            ser.close()
-        except Exception:
-            pass
+        if not (keep_ok and _keep_put(cfg, device, baud, ser)):
+            try:
+                ser.close()
+            except Exception:
+                pass
     return {"submit_ms": submit_ms, "bytes": 0, "empty": True, "submitted": True}
 
 
@@ -242,7 +434,10 @@ def _drain_impl(cfg, device, duration_ms=400, baud=None):
     budget_ms = max(int(duration_ms), first_byte_ms)
 
     started = time.time()
-    ser = _open_with_retry(cfg, device, baud, may_yield=True)
+    ser = _keep_take(cfg, device, baud)
+    if ser is None:
+        ser = _open_with_retry(cfg, device, baud, may_yield=True)
+    keep_ok = False
     try:
         out = b""
         t0 = time.time()
@@ -265,6 +460,7 @@ def _drain_impl(cfg, device, duration_ms=400, baud=None):
             elif (now - last_byte) * 1000 >= quiet_ms:
                 break
             time.sleep(0.01)
+        keep_ok = True
         return {
             "rx_bytes": out,
             "rx_text": _decode_rx(cfg, out),
@@ -274,10 +470,11 @@ def _drain_impl(cfg, device, duration_ms=400, baud=None):
         }
     finally:
         _flush_tx(ser)
-        try:
-            ser.close()
-        except Exception:
-            pass
+        if not (keep_ok and _keep_put(cfg, device, baud, ser)):
+            try:
+                ser.close()
+            except Exception:
+                pass
 
 
 def open_and_check(cfg, baud=None):

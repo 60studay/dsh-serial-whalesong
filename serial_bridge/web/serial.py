@@ -205,6 +205,10 @@ class SerialMixin(object):
         cfg = dict(self.effective_cfg())
         cfg["_scene"] = self.scene.name
         cfg["_reason"] = "manual" if (from_page or source == "web") else "tool"
+        # 丙（20:5x）：轻模式把口保持几秒 —— 连发的几条只开一次口，
+        # 少一次开合就少一次 DTR 脉冲/首字节残渣。监视模式不参与（它本来持口）。
+        if not (self.loop.running and self.loop.ser is not None):
+            cfg["keep_port_s"] = self._keep_port_seconds()
         if com:
             cfg["com"] = str(com)
             cfg["_override_com"] = str(com)
@@ -341,6 +345,21 @@ class SerialMixin(object):
             return float(read_prefs(self.paths).get("human_hold_seconds") or 10)
         except Exception:
             return 10.0
+
+    def _keep_port_seconds(self):
+        """丙（20:5x）：页面轻模式把口保持多久 —— 跟 CLI 的 keep_ms 同一个偏好。
+
+        为什么要这一步：轻模式原来每条命令 open/close 一次，连发 5 条就开关 5 次，
+        CH340 每次开都拉 DTR/RTS，板子可能被反复复位。保持 3 秒可以让连发的
+        几条只开一次口；到点由 io 里的看门狗放掉（`keep_port_s`）。
+        监视模式自己持口，不参与这条。
+        """
+        try:
+            from ..uiprefs import read_prefs
+            ms = int(read_prefs(self.paths).get("session_keep_ms") or 0)
+            return float(ms) / 1000.0 if ms > 0 else 3.0
+        except Exception:
+            return 3.0
 
     def control(self, action, actor="human"):
         # 按"动作 + 源状态"校验：resume 的目标也是 ai，不能只看目标状态
