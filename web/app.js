@@ -661,12 +661,10 @@ var startedOnce = false;
   initComposer({ $, post, pushEvent, errLine });
   initSceneGate({ $, api, post, pushEvent, errLine });
   notesRead = initNotesRead({ $: $, post: post, pushEvent: pushEvent, errLine: errLine });
-  // 16:4x：聊天区先初始化，别让后面的模块出错把它带掉
   try { initAiChat({ $: $, api: api, post: post, pushEvent: pushEvent, errLine: errLine }); }
   catch (exc) { console.error('initAiChat', exc); }
   portChips = initPortChips({ $, pushEvent });
-  try { pendingBox = initPending({ $, post, pushEvent, errLine }); }
-  catch (exc) { console.error('initPending', exc); }
+  try { pendingBox = initPending({ $, post, pushEvent, errLine }); } catch (e) { console.error('initPending', e); }
   countdown = createCountdown({
     getState: function () { return { control: lastState && lastState.control, until: controlUntil }; },
     labelOf: function (c) { return STATE_LABEL[c] || c || ''; },
