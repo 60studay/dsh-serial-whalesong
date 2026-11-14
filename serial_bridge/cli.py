@@ -194,9 +194,9 @@ def cmd_send(paths, args):
         # 时长和网页走同一个偏好（否则 CLI 发命令是 10 秒、页面发是 5 秒，用户会懵）
         try:
             from .uiprefs import read_prefs
-            hold = float(read_prefs(paths).get("human_hold_seconds") or 10)
+            hold = float(read_prefs(paths).get("human_hold_seconds") or 3)
         except Exception:
-            hold = 10.0
+            hold = 3.0
         state.note_human_command(hold_s=hold)
 
     if args.auto:

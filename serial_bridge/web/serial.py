@@ -342,9 +342,9 @@ class SerialMixin(object):
     def _human_hold_seconds(self):
         try:
             from ..uiprefs import read_prefs
-            return float(read_prefs(self.paths).get("human_hold_seconds") or 10)
+            return float(read_prefs(self.paths).get("human_hold_seconds") or 3)
         except Exception:
-            return 10.0
+            return 3.0
 
     def _keep_port_seconds(self):
         """丙（20:5x）：页面轻模式把口保持多久 —— 跟 CLI 的 keep_ms 同一个偏好。

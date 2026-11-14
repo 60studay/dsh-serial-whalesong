@@ -213,9 +213,9 @@ class Daemon(object):
             # 于是"人从 CLI/工具发一条"不会让 AI 让位 —— 和网页行为不一致。
             try:
                 from .uiprefs import read_prefs
-                hold = float(read_prefs(self.paths).get("human_hold_seconds") or 10)
+                hold = float(read_prefs(self.paths).get("human_hold_seconds") or 3)
             except Exception:
-                hold = 10.0
+                hold = 3.0
             self.state.note_human_command(hold_s=hold)
             current = self.state.read()
             control = current.get("state") or "ai"

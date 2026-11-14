@@ -61,7 +61,7 @@ DEFAULT_STATE = {
 }
 
 
-DEFAULT_HUMAN_HOLD_S = 10.0
+DEFAULT_HUMAN_HOLD_S = 3.0
 
 
 def _now():

@@ -25,7 +25,7 @@ PREFS_NAME = "ui-prefs.json"
 # 未知键直接报错，不静默吞掉：拼错了要立刻看得见（bili-watch 吃过静默丢 patch 的亏）。
 # 默认 **开**（用户 2026-11-09 决定）：用串口就顺手把网页带上，看得见发生了什么。
 # 想要安静的人可以在设置页关掉；关过之后这个文件里就是 False，永远优先于默认值。
-DEFAULTS = {"auto_open_browser": True, "human_hold_seconds": 10,
+DEFAULTS = {"auto_open_browser": True, "human_hold_seconds": 3,
             "session_keep_ms": 3000,
             "text_encoding": "auto"}
 _BOOL_KEYS = frozenset(["auto_open_browser"])
@@ -33,7 +33,7 @@ _BOOL_KEYS = frozenset(["auto_open_browser"])
 _CHOICE_KEYS = {"text_encoding": ("auto", "utf-8", "gbk")}
 _INT_KEYS = frozenset(["human_hold_seconds", "session_keep_ms"])
 # 1.49：整数键的范围（越界明确报错，不静默夹紧 —— 用户要的是"能填数字"，不是"猜"
-_INT_RANGES = {"human_hold_seconds": (5, 120)}
+_INT_RANGES = {"human_hold_seconds": (1, 120)}
 
 
 def prefs_path(paths):
