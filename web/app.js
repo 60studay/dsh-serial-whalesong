@@ -15,7 +15,7 @@ import { initComposer } from './js/composer.js';
 import { initSceneGate } from './js/scenegate.js';
 import { initNotesRead } from './js/notesread.js';
 import { initPortChips } from './js/portchips.js';
-import { initPending } from './js/pending.js';
+import { initPending, startWaiting } from './js/pending.js';
 import { initAiChat } from './js/aichat.js';
 import { createCountdown } from './js/countdown.js';
 import { renderGuard } from './js/renderguard.js';
@@ -500,32 +500,6 @@ var startedOnce = false;
     }
   }
 
-  function startWaiting() {
-    var button = $('btnWaitPort');
-    if (!button || waitTimer) return;
-    var left = 30;
-    button.disabled = true;
-    button.textContent = '等待中… ' + left + ' 秒';
-    pushEvent('', '等占用者松手（最多 30 秒，抢到就停，不杀进程）');
-    waitTimer = setInterval(function () {
-      left -= 1;
-      if (left > 0) button.textContent = '等待中… ' + left + ' 秒';
-    }, 1000);
-    post('/port/wait', { seconds: 30 }).then(function (data) {
-      clearInterval(waitTimer); waitTimer = null;
-      button.disabled = false; button.hidden = true;
-      if (data.ok) {
-        pushEvent('', '已接管（等了 ' + Math.round((data.waited_ms || 0) / 100) / 10 + ' 秒）');
-        tick();
-      } else {
-        pushEvent('bad', '没等到：' + (data.message || (data.error && data.error.message) || data.reason || '超时'));
-      }
-    }).catch(function () {
-      clearInterval(waitTimer); waitTimer = null;
-      button.disabled = false; button.hidden = true;
-      pushEvent('bad', '等待失败（请求没通）');
-    });
-  }
 
   function send() {
     var raw = $('cmd').value;
@@ -664,7 +638,12 @@ var startedOnce = false;
   try { initAiChat({ $: $, api: api, post: post, pushEvent: pushEvent, errLine: errLine }); }
   catch (exc) { console.error('initAiChat', exc); }
   portChips = initPortChips({ $, pushEvent });
-  try { pendingBox = initPending({ $, post, pushEvent, errLine }); } catch (e) { console.error('initPending', e); }
+  try {
+    pendingBox = initPending({ $, post, pushEvent, errLine });
+    if ($('waitBtn')) $('waitBtn').addEventListener('click', function () {
+      startWaiting({ $: $, post: post, pushEvent: pushEvent, errLine: errLine });
+    });
+  } catch (e) { console.error('initPending', e); }
   countdown = createCountdown({
     getState: function () { return { control: lastState && lastState.control, until: controlUntil }; },
     labelOf: function (c) { return STATE_LABEL[c] || c || ''; },
@@ -675,7 +654,6 @@ var startedOnce = false;
   notesRead.bind();
   (function bindWait() {
     var button = $('btnWaitPort');
-    if (button) button.addEventListener('click', startWaiting);
   })();
   (function initEncoding() {
     var sel = document.getElementById('encSel');

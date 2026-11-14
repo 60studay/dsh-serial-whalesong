@@ -137,3 +137,32 @@ export function initPending(deps) {
 
   return { render, reloadWait: function () { render({ user_wait: waitState }); } };
 }
+
+/* 全局「等待」按钮：点一下 60 秒，AI 停手；再点一次结束。
+   16:5x 从 app.js 搬过来（那边逼近 700 行硬线）。 */
+  export function startWaiting(deps) {
+    var button = $('btnWaitPort');
+    if (!button || waitTimer) return;
+    var left = 30;
+    button.disabled = true;
+    button.textContent = '等待中… ' + left + ' 秒';
+    pushEvent('', '等占用者松手（最多 30 秒，抢到就停，不杀进程）');
+    waitTimer = setInterval(function () {
+      left -= 1;
+      if (left > 0) button.textContent = '等待中… ' + left + ' 秒';
+    }, 1000);
+    post('/port/wait', { seconds: 30 }).then(function (data) {
+      clearInterval(waitTimer); waitTimer = null;
+      button.disabled = false; button.hidden = true;
+      if (data.ok) {
+        pushEvent('', '已接管（等了 ' + Math.round((data.waited_ms || 0) / 100) / 10 + ' 秒）');
+        tick();
+      } else {
+        pushEvent('bad', '没等到：' + (data.message || (data.error && data.error.message) || data.reason || '超时'));
+      }
+    }).catch(function () {
+      clearInterval(waitTimer); waitTimer = null;
+      button.disabled = false; button.hidden = true;
+      pushEvent('bad', '等待失败（请求没通）');
+    });
+  }
