@@ -85,7 +85,6 @@ def cmd_port_name(paths, args):
                     "all": port_names.load(paths["runtime_root"])})
     return _ok({"all": port_names.load(paths["runtime_root"])})
 
-
 def cmd_send(paths, args):
     # 1.35：**场景可省**。只给 --com 时造一个临时场景，用完就丢 ——
     # 场景是"长期配置"，不该是"入场券"（对面 14:30 的判据）。
@@ -207,7 +206,6 @@ def cmd_send(paths, args):
                       "白名单为空时禁止一切自动命令"],
             )
 
-    # 1.74：危险命令闸门（场景 config.json 的 dangerous_commands）
     _danger = danger_match(scene.cfg, args.command)
     _danger_warning = ""
     if _danger is not None:
@@ -366,7 +364,6 @@ def cmd_send(paths, args):
         })
 
     try:
-        # 22:20：陈旧页面实例已清理时才允许短重试（否则 port_busy 会被反复重试，实测拖到 60 秒）
         stale_page = False
         try:
             from . import web_service
@@ -475,7 +472,6 @@ def cmd_send(paths, args):
     }
     return _ok(cli_forward._require_reply(data, cfg))
 
-
 def cmd_daemon(paths, args):
     _guard_stop(paths, args, "stop the daemon")   # 值守期间不许收尾
     """管家：常驻持有连接的独立进程（start / stop / status）。
@@ -510,8 +506,6 @@ def cmd_daemon(paths, args):
     if not status:
         return _ok({"running": False, "scene": scene.name})
     return _ok(status)
-
-
 
 def build_parser():
     parser = argparse.ArgumentParser(description="DSH Whalesong（鲸歌）v2")
@@ -624,6 +618,10 @@ def build_parser():
     send.add_argument("--no-wait", action="store_true",
                       help="发完立刻返回，不等回显（批量下命令用，回显之后用 read 取）")
 
+    guard = sub.add_parser("guard")
+    guard.add_argument("--action", default="status", choices=["start", "stop", "status"])
+    guard.add_argument("--minutes", type=int, default=0)
+    guard.add_argument("--by", default="ai")
     watch = sub.add_parser("watch")
     watch.add_argument("--scene", required=True)
     watch.add_argument("--action", default="status", choices=["start", "stop", "status"])
@@ -639,7 +637,6 @@ def build_parser():
     cli_web.add_parsers(sub)
 
     return parser
-
 
 def main(argv=None):
     parser = build_parser()
@@ -664,6 +661,7 @@ def main(argv=None):
         "read": cli_query.cmd_read,
         "status": cli_query.cmd_status,
         "control": cli_query.cmd_control,
+        "guard": cli_misc.cmd_guard,
         "watch": cli_misc.cmd_watch,
         "web": cli_web.cmd_web,
         "daemon": cmd_daemon,
@@ -692,7 +690,6 @@ def main(argv=None):
             hint=["把这条消息连同下面的 detail 一起反馈"],
             detail="%s: %s" % (type(exc).__name__, exc),
         ))
-
 
 if __name__ == "__main__":
     import sys

@@ -112,6 +112,28 @@ def cmd_close(paths, args):
     return _ok({"com": com, "closed": True,
                 "note": "会话已释放" if info else "这个口本来就没有会话"})
 
+def cmd_guard(paths, args):
+    """值守的开关与状态（AI 也用它：serial_guard -> bridge.py guard）。"""
+    from . import guard as guard_mod
+
+    root = paths["runtime_root"]
+    action = str(getattr(args, "action", "") or "status").strip().lower()
+    by = str(getattr(args, "by", "") or "ai").strip()
+    if action == "start":
+        minutes = int(getattr(args, "minutes", 0) or 5)
+        info = guard_mod.start(root, minutes, by)
+        try:
+            from . import notes as notes_mod
+            notes_mod.append(root, "", "AI 开了值守（%d 分钟）—— 我会保持端口、等你配合；说“别守了”我就停" % minutes,
+                             actor="ai", target="human", need="info")
+        except Exception:
+            pass
+        return _ok({"action": "start", "guard": info})
+    if action in ("stop", "end"):
+        return _ok({"action": "stop", "guard": guard_mod.stop(root, by)})
+    return _ok({"action": "status", "guard": guard_mod.view(root)})
+
+
 def cmd_watch(paths, args):
     """监视/轮询的开关与运行时状态。
 

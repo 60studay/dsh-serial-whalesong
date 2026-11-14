@@ -1,0 +1,71 @@
+/* 鲸歌工具层 · 值守（serial_guard）。
+ *
+ * 什么时候该用它（这是"给 AI 看的时机"，不是让用户记住一个词）：
+ *   下一步需要**人在现实世界里配合**（上电/断电、拔插线、按住 BOOT、看轮子/指示灯、
+ *   拧电位器），而你看不见也控制不了他的动作 —— 这时候开值守：
+ *   端口保持打开，你不许关端口/不许收工，一直等他回话。
+ *
+ * 人一开谁开都看得出来：页面按钮会显示「（ai 开的）」/「（你开的）」。
+ */
+
+import { renderError } from '../helpers/errors.js';
+
+export function register({ register, runCli }) {
+  register({
+    name: 'serial_guard',
+    description:
+      'Start or stop a guard session. Use it when the next steps depend on a HUMAN doing ' +
+      'something in the real world (power-cycling the board, re-plugging cables, holding BOOT, ' +
+      'watching wheels/LEDs) and they are with you right now: while a guard is active you must keep ' +
+      'the port open and must not wrap up until the user ends it. Do not use it for one-off reads or ' +
+      'single commands.',
+    parameters: {
+      action: { type: 'string', required: true, enum: ['start', 'stop', 'status'] },
+      minutes: { type: 'number', description: 'How long the guard lasts (default 5, max 600).' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['action', 'active'],
+        properties: {
+          action: { type: 'string' },
+          active: { type: 'boolean' },
+          minutesLeft: { type: 'number' },
+          startedBy: { type: 'string' },
+          yourJob: { type: 'string' },
+          note: { type: 'string' },
+        },
+      },
+      render: (_args, value) => [{
+        type: 'text',
+        text: [
+          `<guard action="${value.action}" active="${value.active}"/>`,
+          value.minutesLeft ? `<minutes_left>${value.minutesLeft}</minutes_left>` : '',
+          value.startedBy ? `<started_by>${value.startedBy}</started_by>` : '',
+          value.yourJob ? `<your_job>${value.yourJob}</your_job>` : '',
+          value.note ? `<note>${value.note}</note>` : '',
+        ].filter(Boolean).join('\n'),
+      }],
+    },
+    isConcurrencySafe: () => true,
+    async execute(args) {
+      const action = String(args?.action ?? '').trim();
+      if (!['start', 'stop', 'status'].includes(action)) {
+        throw new Error(`action 只能是 start / stop / status，收到 ${action}`);
+      }
+      const argv = ['guard', '--action', action, '--by', 'ai'];
+      if (Number.isFinite(args?.minutes)) argv.push('--minutes', String(Math.trunc(args.minutes)));
+      const data = await runCli(argv);
+      const info = data.guard || {};
+      const result = { action, active: Boolean(info.active) };
+      if (info.minutes_left !== undefined) result.minutesLeft = Number(info.minutes_left);
+      if (info.started_by) result.startedBy = String(info.started_by);
+      if (info.your_job) result.yourJob = String(info.your_job);
+      if (action === 'start') {
+        result.note = '值守已开：保持端口、别收工；跟用户说一句"我开了 N 分钟值守，说停我就停"';
+      }
+      return result;
+    },
+  });
+}

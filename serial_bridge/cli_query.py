@@ -163,6 +163,32 @@ def cmd_read(paths, args):
     })
 
 
+def _guard_suggest(paths):
+    """该不该开值守：看"最近有人说话 + 这轮连发过命令"（给 AI 的判断依据，不是给它记规则）。
+
+    语境定义（用户 23:2x）：**任务需要人在现实世界里配合**（上电/拔插线/按住 BOOT/看轮子），
+    而 AI 看不见也控制不了 —— 这时候才该开值守，保住端口、别收工。
+    """
+    out = {"likely_needed": False, "why": "", "how": "serial_guard(action=start, minutes=5)"}
+    try:
+        from . import guard, notes
+        if guard.active(paths["runtime_root"]):
+            out["why"] = "值守已经在开了"
+            out["likely_needed"] = False
+            return out
+        rows = notes.listing(paths["runtime_root"], "", since=0)
+        now = __import__("time").time()
+        recent = [r for r in rows if str(r.get("actor")) == "human"
+                  and (now - float(r.get("ts") or 0)) < 300]
+        if recent:
+            out["likely_needed"] = True
+            out["why"] = ("最近 5 分钟他在跟你说话；如果下一步要他上电/拔插线/看轮子这类现实动作，"
+                          "先开值守，别做完收工他还等着")
+    except Exception:
+        pass
+    return out
+
+
 def _guard_view(paths):
     try:
         from . import guard
@@ -302,6 +328,7 @@ def cmd_status(paths, args):
         "transport": transport_info,
         # 值守状态（对面 23:20：/status.guard）
         "guard": _guard_view(paths),
+        "guard_suggest": _guard_suggest(paths),
         "alerts": state.read_alerts(args.alerts),
         "alerts_path": state.alerts_path,
     })
