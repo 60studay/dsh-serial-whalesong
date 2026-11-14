@@ -120,7 +120,7 @@ export function initPending(deps) {
       pushEvent('', '已延长 30 秒，等你回答');
     });
   }
-  box.addEventListener('click', extend);
+  if (box) box.addEventListener('click', extend);
   if ($('btnExtend')) $('btnExtend').addEventListener('click', extend);
   box.title = '点一下 = 再等 30 秒';
 
