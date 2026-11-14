@@ -308,7 +308,13 @@ def resolve_port(cfg):
                          else _prefer_last_port(cfg, hits))
             if preferred is not None:
                 return _resolved(preferred, "preferred:last_port", wanted_com)
+            _picked = _exclude_other_scenes(cfg, hits)
+            if _picked is not None:
+                return _picked
             raise _ambiguous(wanted_vid_pid, "match_vid_pid", hits, ports)
+            _picked = _exclude_other_scenes(cfg, hits)
+            if _picked is not None:
+                return _picked
         raise _ambiguous(wanted_vid_pid, "match_vid_pid", hits, ports)
         raise BridgeError(
             "no_device",
@@ -478,6 +484,31 @@ def _prefer_last_port(cfg, hits):
                 return item
     except Exception:
         pass
+    return None
+
+
+def _exclude_other_scenes(cfg, hits):
+    """同型号多台时用"最近归谁"做排除（16:15 解析链第 4 步）。"""
+    try:
+        from . import port_history
+        runtime_root = cfg.get("_runtime_root") or ""
+        mine = str(cfg.get("_scene") or "")
+        if not runtime_root:
+            return None
+        candidates = []
+        for item in hits:
+            device = str(item.get("device") or "").upper()
+            owner = port_history.scene_of_port(runtime_root, device)
+            if owner and mine and owner != mine:
+                continue
+            candidates.append(item)
+        if len(candidates) == 1:
+            resolved = _resolved(candidates[0], "exclude_other_scenes", "")
+            resolved["note"] = ("同型号有 %d 台；%s 最近没被别的场景用，选它"
+                                % (len(hits), candidates[0].get("device")))
+            return resolved
+    except Exception:
+        return None
     return None
 
 

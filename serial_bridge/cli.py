@@ -171,6 +171,7 @@ def cmd_send(paths, args):
     cfg = dict(scene.cfg)
     # L1：让 registry 记下"这个口是谁在用、为什么用"
     cfg["_scene"] = scene.name
+    cfg["_runtime_root"] = paths["runtime_root"]   # 16:15 排除法要用历史反查
     cfg["_command"] = args.command          # diag 用：判断是不是 AT 类命令
     cfg["_reason"] = "tool" if str(getattr(args, "actor", "") or "").lower() == "ai" else "cli"
     # 1.38：临时覆盖 com/baud，**不写回配置**
