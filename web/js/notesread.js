@@ -1,0 +1,29 @@
+/* 11:50 第 8 件：让用户知道 AI 到底读没读他的留言（从 app.js 拆出，给主文件腾行数）。
+ *
+ * <1 分钟 → 刚刚；>10 分钟 → 变灰并提示"它现在没在看串口"；从没读过 → 还没读过。
+ */
+
+export function initNotesRead(deps) {
+  const { $ } = deps;
+
+  function paint(data) {
+    const box = $('notesReadHint');
+    if (!box) return;
+    const stamp = Number(data && data.notes_last_read_at) || 0;
+    if (!stamp) {
+      box.textContent = 'AI 还没读过你的留言';
+      box.classList.add('stale');
+      box.hidden = false;
+      return;
+    }
+    const minutes = Math.floor((Date.now() / 1000 - stamp) / 60);
+    let text = minutes < 1 ? 'AI 上次读你的留言：刚刚'
+                           : ('AI 上次读你的留言：' + minutes + ' 分钟前');
+    if (minutes > 10) text += '（它现在没在看串口，可能看不到）';
+    box.textContent = text;
+    box.classList.toggle('stale', minutes > 10);
+    box.hidden = false;
+  }
+
+  return { paint };
+}

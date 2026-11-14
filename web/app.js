@@ -1,4 +1,4 @@
-import { $, api, post, errText, errLine, pushEvent, nowText } from '../js/core.js';
+import { $, api, post, errText, errLine, pushEvent, pushEventRaw, nowText } from '../js/core.js';
 import { autoGrow } from '../js/layout.js';
 import { loadRules, onRulesSaved } from './js/rules.js';
 import { pollChannel } from './js/channel.js';
@@ -13,6 +13,8 @@ import { createFrameView } from './js/frames.js';
 import { initNotes } from './js/notes.js';
 import { initComposer } from './js/composer.js';
 import { initSceneGate } from './js/scenegate.js';
+import { initNotesRead } from './js/notesread.js';
+import { createCountdown } from './js/countdown.js';
 import { initControlToggle } from './js/controltoggle.js';
 
 /* 鲸歌网页逻辑 · 收发区 + 规则 + 启动（R2b 第一步之后剩下的部分）。
@@ -106,6 +108,7 @@ var countdownTimer = null;
   STATE_LABEL = { human: '暂停中（AI 已停）', ai: 'AI 托管', paused: '已暂停' };
 
   function renderStatus(data) {
+    notesRead.paint(data);
     // 22:20：陈旧页面实例被清理时，在状态轨道说一句（用户问过要不要提示）
     if (data && data.web_watching && data.web_watching.cleaned) {
       pushEvent('', '刚才那个页面实例已退出，记录已清理');
@@ -337,7 +340,7 @@ var countdownTimer = null;
     lastState = data;
     controlUntil = (typeof data.control_until === 'number') ? data.control_until : null;  // 1.44
     controlBy = data.control_by || '';
-    paintCountdown();
+    countdown.paint();
     // 1.61：实例/页面过期就提醒一次（改完 HTML/JS 不重启实例也能知道）
     (function () {
       if (staleHintShown) return;
@@ -395,27 +398,6 @@ var countdownTimer = null;
      · 发了一条命令 → 10 秒后自动回 ai（显示"剩 N 秒"）
      · 点了「人类接管」→ 永久（显示"不自动恢复"）
    只改文字，不触发轮询；时间到了由后端下一次 /status 翻转，这里只是别显示成负数。 */
-function paintCountdown() {
-  var label = document.getElementById('controlstate');
-  if (!label) return;
-  var base = STATE_LABEL[lastState && lastState.control] || (lastState && lastState.control) || '';
-  // 永久接管**不加括号说明**（用户 20:1x："不用拿括号标出来"），就是基础文案本身
-  if (!controlUntil) {
-    label.textContent = base;
-    return;
-  }
-  var left = Math.max(0, Math.round(controlUntil - Date.now() / 1000));
-  if (left <= 0) { label.textContent = base; return; }
-  label.textContent = '人类控制（剩 ' + left + ' 秒）';
-}
-
-function startCountdown() {
-  if (countdownTimer) return;
-  countdownTimer = setInterval(paintCountdown, 1000);
-}
-
-/* 输入框有字且聚焦 → 续期，别让人"打一半被 AI 插队"（判据 8）。
-   只在真的会过期（human-command）时续，显式接管是永久的。 */
 function renewWhileComposing() {
   var box = document.getElementById('cmd');
   if (!box) return;
@@ -661,9 +643,14 @@ var startedOnce = false;
     loadRules();
     tick();
     startPolling();
-  const notes = initNotes({ $, post, api, pushEvent, errLine });
+  const notes = initNotes({ $, post, api, pushEvent, errLine, pushEventRaw });
   initComposer({ $, post, pushEvent, errLine });
   initSceneGate({ $, api, post, pushEvent, errLine });
+  const notesRead = initNotesRead({ $ });
+  const countdown = createCountdown({
+    getState: function () { return { control: lastState && lastState.control, until: controlUntil }; },
+    labelOf: function (control) { return STATE_LABEL[control] || control || ''; },
+  });
   initControlToggle({ $, post, pushEvent, errLine,
     tick: function () { tick(); } });
   consoleView.setupFontZoom();
@@ -683,7 +670,7 @@ var startedOnce = false;
       post('/prefs', { text_encoding: sel.value }).catch(function () {});
     });
   })();
-    startCountdown();
+    countdown.start();
     setInterval(renewWhileComposing, 4000);
     startViewerHeartbeat({ onDead: markPageDead });
     initTheme();

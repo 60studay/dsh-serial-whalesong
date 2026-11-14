@@ -575,6 +575,9 @@ def build_parser():
     say = sub.add_parser("say", help="AI 对人说一句（绝不走串口）")
     say.add_argument("--scene", required=True)
     say.add_argument("--text", required=True)
+    say.add_argument("--need", default="info",
+                     choices=["info", "action"],
+                     help='action = 需要人动手（页面会响、高亮、等「已完成」）')
     say.set_defaults(func=cli_misc.cmd_say)
 
     notes_cmd = sub.add_parser("notes", help="读人说的话（1.100）")

@@ -5,11 +5,59 @@
  */
 
 export function initNotes(deps) {
-  const { $, post, api, pushEvent, errLine } = deps;
+  const { $, post, api, pushEvent, errLine, pushEventRaw } = deps;
   let lastSeq = 0;
+
+  /* 11:50 第 7 件：need="action" = 需要人动手。
+     · 两声短提示（Web Audio，不加载音频文件）；浏览器不允许"没交互就播"→ 静默降级
+     · 行标签「需你动手」+ 标题加 ●；点那行 = 已完成（回一条 note 给 AI） */
+  let audioCtx = null;
+  let userTouched = false;
+  document.addEventListener('click', function () { userTouched = true; }, { once: true });
+
+  function beepTwice() {
+    if (!userTouched) return;
+    if (localStorage.getItem('beepOff') === '1') return;
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      const now = audioCtx.currentTime;
+      [[880, 0], [1320, 0.2]].forEach(function (pair) {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.frequency.value = pair[0];
+        gain.gain.value = 0.4;
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now + pair[1]);
+        osc.stop(now + pair[1] + 0.12);
+      });
+    } catch (_) { /* 播放失败就算了，视觉提示还在 */ }
+  }
+
+  let lastActionSeq = 0;
 
   function render(note) {
     if (!note || !note.text) return;
+    if (note.need === 'action' && note.actor === 'ai') {
+      if (note.seq !== lastActionSeq) {
+        lastActionSeq = note.seq;
+        beepTwice();
+        document.title = '● ' + document.title.replace(/^● /, '');
+      }
+      const done = document.createElement('span');
+      done.className = 'note-action';
+      done.textContent = '⚠ 需你动手：' + note.text + '（点这行 = 已完成）';
+      done.title = '点一下表示你做完了，AI 会收到一条"已完成"';
+      done.addEventListener('click', function () {
+        if (done.classList.contains('ok')) return;
+        done.classList.add('ok');
+        done.textContent = '✔ 已完成：' + note.text;
+        document.title = document.title.replace(/^● /, '');
+        post('/notes', { text: '已完成：' + note.text.slice(0, 20), target: 'ai', actor: 'human' });
+      });
+      pushEventRaw(done);
+      return;
+    }
     pushEvent(note.target === 'ai' ? '💬→AI' : '💬注释', note.text);
   }
 

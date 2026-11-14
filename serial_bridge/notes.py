@@ -22,6 +22,7 @@ AI 只能往串口发（那是给设备的），人在页面上也只能点按�
 `actor` = 谁说的；`target` = 给谁看（`ai` / `human`）。
 """
 
+import io
 import json
 import os
 import threading
@@ -41,7 +42,7 @@ def notes_path(runtime_root, scene):
     return os.path.join(runtime_root, "notes", "%s.jsonl" % safe_name(scene))
 
 
-def append(runtime_root, scene, text, actor="ai", target="human"):
+def append(runtime_root, scene, text, actor="ai", target="human", need="info"):
     """追加一条。返回落盘后的那条记录（带 seq / ts）。"""
     body = str(text or "").strip()
     if not body:
@@ -59,6 +60,9 @@ def append(runtime_root, scene, text, actor="ai", target="human"):
             "target": target,
             "text": body,
         }
+        # 11:50 第 7 件：need="action" = 需要人动手（页面会响、会高亮、有"已完成"）
+        if str(need or "").lower() == "action":
+            record["need"] = "action"
         with open(path, "a", encoding="utf-8", newline="\n") as handle:
             handle.write(json.dumps(record, ensure_ascii=False) + "\n")
     return record
@@ -99,3 +103,37 @@ def listing(runtime_root, scene, since=0, target=""):
             continue
         out.append(item)
     return out
+
+
+READ_FILE = "notes-read.json"
+
+
+def _read_path(runtime_root):
+    return os.path.join(runtime_root, "state", READ_FILE)
+
+
+def mark_read(runtime_root, scene, seq=0):
+    """记下"AI 刚刚读过留言"（11:50 第 8 件：让用户知道 AI 在不在听）。
+
+    工作区级，不按场景分：换场景还是同一个值。
+    """
+    payload = {"last_read_at": round(time.time(), 3),
+               "scene": str(scene or ""), "seq": int(seq or 0)}
+    path = _read_path(runtime_root)
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        tmp = path + ".tmp"
+        with io.open(tmp, "w", encoding="utf-8", newline="\n") as handle:
+            json.dump(payload, handle, ensure_ascii=False)
+        os.replace(tmp, path)
+    except OSError:
+        pass
+    return payload
+
+
+def last_read_at(runtime_root):
+    try:
+        with io.open(_read_path(runtime_root), encoding="utf-8-sig") as handle:
+            return float(json.load(handle).get("last_read_at") or 0)
+    except (OSError, ValueError):
+        return 0.0

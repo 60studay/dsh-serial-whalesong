@@ -154,6 +154,14 @@ def cmd_read(paths, args):
     })
 
 
+def _notes_last_read_at(paths):
+    try:
+        from . import notes
+        return float(notes.last_read_at(paths["runtime_root"]) or 0)
+    except Exception:
+        return 0.0
+
+
 def _web_watching(paths, scene_name):
     """网页在不在看：有实例文件、pid 活着、端口在听。陈旧实例会被清理并如实报 False。"""
     try:
@@ -239,6 +247,8 @@ def cmd_status(paths, args):
         "watched": state.presence_alive(),
         # 22:20：网页实例是不是**真的活着**（pid 存活 + 端口在听）；陈旧记录会被顺手收尸
         "web_watching": _web_watching(paths, scene.name),
+        # 11:50 第 8 件：AI 上次读留言的时间（工作区级，不按场景分）
+        "notes_last_read_at": _notes_last_read_at(paths),
         "transport": transport_info,
         "alerts": state.read_alerts(args.alerts),
         "alerts_path": state.alerts_path,

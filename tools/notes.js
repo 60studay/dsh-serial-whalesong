@@ -15,6 +15,11 @@ export function register(ctx) {
     parameters: {
       scene: sceneParam,
       text: { type: 'string', required: true, description: 'What to tell the human (one line).' },
+      need: {
+        type: 'string',
+        enum: ['info', 'action'],
+        description: 'info (default) = just narrate; action = the human must do something (page beeps, highlights the line, asks for a 已完成 click).',
+      },
     },
     output: {
       schema: {
@@ -40,7 +45,8 @@ export function register(ctx) {
       const text = String(args?.text ?? '').trim();
       if (!scene) throw new Error('scene 要给：传话是按场景存的');
       if (!text) throw new Error('text 不能为空');
-      const out = await runCli(['say', '--scene', scene, '--text', text]);
+      const need = String(args?.need ?? 'info').trim() === 'action' ? 'action' : 'info';
+      const out = await runCli(['say', '--scene', scene, '--text', text, '--need', need]);
       const note = out.note ?? {};
       return { scene, seq: Number(note.seq) || 0, text: note.text ?? text, ts: Number(note.ts) || 0 };
     },

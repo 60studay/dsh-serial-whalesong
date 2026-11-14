@@ -63,3 +63,16 @@
   .scene-cmd-empty { color: var(--muted); padding: 4px 0; }
   .scene-menu-actions { display: flex; gap: 6px; margin-top: 8px; }
   .scene-menu button.danger { color: var(--pill-human-bg); }
+
+  /* 「AI 上次读你的留言」：一行灰字，过期变淡 */
+  .notes-read-hint { font-size: 11px; color: var(--muted); margin-left: 8px; white-space: nowrap; }
+  .notes-read-hint.stale { opacity: .6; }
+
+  /* 「需你动手」：整行高亮 + 可点（点了 = 已完成） */
+  .note-action {
+    display: inline-block; padding: 2px 8px; margin-left: 6px;
+    border: 1px solid var(--accent); border-radius: 4px;
+    color: var(--accent); font-size: 12px; cursor: pointer;
+  }
+  .note-action:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+  .note-action.ok { border-color: var(--muted); color: var(--muted); cursor: default; }

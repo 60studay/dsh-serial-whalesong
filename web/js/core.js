@@ -14,6 +14,20 @@ export function nowText(tsSeconds) {
   return p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
 }
 
+export function pushEventRaw(node) {
+  var box = $('timelineList');
+  if (!box || !node) return;
+  var row = document.createElement('div');
+  row.className = 'tl-item';
+  var t = document.createElement('span');
+  t.className = 't';
+  t.textContent = nowText();
+  row.appendChild(t);
+  row.appendChild(node);
+  box.appendChild(row);
+  box.scrollTop = box.scrollHeight;
+}
+
 export function pushEvent(kind, text) {
   var box = $('timelineList');
   if (!box) return;

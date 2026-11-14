@@ -28,7 +28,8 @@ def cmd_say(paths, args):
     """AI → 人 说一句（1.100）。绝不走串口。"""
     from . import notes
     record = notes.append(paths["runtime_root"], args.scene, args.text,
-                          actor="ai", target="human")
+                          actor="ai", target="human",
+                          need=str(getattr(args, "need", "info") or "info"))
     return _ok({"sent": True, "note": record})
 
 def cmd_notes(paths, args):
@@ -38,6 +39,11 @@ def cmd_notes(paths, args):
                          since=int(getattr(args, "since", 0) or 0),
                          target=str(getattr(args, "target", "") or ""))
     last = rows[-1]["seq"] if rows else int(getattr(args, "since", 0) or 0)
+    # 11:50 第 8 件：记下"AI 刚读过"，页面才能显示"上次读：N 分钟前"
+    try:
+        notes.mark_read(paths["runtime_root"], args.scene, last)
+    except Exception:
+        pass
     return _ok({"scene": args.scene, "notes": rows, "count": len(rows),
                 "since": int(getattr(args, "since", 0) or 0), "last_seq": last})
 
