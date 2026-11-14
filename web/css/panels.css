@@ -273,3 +273,7 @@ body.has-bg-img::before { display: none; }
 }
 .composer #controlbar.in-composer .hint { display: none; }   /* 省地方，灯自己说话 */
 #controlstate { white-space: nowrap; }
+
+/* 16:6x：更早的问题按钮变灰（文字留着，不删） */
+.ai-chat-row.stale { opacity: .5; border-left-color: var(--line); }
+.ai-chat-row.stale .ai-chat-option { cursor: default; }

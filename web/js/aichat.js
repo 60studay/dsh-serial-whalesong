@@ -17,6 +17,8 @@ export function initAiChat(deps) {
   if (!box) return null;
 
   let lastSeq = 0;
+  // 16:6x（用户选 2）：**只有最新那条问题的按钮可点**，旧的按钮变灰但**留着**
+  const rows = [];
   let timer = null;
   const answered = {};
 
@@ -51,9 +53,31 @@ export function initAiChat(deps) {
       row.appendChild(btn);
     });
 
+    rows.push({ el: row, hasOptions: Boolean((note.options || []).length) });
     box.appendChild(row);
-    while (box.children.length > 5) box.removeChild(box.firstChild);
+    while (box.children.length > 5) {
+      box.removeChild(box.firstChild);
+      rows.shift();
+    }
     box.hidden = false;
+    refreshValidity();
+  }
+
+  /** 只有"最后一条带选项的消息"的按钮可点；更早的变灰（但保留文字，不删）。 */
+  function refreshValidity() {
+    let newest = -1;
+    for (let i = 0; i < rows.length; i++) if (rows[i].hasOptions) newest = i;
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      if (!row.hasOptions) continue;
+      const fresh = (i === newest);
+      row.el.classList.toggle('stale', !fresh);
+      const buttons = row.el.querySelectorAll('.ai-chat-option');
+      for (let k = 0; k < buttons.length; k++) {
+        buttons[k].disabled = !fresh;
+        buttons[k].title = fresh ? '点一下放进输入框' : '这条已经过期了（我又问过别的问题）';
+      }
+    }
   }
 
   function poll() {
@@ -68,7 +92,7 @@ export function initAiChat(deps) {
   }
 
   poll();
-  timer = setInterval(poll, 2500);
+  timer = setInterval(function () { poll(); refreshValidity(); }, 2500);
   return {
     poll: poll,
     stop: function () { if (timer) clearInterval(timer); timer = null; },
