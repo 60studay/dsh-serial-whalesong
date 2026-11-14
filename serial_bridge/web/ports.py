@@ -74,7 +74,7 @@ class PortMixin(object):
         # 这样 AI 每次 poll/read 都能顺手看到，不用另调一个工具；
         # notes 仍然保留（未读游标语义不变）。
         try:
-            self.push_external_frame("", text, source="human")
+            self.push_external_frame("", text, source="human", kind="note")
         except Exception:
             pass
         return {"ok": True, "note": record}

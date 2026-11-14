@@ -236,7 +236,7 @@ class WatchLoop(object):
                 time.sleep(0.01)
         return out
 
-    def _push_frame(self, tx, rx, rx_hex, nbytes, source="auto", port=""):
+    def _push_frame(self, tx, rx, rx_hex, nbytes, source="auto", port="", kind="serial"):
         """记一帧给网页显示。返回这一帧本身，调用方可以补字段（比如 rx_pending）。
 
         1.70：帧要带**自己的口号**。以前页面只能拿"当前场景解析到的口"画徽章，
@@ -245,6 +245,7 @@ class WatchLoop(object):
         frame = {
             "tx": tx, "rx": rx, "hex": rx_hex,
             "bytes": int(nbytes or 0), "ts": time.time(), "source": source,
+            "kind": str(kind or "serial"),
             "port": str(port or getattr(self, "device", "") or ""),
             # 统一字段，两种模式都有：
             #   轻模式 = 同步收发，回显已经在这一帧里 → False；

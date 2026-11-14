@@ -303,7 +303,7 @@ class SerialMixin(object):
 
 
     def push_external_frame(self, tx, rx, source="external", port="",
-                            error_kind="", error_message=""):
+                            error_kind="", error_message="", kind="serial"):
         """把"页面之外发出的命令"补进帧流（1.52）。
 
         调用方是会话进程 / CLI 直发：它们自己进程里没有这个 ring，
@@ -312,7 +312,7 @@ class SerialMixin(object):
         try:
             frame = self.loop._push_frame(str(tx or ""), str(rx or ""), "", 0,
                                           str(source or "external"),
-                                          str(port or ""))
+                                          str(port or ""), str(kind or "serial"))
             if isinstance(frame, dict):
                 frame["rx_pending"] = False
                 if error_kind:
