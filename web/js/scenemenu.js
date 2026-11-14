@@ -33,16 +33,23 @@ export function openSceneMenu(deps, sceneName) {
   actions.className = 'scene-menu-actions';
   const save = document.createElement('button');
   save.type = 'button';
-  save.textContent = '保存命令表';
+  save.textContent = '保存';
   const remove = document.createElement('button');
   remove.className = 'ghost danger';
   remove.type = 'button';
-  remove.textContent = '删除这个场景…';
+  remove.textContent = '删除';
+  const view = document.createElement('button');
+  view.className = 'ghost';
+  view.type = 'button';
+  view.textContent = '查看';
+  view.title = '看这个场景的命令表与 protocol.md 原文';
+
   const close = document.createElement('button');
   close.className = 'ghost';
   close.type = 'button';
   close.textContent = '关闭';
   actions.appendChild(save);
+  actions.appendChild(view);
   actions.appendChild(remove);
   actions.appendChild(close);
   box.appendChild(actions);
@@ -139,6 +146,19 @@ export function openSceneMenu(deps, sceneName) {
       pushEvent('', '已删除场景「' + sceneName + '」（放进 .trash，7 天后可清理）');
       box.hidden = true;
       if (deps.reload) deps.reload();
+    });
+  });
+
+  view.addEventListener('click', function () {
+    // 16:35 B3：查看 = 命令表（已有）+ protocol.md 原文
+    post('/scene-commands', { scene: sceneName }).then(function (data) {
+      if (!data.ok) { pushEvent('bad', '读不到：' + errLine(data.error)); return; }
+      const lines = (data.commands || []).map(function (row) {
+        return row.id + '  ' + row.cmd + '  ' + (row.note || '') + '  ' + (row.expect || '');
+      });
+      window.alert('「' + sceneName + '」命令表（' + lines.length + ' 条）\n\n'
+        + (lines.join('\n') || '（还没有命令表）')
+        + (data.protocol ? '\n\n---- protocol.md ----\n' + String(data.protocol).slice(0, 1200) : ''));
     });
   });
 

@@ -116,8 +116,10 @@ class PortMixin(object):
         import os as _os
         path = _os.path.join(scene.dir, "protocol.md")
         with _io.open(path, encoding="utf-8") as handle:
-            commands = commands_table.commands_of(handle.read())
-        return {"ok": True, "scene": scene.name, "commands": commands}
+            text = handle.read()
+        return {"ok": True, "scene": scene.name,
+                "commands": commands_table.commands_of(text),
+                "protocol": text}
 
     def update_scene(self, body):
         """改场景（组 2 第 7）：整表替换命令表 / 追加说明。"""

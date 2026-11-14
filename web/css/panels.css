@@ -62,7 +62,11 @@
   .scene-cmd-row input { padding: 3px 5px; font-size: 12px; min-width: 0; }
   .scene-cmd-empty { color: var(--muted); padding: 4px 0; }
   .scene-menu-actions { display: flex; gap: 6px; margin-top: 8px; }
-  .scene-menu button.danger { color: var(--pill-human-bg); }
+  /* 16:35 B3：删除按钮红底白字（原来红底红字看不清） */
+  .scene-menu button.danger {
+    background: var(--pill-human-bg); color: #fff; border: none;
+  }
+  .scene-menu button.danger:hover { filter: brightness(1.1); }
 
   /* 「AI 上次读你的留言」：一行灰字，过期变淡 */
   .notes-read-hint { font-size: 11px; color: var(--muted); margin-left: 8px; white-space: nowrap; }
