@@ -286,3 +286,12 @@ body.has-bg-img::before { display: none; }
 .ai-chat-empty { color: var(--muted); font-size: 12px; padding: 4px 8px; }
 /* 较早的消息：标灰、不打 ⚠（它不是"现在等你回答"） */
 .ai-chat-row.old { opacity: .5; border-left-color: var(--line); }
+
+/* 2026-11-15 00:50：值守模式的小「i」——鼠标放上去解释它是什么 */
+.hint-rows .guard-info {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 14px; height: 14px; border-radius: 50%;
+  border: 1px solid var(--line); color: var(--muted);
+  font-size: 10px; line-height: 1; cursor: help; user-select: none;
+}
+.hint-rows .guard-info:hover { color: var(--fg); border-color: var(--accent); }
