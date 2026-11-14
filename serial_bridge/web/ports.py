@@ -70,6 +70,13 @@ class PortMixin(object):
                                       options=options)
         except ValueError as exc:
             return {"ok": False, "error": {"kind": "config", "message": str(exc)}}
+        # 19:35 第一步（测试方）：人的话**也进帧流**，source=human。
+        # 这样 AI 每次 poll/read 都能顺手看到，不用另调一个工具；
+        # notes 仍然保留（未读游标语义不变）。
+        try:
+            self.push_external_frame("", text, source="human")
+        except Exception:
+            pass
         return {"ok": True, "note": record}
 
     def list_notes(self, since=0, target=""):
