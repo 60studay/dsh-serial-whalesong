@@ -33,8 +33,16 @@ export function initPortChips(deps) {
       chip.addEventListener('click', function () {
         const input = $('cmd');
         if (!input) return;
-        input.value = item.device;          // 只填口号
+        input.value = item.device;          // 1) 填口号
         input.focus();
+        /* 用户 16:1x：**点底下这一排，就是"我要跟 AI 说这个口"**，
+           所以发送对象自动切成「发给 AI」，不用再手动点一次下拉。
+           （想直接发设备的人自己选回「设备」即可，我们不再强掰） */
+        const sel = $('sendTo');
+        if (sel && sel.value !== 'ai') {
+          sel.value = 'ai';
+          sel.dispatchEvent(new Event('change'));
+        }
       });
       box.appendChild(chip);
     });
