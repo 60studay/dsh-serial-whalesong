@@ -17,6 +17,10 @@ export function initAiChat(deps) {
   if (!box) return null;
 
   let lastSeq = 0;
+  // 16:6x（用户）：怕"我还在回答，AI 已经不记得问题了" —— 只有**最新**那条带选项的问题
+  // 且未超时才可点；其余自动变灰、不可点。
+  const OPTION_TTL_MS = 10 * 60 * 1000;
+  const rows = [];
   let timer = null;
   const answered = {};
 
@@ -51,9 +55,30 @@ export function initAiChat(deps) {
       row.appendChild(btn);
     });
 
+    rows.push({ el: row, at: Date.now(), hasOptions: Boolean((note.options || []).length) });
     box.appendChild(row);
-    while (box.children.length > 5) box.removeChild(box.firstChild);
+    while (box.children.length > 5) {
+      box.removeChild(box.firstChild);
+      rows.shift();
+    }
     box.hidden = false;
+    pruneQuestions();
+  }
+
+  /** 16:6x（用户）：失效的问题**直接清掉**，不用变灰，也不用我记不记得。
+   *  规则：带选项的那条只有"最新的那条 + 未超时"留着，其余从对话区移除。 */
+  function pruneQuestions() {
+    let newest = -1;
+    for (let i = 0; i < rows.length; i++) if (rows[i].hasOptions) newest = i;
+    for (let i = rows.length - 1; i >= 0; i--) {
+      const row = rows[i];
+      if (!row.hasOptions) continue;
+      const expired = (Date.now() - row.at) >= OPTION_TTL_MS;
+      if (i !== newest || expired) {
+        if (row.el.parentNode) row.el.parentNode.removeChild(row.el);
+        rows.splice(i, 1);
+      }
+    }
   }
 
   function poll() {
@@ -68,7 +93,7 @@ export function initAiChat(deps) {
   }
 
   poll();
-  timer = setInterval(poll, 2500);
+  timer = setInterval(function () { poll(); pruneQuestions(); }, 2500);
   return {
     poll: poll,
     stop: function () { if (timer) clearInterval(timer); timer = null; },
