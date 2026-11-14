@@ -463,12 +463,15 @@ class SharedState(object):
         self.update(presence=_now(), presence_by=source)
 
     def note_human_command(self, hold_s=None):
-        """人类命令永远优先：把状态拉回 human，并**带上倒计时**（1.44）。
+        """【已停用 · 2026-11-14 用户取消这条机制】人类发命令**不再**自动接管。
 
-        与「点人类接管」的区别：
-          · 发命令   → `changed_by=human-command`，`control_until=now+hold`，到点自动回 ai
-          · 点接管   → `changed_by=human-explicit`，`control_until=None`，只有点[交给AI]才回去
-        倒计时里再发命令 = **重置**为完整时长（不是累加）。
+        当初加它的理由（"人类发命令 = 优先，AI 立即让位 + 10 秒倒计时"）是描述有误
+        带来的需求：人自己发一条命令并不表示要把控制权抢过来，人既然选了「AI 托管」
+        就该保持。三个调用点（网页 / CLI / 管家）都已删掉，控制权只由
+        `control()`（点开关）改变。
+
+        函数留着是为了兼容旧状态文件和可能的第三方调用；**别再把它接回发送路径**。
+        万一有旧状态文件里还是 `human-command`，`expire_human_command()` 照旧能收尾。
         """
         current = self.read()
         if current.get("state") == STATE_PAUSED:

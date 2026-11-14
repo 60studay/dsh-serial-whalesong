@@ -186,18 +186,14 @@ def cmd_send(paths, args):
                 "控制权在人类手上（%s）—— AI 已停在这一步，不会重试。"
                 "点控制权那一行的开关（切回「AI 托管」）后，从下一步继续。" % current.get("state"),
                 hint=[reason,
-                      "人类发任意命令会自动把控制权拉回 human",
+                      "改控制权：serial_control(action=\"ai\") 或点页面上的控制权开关",
                       "查看当前状态：serial_status"],
             )
     else:
-        # 安全规则 1：人类命令永远优先，AI 托管立即让位。
-        # 时长和网页走同一个偏好（否则 CLI 发命令是 10 秒、页面发是 5 秒，用户会懵）
-        try:
-            from .uiprefs import read_prefs
-            hold = float(read_prefs(paths).get("human_hold_seconds") or 10)
-        except Exception:
-            hold = 10.0
-        state.note_human_command(hold_s=hold)
+        # 2026-11-14 用户**取消**了"人类发命令 = 自动临时接管"（原 1.44）：
+        # 人自己发一条命令不代表要把控制权抢过去；选了「AI 托管」就该保持。
+        # 这里是原来调 `note_human_command()` 的位置，现在**不动控制权**。
+        pass
 
     if args.auto:
         engine = RuleEngine(scene.watch_cfg())
