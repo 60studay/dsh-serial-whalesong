@@ -20,6 +20,7 @@ import { initAiChat } from './js/aichat.js';
 import { createCountdown } from './js/countdown.js';
 import { renderGuard } from './js/renderguard.js';
 import { initControlToggle } from './js/controltoggle.js';
+import { filterAlerts, dismissRule, getDismissedTs, setDismissedTs } from './js/alerts.js';
 
 /* 鲸歌网页逻辑 · 收发区 + 规则 + 启动（R2b 第一步之后剩下的部分）。
  * 基础设施在 js/core.js、配色和拖动在 js/layout.js，这里靠 import 用它们。
@@ -45,15 +46,6 @@ var notesRead = null;
 var portChips = null;
 var pendingBox = null;   // 16:45 B1: 待回答问题那一行   // 16:45 B2: 接了的端口那一行
 
-  /* ── 告警条关闭状态（刷新后仍然生效）── */
-  var ALERT_DISMISS_KEY = 'sb.alertDismissedTs';
-  function getDismissedTs() {
-    try { return parseFloat(localStorage.getItem(ALERT_DISMISS_KEY) || '0') || 0; }
-    catch (e) { return 0; }
-  }
-  function setDismissedTs(value) {
-    try { localStorage.setItem(ALERT_DISMISS_KEY, String(value)); } catch (e) { /* 隐私模式忽略 */ }
-  }
   var lastStatus = { control: null, port: null, owner: null, alerts: 0, running: null };
 
   // 回显区行渲染（1.61 搬进 js/console-view.js）：徽章/时间/粘包规则都在那里
@@ -310,13 +302,14 @@ var pendingBox = null;   // 16:45 B1: 待回答问题那一行   // 16:45 B2: �
     // 关闭时把当前时间记进 localStorage，之后 ts 更旧的都不弹；文件本身不删。
     var rawAlerts = data.alerts || [];
     lastAlertsRaw = rawAlerts;
-    var alerts = rawAlerts.filter(function (a) { return (a.ts || 0) > getDismissedTs(); });
+    var alerts = filterAlerts(rawAlerts);
     var bar = $('alertbar');
   var alertbarTimer = null;   // A2：红条自动收起的计时器
     if (alerts.length) {
       var a = alerts[alerts.length - 1];
       $('alertbarText').textContent = '⚠ ' + (a.time || '') + '  规则「' + (a.rule || '?') + '」触发：' +
-        (a.reason || '') + (a.action ? '  → 已执行 ' + a.action : '');
+        (a.reason || '') + (a.action ? '  → 已执行 ' + a.action : '') +
+        ((a.count || 1) > 1 ? '（×' + a.count + '）' : '');
       bar.classList.add('show');
     // A2（用户）：规则触发的红条**挂 5 秒自动收起**，别一直杵在那儿；
     // 状态轨道里那条"告警：<规则名>"记录保留，事后能查。
@@ -578,6 +571,7 @@ var startedOnce = false;
     (lastAlertsRaw || []).forEach(function (a) { latestTs = Math.max(latestTs, a.ts || 0); });
     var nowTs = Date.now() / 1000;
     setDismissedTs(Math.max(latestTs, nowTs));
+    (lastAlertsRaw || []).forEach(function (a) { dismissRule(a.rule, nowTs); });
     if (alertbarTimer) { clearTimeout(alertbarTimer); alertbarTimer = null; }
     $('alertbar').classList.remove('show');
     pushEvent('', '已关闭告警提示（日志仍保留）');
