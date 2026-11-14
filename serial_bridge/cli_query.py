@@ -78,6 +78,15 @@ def cmd_scan(paths, args):
     except Exception:
         pass
 
+    # 16:25：每个口带别名（没有就空）——页面/工具都能显示"车底盘线 · COM7(1-9)"
+    try:
+        from . import port_names
+        for _item in ports:
+            _loc = str(_item.get("location") or "")
+            _item["alias"] = port_names.name_of(paths["runtime_root"], _loc) if _loc else ""
+    except Exception:
+        pass
+
     # A4：场景默认不开放 —— 这里标出「已开放 / 未启用」
     for _item in (scenes or []):
         if isinstance(_item, dict):

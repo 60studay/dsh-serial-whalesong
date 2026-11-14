@@ -96,6 +96,15 @@ def cmd_send(paths, args):
     adhoc_baud = int(getattr(args, "baud", 0) or 0)
     if args.scene:
         scene = _scene(paths, args.scene)
+    elif (not adhoc_com and (_where_location or getattr(args, "location", ""))
+          and cli_forward.scene_for_location(
+              paths, _where_location or str(getattr(args, "location", "") or "").strip())):
+        # 16:25：where/location 命中的位置上有"最近的场景" → **借它的 baud/newline/规则**，
+        # 只把口位置换掉。否则车底盘(38400)会按 115200 发，回包全是乱码。
+        _loc = _where_location or str(getattr(args, "location", "") or "").strip()
+        _borrowed = cli_forward.scene_for_location(paths, _loc)
+        scene = _scene(paths, _borrowed)
+        args.scene = _borrowed                 # 走正常场景路径（含门禁/历史/规则）
     elif adhoc_com or _where_location or getattr(args, "location", ""):
         from .config import Scene
         # 16:15：--where（别名）/ --location（位置）也允许"没有场景"直接发

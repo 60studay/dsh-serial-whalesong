@@ -410,3 +410,16 @@ def _require_reply(data, cfg):
             raise
     raise serial_io.describe_no_response(
         {"device": data.get("port") or "串口"}, cfg)
+
+
+def scene_for_location(paths, location):
+    """where/location 定位到某个位置时，返回"占着这个位置的那个场景"的名字。
+
+    16:25 的漏：`--where 车底盘线` 只换了口，没带场景的 baud/newline →
+    车底盘 38400 却按 115200 发，回包全是乱码。
+    """
+    try:
+        from . import port_history
+        return port_history.scene_at_location(paths["runtime_root"], location)
+    except Exception:
+        return ""

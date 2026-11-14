@@ -28,6 +28,8 @@ register({
               device: { type: 'string' },
               description: { type: 'string' },
               vidPid: { type: 'string' },
+              alias: { type: 'string' },
+              location: { type: 'string' },
             },
           },
         },
@@ -73,7 +75,10 @@ register({
         lines.push('<ports>');
         for (const port of value.ports) {
           const extra = port.vidPid ? `  [${port.vidPid}]` : '';
-          lines.push(`  ${port.device}  ${port.description}${extra}`);
+          // 16:25：显示成「车底盘线 · COM7(1-9)  描述」，口号不再是唯一信息
+          const tag = port.alias ? `${port.alias} · ` : '';
+          const loc = port.location ? `(${port.location})` : '';
+          lines.push(`  ${tag}${port.device}${loc}  ${port.description}${extra}`);
         }
         lines.push('</ports>');
       }

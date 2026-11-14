@@ -155,3 +155,18 @@ def location_for(runtime_root, device):
 
 def port_entry(runtime_root, device):
     return _load(runtime_root)["ports"].get(str(device or "").strip().upper()) or {}
+
+
+def scene_at_location(runtime_root, location):
+    """这个位置上"最近用过的那个场景"（16:25：where 要顺带借用它的波特率/换行）。"""
+    loc = str(location or "").strip()
+    if not loc:
+        return ""
+    best_name, best_at = "", 0
+    for name, record in (_load(runtime_root).get("scenes") or {}).items():
+        if str(record.get("location") or "") != loc:
+            continue
+        at = float(record.get("last_ok_at") or 0)
+        if at >= best_at:
+            best_name, best_at = name, at
+    return best_name
