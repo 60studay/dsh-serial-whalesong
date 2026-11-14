@@ -208,19 +208,19 @@ var pendingBox = null;   // 16:45 B1: 待回答问题那一行   // 16:45 B2: �
     if (shown.owner === 'other' && prevOwner !== 'other') {
       pushEvent('bad', (shown.device || '串口') + ' 被其他程序占用'
         + (shown.since ? '（' + new Date(shown.since * 1000).toLocaleTimeString('zh-CN', { hour12: false }) + ' 起）' : '')
-        + (shown.bypass_suspect ? '；插件这段时间 0 条收发记录，可能有人绕过了插件' : ''));
+        + (shown.bypass_suspect ? '；这段时间插件没有收发记录（可能是别的串口工具，也可能是 AI 的临时脚本）' : ''));
     } else if (shown.owner !== 'other' && prevOwner === 'other') {
       var rel = Number(shown.released_after) || 0;
       var mm = Math.floor(rel / 60);
       var ss = rel % 60;
       pushEvent('', (shown.released_device || '串口') + ' 已释放（占用 '
         + (mm ? mm + ' 分 ' : '') + ss + ' 秒）'
-        + (shown.released_bypass ? '；这段时间插件 0 条记录 → 可能有人绕过了插件' : ''));
+        + (shown.released_bypass ? '；这段时间插件没有收发记录（别的工具或 AI 的临时脚本可能用过）' : ''));
     }
     lastStatus.owner = shown.owner;
     oe.title = (shown.detail || '')
       + (shown.owner === 'other' ? '\n进程名：' + (shown.process_name || '未知（Windows 不提供占用进程名）') : '')
-      + (shown.bypass_suspect ? '\n这段时间插件没有收发记录 —— 可能有人绕过了插件直接开这个口' : '')
+      + (shown.bypass_suspect ? '\n这段时间插件没有收发记录：可能是别的串口工具，也可能是 AI 的临时脚本直接开了这个口' : '')
       + '\n（点一下检测占用）';
     oe.style.cursor = 'pointer';
 
