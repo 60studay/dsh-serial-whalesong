@@ -20,6 +20,27 @@ from .. import io as serial_io
 from .util import parse_hex as _parse_hex
 
 
+def _brief_error(exc):
+    """BridgeError -> one short phrase (<=20 chars). Spec 6: body keeps the user's words."""
+    kind = str(getattr(exc, "kind", "") or "")
+    table = {
+        "port_busy": "端口被占用",
+        "no_device": "端口不存在",
+        "location_changed": "端口位置变了",
+        "no_response": "设备没响应",
+        "ambiguous_device": "分不清用哪个口",
+        "need_port_choice": "等你选一个口",
+        "control_blocked": "控制权不在 AI",
+        "guard_active": "值守中不能收尾",
+        "deadline_exceeded": "超时",
+    }
+    text = table.get(kind)
+    if text:
+        return text
+    msg = str(getattr(exc, "message", "") or "未知原因").split("。")[0]
+    return msg[:20]
+
+
 class SerialMixin(object):
 
     # ── 动作 ────────────────────────────────────────────────────────────────
@@ -221,11 +242,23 @@ class SerialMixin(object):
             cfg["_override_com"] = str(com)
         if baud:
             cfg["baud"] = int(baud)
-        if com or baud:
-            from ..ports import resolve_port as _resolve
-            resolved = _resolve(cfg)
-        else:
-            resolved = self.current_device()
+        try:
+            if com or baud:
+                from ..ports import resolve_port as _resolve
+                resolved = _resolve(cfg)
+            else:
+                resolved = self.current_device()
+        except BridgeError as exc:
+            # 判据 6（对面 00:05 定死）：**解析阶段**就失败的也算"我说了但没发出去"——
+            # 照样留一条 [human→ai]，正文是原话，原因一句话。
+            try:
+                from .. import notes as notes_mod
+                notes_mod.append(self.paths["runtime_root"], self.scene.name,
+                                 "%s（未发出：%s）" % (command, _brief_error(exc)),
+                                 actor="human", target="ai", need="info")
+            except Exception:
+                pass
+            raise
         # 从这里往下是"真的动了硬件"：失败也必须在页面上留一行（1.33 判据 3）
         # Bug 11：hex 模式必须把解析出来的原始字节传下去，
         # 否则 transact 会把 "AA 55" 当成 5 个 ASCII 字符发出去。
@@ -248,13 +281,23 @@ class SerialMixin(object):
             result = serial_io.transact(
                 cfg, resolved["device"], command,
                 raw_bytes=payload_bytes if mode == "hex" else None)
-        except BridgeError:
+        except BridgeError as exc:
             # 失败帧：只在"真的尝试过"之后才推（换行/占用的错误也得让用户看见）
             frame = self.loop._push_frame(
                 command, "", "", 0, source if source != "web" else ("web" if from_page else "external"),
                 str(resolved.get("device") or ""))
             if isinstance(frame, dict):
                 frame["note"] = "发送失败"
+            # 2026-11-15 00:05（对面定死的判据 6）：**设备**发送失败时也要留一条话给 AI，
+            # 正文是用户原话，失败原因收成一句、≤20 字放括号里。
+            # 以前这条路径根本不写 note（所以用户"说了话但 AI 不知道"，也查不到记录）。
+            try:
+                from .. import notes as notes_mod
+                notes_mod.append(self.paths["runtime_root"], self.scene.name,
+                                 "%s（未发出：%s）" % (command, _brief_error(exc)),
+                                 actor="human", target="ai", need="info")
+            except Exception:
+                pass
             raise
         finally:
             self.loop.port_lock.release()
