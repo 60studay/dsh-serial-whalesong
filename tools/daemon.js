@@ -8,8 +8,7 @@ export function register({ register, runCli, sceneParam, logRoot }) {
 // ── serial_daemon ──────────────────────────────────────────────────────────
 register({
   name: 'serial_daemon',
-  description:
-        'Start or stop the resident daemon that holds the port once, so commands stop paying the open/close cost.\nUse it before a multi-step task, and stop it afterwards so a human can use the port.',
+  description: 'Start or stop the resident daemon that holds the port once, so command…',
   parameters: {
     scene: { ...sceneParam, required: true },
     action: { type: 'string', required: true, enum: ['start', 'stop', 'status'] },

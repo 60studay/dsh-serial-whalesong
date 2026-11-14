@@ -13,8 +13,7 @@ export function register({ register, runCli, sceneParam, logRoot }) {
 // ── serial_web ─────────────────────────────────────────────────────────────
 register({
   name: 'serial_web',
-  description:
-        'Open, query, close or reap the visual web UI for a scene and return a clickable URL.\nUse it when the human asks to see the page; opening twice reuses the running instance.',
+  description: 'Open, query, close or reap the visual web UI for a scene and return a…',
   parameters: {
     action: {
       type: 'string',
@@ -30,7 +29,7 @@ register({
     mode: {
       type: 'string',
       enum: ['light', 'watch'],
-      description: 'light (default) does not hold the port; watch holds it to stream continuously.',
+      description: 'light (default) does not hold the port; watch holds it to stream conti…',
     },
     openBrowser: {
       type: 'boolean',
@@ -60,12 +59,10 @@ register({
         reaped: {
           type: 'array',
           items: { type: 'string' },
-          description: 'Scenes whose dead instance state files were deleted (action=reap).',
         },
         kept: {
           type: 'array',
           items: { type: 'string' },
-          description: 'Scenes whose instance is still alive (action=reap).',
         },
         note: { type: 'string' },
       },

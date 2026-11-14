@@ -20,7 +20,6 @@ register({
       properties: {
         ports: {
           type: 'array',
-          description: 'Serial ports detected by pyserial; empty when none is connected.',
           items: {
             type: 'object',
             additionalProperties: false,
@@ -167,48 +166,19 @@ register({
     'Use this instead of writing a serial script; pass `scene`, or `com` + `baud` to talk to a port directly.',
   parameters: {
     scene: { ...sceneParam, required: false,
-      description: 'Scene name (optional). Omit it and give `com` to send without any scenario.' },
-    com: {
-      type: 'string',
-      description: 'Port to use for THIS call only, e.g. "COM10". Overrides the scene and is not saved.',
-    },
-    baud: {
-      type: 'integer',
-      description: 'Baud rate for THIS call only (e.g. 9600 / 115200). Overrides the scene and is not saved.',
-    },
-    command: {
-      type: 'string',
-      required: true,
-      description:
-        'The command text without line ending; the scene config appends its own (default CRLF).',
-    },
-    confirm: {
-      type: 'boolean',
-      description:
-        'Send even if the scene marks this command as dangerous (see the error `dangerous_command`). ' +
-        'Only set it when you are sure — e.g. recovering a module that is stuck.',
-    },
-    autoBaud: {
-      type: 'boolean',
-      description:
-        'Try every common baud rate and use the first one that answers (returns `baud` + evidence). ' +
-        'Use it with an unknown module instead of calling this tool 5 times with different `baud`.',
-    },
-    hold: {
-      type: 'boolean',
-      description:
-        'Keep the port open and reuse it for the next calls on the same com (a session). ' +
-        'Use it for multi-step AT sequences (AT+INIT → AT+INQ → AT+PAIR) — otherwise every call ' +
-        'reopens the port and pulses DTR/RTS. Auto-released after 60s idle; call serial_close to end it now.',
-    },
-    wait: {
-      type: 'boolean',
-      description:
-        'true (default) = wait for the device reply and return it. ' +
-        'false = return as soon as the bytes are out, for batch work: fire many commands, ' +
-        'then read the replies with serial_read. Nothing is lost — the reply is still logged ' +
-        'and kept for /poll.',
-    },
+      description: 'Scene name (optional; use `com` to send without a scene).' },
+    com: { type: 'string', description: 'Port for this call, e.g. COM10 (overrides the scene port).' },
+    baud: { type: 'integer', description: 'Baud for this call, e.g. 115200.' },
+    command: { type: 'string', required: true,
+      description: 'Command text without line ending (the scene appends its own).' },
+    confirm: { type: 'boolean',
+      description: 'Send even if the scene marks it dangerous (kind: dangerous_command).' },
+    autoBaud: { type: 'boolean',
+      description: 'Try common baud rates; returns the one that answered plus evidence.' },
+    hold: { type: 'boolean',
+      description: 'Keep the port open for the next calls (multi-step AT). Auto-released after 60s idle; serial_close ends it now.' },
+    wait: { type: 'boolean',
+      description: 'false = do not wait for the reply (read it later with serial_read); true (default) waits.' },
   },
   output: {
     schema: {
@@ -230,12 +200,10 @@ register({
         baud: { type: 'integer', description: 'Baud rate that answered (autoBaud=true).' },
         hints: {
           type: 'array',
-          description: 'Advice from the bridge (e.g. baud rate looks wrong).',
           items: { type: 'string' },
         },
         baudTried: {
           type: 'array',
-          description: 'Baud rates tried, in order (autoBaud=true).',
           items: {
             type: 'object',
             properties: {
@@ -315,13 +283,12 @@ register({
 // ── serial_read ────────────────────────────────────────────────────────────
 register({
   name: 'serial_read',
-  description:
-        'Read the most recent TX/RX lines the bridge logged for a scene.\nUse it to see what was sent and what came back, including sends you did not wait for.',
+  description: 'Read the most recent TX/RX lines the bridge logged for a scene.\nUse i…',
   parameters: {
     scene: { ...sceneParam, required: true },
     lines: {
       type: 'integer',
-      description: 'How many trailing log lines to return (default 20, max 1000).',
+      description: 'How many trailing log lines to return (default 20, max 1000)',
     },
   },
   output: {
@@ -364,8 +331,7 @@ register({
 // ── serial_info ────────────────────────────────────────────────────────────
 register({
   name: 'serial_info',
-  description:
-        'Show one scene in detail: port, matching rule, baud, line ending, watch config and protocol notes.\nUse it before driving unfamiliar hardware.',
+  description: 'Show one scene in detail: port, matching rule, baud, line ending, watc…',
   parameters: {
     scene: { ...sceneParam, required: true },
   },
@@ -474,7 +440,7 @@ register({
     scene: { ...sceneParam, required: true },
     alerts: {
       type: 'integer',
-      description: 'How many recent alerts to include (default 10, max 100).',
+      description: 'How many recent alerts to include (default 10, max 100)',
     },
   },
   output: {
@@ -489,11 +455,9 @@ register({
         note: { type: 'string' },
         aiMaySend: {
           type: 'boolean',
-          description: 'Whether the AI can send right now. True when state is ai, or when nobody is watching this scene in the web UI.',
         },
         watched: {
           type: 'boolean',
-          description: 'Whether the web UI is currently watching this scene (a live heartbeat).',
         },
         alerts: {
           type: 'array',
@@ -577,8 +541,7 @@ register({
 // ── serial_close ───────────────────────────────────────────────────────────
 register({
   name: 'serial_close',
-  description:
-        'Release a held serial session created with `hold: true`.\nUse it when a multi-step sequence is done so the port is free again.',
+  description: 'Release a held serial session created with `hold: true`.\nUse it when…',
   parameters: {
     com: { type: 'string', required: false, description: 'Port whose session to release; omit to release all.' },
   },

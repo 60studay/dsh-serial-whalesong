@@ -10,15 +10,14 @@ export function register(ctx) {
   // ── serial_say ────────────────────────────────────────────────────────────
   register({
     name: 'serial_say',
-    description:
-          'Say one line to the HUMAN (this never touches the serial port).\nUse it to narrate what you are about to do while a test is running.',
+    description: 'Say one line to the HUMAN (this never touches the serial port).\nUse i…',
     parameters: {
       scene: sceneParam,
       text: { type: 'string', required: true, description: 'What to tell the human (one line).' },
       need: {
         type: 'string',
         enum: ['info', 'action'],
-        description: 'info (default) = just narrate; action = the human must do something (page beeps, highlights the line, asks for a 已完成 click).',
+        description: 'info (default) = just narrate; action = the human must do something (p…',
       },
     },
     output: {
@@ -55,14 +54,13 @@ export function register(ctx) {
   // ── serial_notes ──────────────────────────────────────────────────────────
   register({
     name: 'serial_notes',
-    description:
-          'Read what the human typed for you (this never touches the serial port).\nUse it once per turn during a long test; pass `since` to get only new lines.',
+    description: 'Read what the human typed for you (this never touches the serial port)…',
     parameters: {
       scene: sceneParam,
       since: { type: 'integer', description: 'Only return notes with seq > this (default 0).' },
       target: {
         type: 'string',
-        description: 'Filter by audience: "ai" = for you, "human" = notes meant for humans.',
+        description: 'Filter by audience: "ai" = for you, "human" = notes meant for humans',
       },
     },
     output: {

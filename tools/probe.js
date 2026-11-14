@@ -11,8 +11,7 @@ export function register(ctx) {
 
   register({
     name: 'serial_probe',
-    description:
-          'Identify an unknown device on a port; by default it only listens for a banner.\nUse it before driving unfamiliar hardware; pass `iKnowTheRisk` to also send read-only probes.',
+    description: 'Identify an unknown device on a port; by default it only listens for a…',
     parameters: {
       com: { type: 'string', required: true, description: 'Port to probe, e.g. "COM10".' },
       seconds: { type: 'number', description: 'How long to listen for a banner (default 3).' },

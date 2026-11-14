@@ -14,16 +14,16 @@ register({
     scene: { ...sceneParam, required: true },
     sendEnabled: {
       type: 'boolean',
-      description: 'Turn timed auto-sending on or off. Omit to leave unchanged.',
+      description: 'Turn timed auto-sending on or off',
     },
     checkEnabled: {
       type: 'boolean',
-      description: 'Turn rule evaluation on or off. Omit to leave unchanged.',
+      description: 'Turn rule evaluation on or off',
     },
     checkSource: {
       type: 'string',
       enum: ['watch_only', 'manual_only', 'both'],
-      description: 'Which echoes the rules see. Default watch_only.',
+      description: 'Which echoes the rules see',
     },
     command: { type: 'string', description: 'The command used by timed auto-sending.' },
     intervalMs: { type: 'integer', description: 'Timed auto-send interval in milliseconds.' },
@@ -114,7 +114,6 @@ register({
         changedBy: { type: 'string' },
         selfGranted: {
           type: 'boolean',
-          description: 'true when the AI took control itself with nobody watching the web UI',
         },
         note: { type: 'string' },
       },
