@@ -101,20 +101,29 @@ export function initBgCrop(deps) {
     rect = Object.assign({ x: 0, y: 0, w: 1, h: 1 }, currentCrop || {});
     const src = ($('themeBg').value || '').trim();
     if (img && src) {
+      // **每次打开都重新量真实尺寸**：图已经在页面上加载过时 onload 不会再触发，
+      // 之前就因此用着默认 16/9，导致"左右对、上下不对"（用户 15:2x 抓到的）。
       img.onload = function () {
-        imgAspect = (img.naturalWidth || 16) / (img.naturalHeight || 9);
+        if (img.naturalWidth && img.naturalHeight) {
+          imgAspect = img.naturalWidth / img.naturalHeight;
+        }
         paint();
       };
       if (img.getAttribute('src') !== src) img.setAttribute('src', src);
-      if (img.complete && img.naturalWidth) {
+      if (img.complete && img.naturalWidth && img.naturalHeight) {
         imgAspect = img.naturalWidth / img.naturalHeight;
       }
     }
+    // 用户 15:2x：裁剪别"叠在"外观上看着像在下面 -> 先把外观收起来，裁剪独占前台
+    if ($('themeModal')) $('themeModal').classList.remove('show');
     $('cropModal').classList.add('show');
     setTimeout(paint, 40);
   }
 
-  function close() { $('cropModal').classList.remove('show'); }
+  function close() {
+    $('cropModal').classList.remove('show');
+    if ($('themeModal')) $('themeModal').classList.add('show');   // 关掉裁剪回到外观
+  }
 
   wrap.addEventListener('mousedown', function (ev) {
     const handle = ev.target && ev.target.dataset ? ev.target.dataset.handle : '';
