@@ -4,7 +4,28 @@
  */
 
 export function initNotesRead(deps) {
-  const { $ } = deps;
+  const { $, post, pushEvent, errLine } = deps;
+
+
+  /** 18:30：页面把一句话发给 AI / 记成注释 —— app.js 调的就是这个函数。
+   *  以前 app.js 调 `notesRead.sendTo`，而这里只导出 `paint`，于是必 TypeError。 */
+  function sendTo(target, text) {
+    const body = String(text || '').trim();
+    if (!body) return;
+    post('/notes', { text: body, target: target, actor: 'human' })
+      .then(function (data) {
+        if (!data.ok) {
+          if (pushEvent) pushEvent('bad', '没发出去：' + (errLine ? errLine(data.error) : ''));
+          return;
+        }
+        if (pushEvent) {
+          pushEvent('', (target === 'ai' ? '💬→AI ' : '💬注释 ') + body);
+        }
+      })
+      .catch(function (exc) {
+        if (pushEvent) pushEvent('bad', '没发出去：' + ((exc && exc.message) || exc));
+      });
+  }
 
   function paint(data) {
     const box = $('notesReadHint');
@@ -25,5 +46,5 @@ export function initNotesRead(deps) {
     box.hidden = false;
   }
 
-  return { paint };
+  return { paint, sendTo };
 }

@@ -140,3 +140,91 @@
   #controlbar .wait-btn.active {
     border-color: var(--accent); color: #fff; background: var(--accent);
   }
+
+/* ---- 功能必需（不是外观调色）：背景图层 / 裁剪弹窗 / 待回答行 ---- */
+#bgLayer {
+  position: fixed; inset: 0; z-index: -1; overflow: hidden;
+  pointer-events: none; opacity: var(--bg-alpha, 1);
+}
+#bgImg { position: absolute; left: 0; top: 0; display: none; }
+body.has-bg-img #bgImg { display: block; }
+body.has-bg-img::before { display: none; }
+
+.modal.crop-modal { z-index: 300; }
+.crop-wrap {
+  position: relative; width: 100%; aspect-ratio: 16 / 9; max-height: 62vh;
+  overflow: hidden;
+  border: 1px solid var(--line); border-radius: 6px; cursor: crosshair;
+  background: rgba(0, 0, 0, .25);
+}
+.crop-wrap img { position: absolute; left: 0; top: 0; max-width: none; max-height: none; }
+.crop-box {
+  position: absolute; border: 2px solid var(--accent); cursor: move;
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, .45);
+}
+.crop-h {
+  position: absolute; width: 14px; height: 14px; border-radius: 3px;
+  background: var(--accent); border: 2px solid #fff;
+}
+.crop-h.nw { left: -8px; top: -8px; cursor: nwse-resize; }
+.crop-h.ne { right: -8px; top: -8px; cursor: nesw-resize; }
+.crop-h.sw { left: -8px; bottom: -8px; cursor: nesw-resize; }
+.crop-h.se { right: -8px; bottom: -8px; cursor: nwse-resize; }
+.crop-zoom { margin-left: 8px; color: var(--accent); }
+
+.pending-row { display: flex; align-items: center; gap: 8px; }
+.pending-row[hidden] { display: none; }
+#btnExtend { font-size: 12px; padding: 2px 10px; }
+
+/* 「接了的」chips 的字：和「等待」同系，但灰一档（用户 15:3x） */
+:root[data-theme="dark"] #portChips .port-chip,
+:root[data-theme="dark"] #portChips .port-chips-label { color: #d6d6d6; }
+:root[data-theme="light"] #portChips .port-chip,
+:root[data-theme="light"] #portChips .port-chips-label { color: #3a3a3a; }
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) #portChips .port-chip,
+  :root:not([data-theme="dark"]) #portChips .port-chips-label { color: #3a3a3a; }
+}
+
+.modal.crop-modal { z-index: 300; }
+.crop-box {
+  position: absolute; border: 2px solid var(--accent); cursor: move;
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, .45);
+}
+.crop-h {
+  position: absolute; width: 14px; height: 14px; border-radius: 3px;
+  background: var(--accent); border: 2px solid #fff;
+}
+.crop-h.nw { left: -8px; top: -8px; cursor: nwse-resize; }
+.crop-h.ne { right: -8px; top: -8px; cursor: nesw-resize; }
+.crop-h.sw { left: -8px; bottom: -8px; cursor: nesw-resize; }
+.crop-h.se { right: -8px; bottom: -8px; cursor: nwse-resize; }
+.crop-zoom { margin-left: 8px; color: var(--accent); }
+
+
+#controlbar .wait-btn:hover { color: var(--accent); border-color: var(--accent); }
+#controlbar .wait-btn.active { color: #fff; background: var(--accent); }
+
+/* 待回答那一行：提示文字 + 「再等等」按钮并排 */
+.pending-row { display: flex; align-items: center; gap: 8px; }
+.pending-row[hidden] { display: none; }
+.pending-question { flex: 1; margin: 0; padding: 4px 8px;
+  border: 1px solid var(--accent); border-radius: 4px; color: var(--accent); font-size: 12px; }
+.pending-question.expired { border-color: var(--muted); color: var(--muted); }
+#btnExtend { font-size: 12px; padding: 2px 10px; }
+
+
+/* 浅色（白天）模式：反色，用近黑字，描边也反过来 */
+:root[data-theme="light"] #controlbar .wait-btn {
+  color: #111; border-color: color-mix(in srgb, var(--line) 80%, #000 20%);
+  text-shadow: 0 1px 1px rgba(255, 255, 255, .9);
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) #controlbar .wait-btn {
+    color: #111; border-color: color-mix(in srgb, var(--line) 80%, #000 20%);
+    text-shadow: 0 1px 1px rgba(255, 255, 255, .9);
+  }
+}
+
+#controlbar .wait-btn.active { color: #fff; background: var(--pill-ai-bg);
+  border-color: var(--pill-ai-bg); text-shadow: none; }

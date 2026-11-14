@@ -659,7 +659,7 @@ var startedOnce = false;
   const notes = initNotes({ $, post, api, pushEvent, errLine, pushEventRaw });
   initComposer({ $, post, pushEvent, errLine });
   initSceneGate({ $, api, post, pushEvent, errLine });
-  notesRead = initNotesRead({ $ });
+  notesRead = initNotesRead({ $: $, post: post, pushEvent: pushEvent, errLine: errLine });
   portChips = initPortChips({ $, pushEvent }); pendingBox = initPending({ $, post, pushEvent, errLine });
   countdown = createCountdown({
     getState: function () { return { control: lastState && lastState.control, until: controlUntil }; },
