@@ -277,3 +277,8 @@ body.has-bg-img::before { display: none; }
 /* 16:6x：更早的问题按钮变灰（文字留着，不删） */
 .ai-chat-row.stale { opacity: .5; border-left-color: var(--line); }
 .ai-chat-row.stale .ai-chat-option { cursor: default; }
+
+/* 2026-11-14：对话区空的时候给一行提示（以前整块 hidden，用户以为功能没了） */
+.ai-chat-empty { color: var(--muted); font-size: 12px; padding: 4px 8px; }
+/* 较早的消息：标灰、不打 ⚠（它不是"现在等你回答"） */
+.ai-chat-row.old { opacity: .5; border-left-color: var(--line); }

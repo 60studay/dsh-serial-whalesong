@@ -22,13 +22,44 @@ export function initAiChat(deps) {
   let timer = null;
   const answered = {};
 
+  // 2026-11-14 用户："输入框下面应该是你和我通讯的地方，我不知道是哪一步没的" ——
+  // 那块一直在，只是**没有消息时整块是 hidden**，看起来像被删了。
+  // 现在：始终占位，空的时候给一行提示，告诉他这里就是对话区。
+  const EMPTY_HINT = '这里是你和我的对话：我发给你的话、带选项的问题都会出现在这里。';
+  // 超过这个时长的旧消息标灰（不是删掉）：16~17 点那些已经聊完的问题
+  // 还顶在最上面、带 ⚠ 和灰按钮，看起来像"当前在等你回答"。
+  const OLD_S = 10 * 60;
+
+  function ensurePlaceholder() {
+    if (box.querySelector('.ai-chat-row')) {
+      const hint = box.querySelector('.ai-chat-empty');
+      if (hint) hint.remove();
+      return;
+    }
+    if (box.querySelector('.ai-chat-empty')) return;
+    const hint = document.createElement('div');
+    hint.className = 'ai-chat-empty';
+    hint.textContent = EMPTY_HINT;
+    box.appendChild(hint);
+  }
+
+  function isOld(note) {
+    const ts = Number(note && note.ts);
+    if (!ts || !isFinite(ts)) return false;
+    return (Date.now() / 1000 - ts) > OLD_S;
+  }
+
   function bubble(note) {
     const row = document.createElement('div');
     row.className = 'ai-chat-row';
+    const old = isOld(note);
+    if (old) row.classList.add('old');
 
     const text = document.createElement('span');
     text.className = 'ai-chat-text';
-    text.textContent = (note.need === 'action' ? '⚠ ' : '') + (note.text || '');
+    // 旧消息不再打 ⚠（它不是"现在等你回答"），只留文字
+    text.textContent = (note.need === 'action' && !old ? '⚠ ' : '') +
+      (note.text || '') + (old ? '（较早）' : '');
     row.appendChild(text);
 
     (note.options || []).forEach(function (option) {
@@ -36,7 +67,7 @@ export function initAiChat(deps) {
       btn.type = 'button';
       btn.className = 'ai-chat-option';
       btn.textContent = option;
-      if (answered[note.seq]) btn.disabled = true;
+      if (answered[note.seq] || old) btn.disabled = true;
       btn.addEventListener('click', function () {
         // 16:3x（用户）：点选项 = 把这句话**放进输入框**，跟点「接了的」chip 一样；
         // 不替用户直接回话（他可能还想改一改再说）。
@@ -53,13 +84,14 @@ export function initAiChat(deps) {
       row.appendChild(btn);
     });
 
-    rows.push({ el: row, hasOptions: Boolean((note.options || []).length) });
+    rows.push({ el: row, hasOptions: Boolean((note.options || []).length) && !old });
     box.appendChild(row);
     while (box.children.length > 5) {
       box.removeChild(box.firstChild);
       rows.shift();
     }
     box.hidden = false;
+    ensurePlaceholder();
     refreshValidity();
   }
 
@@ -92,7 +124,8 @@ export function initAiChat(deps) {
   }
 
   poll();
-  timer = setInterval(function () { poll(); refreshValidity(); }, 2500);
+  ensurePlaceholder();
+  timer = setInterval(function () { poll(); refreshValidity(); ensurePlaceholder(); }, 2500);
   return {
     poll: poll,
     stop: function () { if (timer) clearInterval(timer); timer = null; },
