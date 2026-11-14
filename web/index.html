@@ -90,7 +90,6 @@
         <option value="device" selected>设备</option>
         <option value="ai">发给 AI</option>
         <option value="human">注释</option>
-        <option value="wait">等待</option>
       </select>
       <button id="sendBtn">发送</button>
     </div>
@@ -106,6 +105,9 @@
       <button id="controlstate" type="button" data-state="human"
               role="switch" aria-checked="true" title="点一下切换：人类接管 ⇄ AI 托管">人工</button>
       <!-- 1.23：常显解释改成角标，悬停/聚焦/点击展开（文案由 app.js 按当前状态写进 data-tip） -->
+      <!-- 16:55：等待不是"发给谁"，是"让 AI 停手"，所以它跟控制权放一起，点一下就开始 -->
+      <button id="waitBtn" type="button" class="wait-btn"
+              title="点一下：让 AI 停手 60 秒（再点一次提前结束）">等待</button>
       <span id="controlhint" class="tip" tabindex="0" role="note"
             aria-label="人工控制：AI 不能发命令，你可以直接用串口助手"></span>
 

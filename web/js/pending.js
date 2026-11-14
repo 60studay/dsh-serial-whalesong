@@ -43,9 +43,33 @@ export function initPending(deps) {
   let waitState = null;
   let waitTimer = null;
 
+  const btn = $('waitBtn');
+  if (btn) {
+    btn.addEventListener('click', function () {
+      const active = Boolean(waitState);
+      post('/user-wait', active ? { action: 'stop' } : { seconds: 60, note: '等我一下' })
+        .then(function (data) {
+          if (!data.ok) { pushEvent('bad', '操作失败：' + errLine(data.error)); return; }
+          if (active) {
+            waitState = null;
+            pushEvent('', '已结束等待，AI 可以继续');
+          } else {
+            waitState = data.user_wait || null;
+            pushEvent('', '开始等待（60 秒）—— AI 期间什么都不做');
+          }
+          paintWait();
+        });
+    });
+  }
+
   function paintWait() {
     const box2 = $('userWaitLine');
     if (!box2) return;
+    const btn2 = $('waitBtn');
+    if (btn2) {
+      btn2.classList.toggle('active', Boolean(waitState));
+      btn2.textContent = waitState ? ('等待中 ' + waitState.seconds_left + 's') : '等待';
+    }
     if (!waitState) { box2.hidden = true; return; }
     box2.hidden = false;
     box2.textContent = '⏳ 等待中：还有 ' + waitState.seconds_left + ' 秒（AI 什么都不做）  · 点这里提前结束';
@@ -56,6 +80,8 @@ export function initPending(deps) {
     waitState.seconds_left = Math.max(0, (waitState.seconds_left || 0) - 1);
     if (waitState.seconds_left <= 0) { waitState = null; }
     paintWait();
+    const btn3 = $('waitBtn');
+    if (btn3) btn3.textContent = waitState ? ('等待中 ' + waitState.seconds_left + 's') : '等待';
   }
 
   function renderWait(data) {
