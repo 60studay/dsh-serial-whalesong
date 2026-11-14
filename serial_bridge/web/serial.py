@@ -122,7 +122,7 @@ class SerialMixin(object):
                 })
                 # 收发区也要留一行：用户盯的是那块，只有状态轨道不够（对面 1.33 判据 3）
                 self.loop._push_frame(command, "", "", 0,
-                                      source if source != "web" else "external",
+                                      source if source != "web" else ("web" if from_page else "external"),
                                       self._frame_port())
                 raise BridgeError(
                     "control_blocked",
@@ -173,7 +173,7 @@ class SerialMixin(object):
                 self.loop._manual_until = self._manual_until
                 if source != "web" or not from_page:
                     self.loop._push_frame(command, "", "", 0,
-                                          source if source != "web" else "external",
+                                          source if source != "web" else ("web" if from_page else "external"),
                                           self._frame_port())
                 if self.mode == "watch":
                     return {"ok": True, "accepted": True, "mode": self.mode,
@@ -240,7 +240,7 @@ class SerialMixin(object):
         except BridgeError:
             # 失败帧：只在"真的尝试过"之后才推（换行/占用的错误也得让用户看见）
             frame = self.loop._push_frame(
-                command, "", "", 0, source if source != "web" else "external",
+                command, "", "", 0, source if source != "web" else ("web" if from_page else "external"),
                 str(resolved.get("device") or ""))
             if isinstance(frame, dict):
                 frame["note"] = "发送失败"
