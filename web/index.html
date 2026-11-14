@@ -86,6 +86,18 @@
     <!-- 纵向拖拽条：往上拖 = 输入框变高（想写长命令时用） -->
     <div id="hsplit" title="上下拖动改变输入区高度（双击恢复默认）"></div>
     <div class="composer">
+    <div id="controlbar" class="in-composer">
+      <span class="hint">控制权</span>
+      <!-- 1.112：状态本身就是开关（点一下切换人类/AI），省掉两个按钮 -->
+      <button id="controlstate" type="button" data-state="human"
+              role="switch" aria-checked="true" title="点一下切换：人类接管 ⇄ AI 托管">人工</button>
+      <!-- 1.23：常显解释改成角标，悬停/聚焦/点击展开（文案由 app.js 按当前状态写进 data-tip） -->
+      <span id="controlhint" class="tip" tabindex="0" role="note"
+            aria-label="人工控制：AI 不能发命令，你可以直接用串口助手"></span>
+
+      <!-- 1.100 人机传话：绝不走串口，只进状态轨道 -->
+
+    </div>
       <textarea id="cmd" rows="1" placeholder="输入指令，回车发送（Shift+回车换行）" autocomplete="off"></textarea>
       <select id="sendTo" title="这句话发给谁">
         <option value="device" selected>设备</option>
@@ -98,22 +110,6 @@
       <div id="aiChat" class="ai-chat" hidden></div>
       <div id="portChips" class="port-chips" hidden></div>
       <div id="notesReadHint" class="notes-read-hint" hidden></div>
-      <div id="userWaitLine" class="user-wait-line" hidden></div>
-    </div>
-    <div id="controlbar">
-      <span class="hint">控制权</span>
-      <!-- 1.112：状态本身就是开关（点一下切换人类/AI），省掉两个按钮 -->
-      <button id="controlstate" type="button" data-state="human"
-              role="switch" aria-checked="true" title="点一下切换：人类接管 ⇄ AI 托管">人工</button>
-      <!-- 1.23：常显解释改成角标，悬停/聚焦/点击展开（文案由 app.js 按当前状态写进 data-tip） -->
-      <!-- 16:55：等待不是"发给谁"，是"让 AI 停手"，所以它跟控制权放一起，点一下就开始 -->
-      <button id="waitBtn" type="button" class="wait-btn"
-              title="点一下：让 AI 停手 60 秒（再点一次提前结束）">等待</button>
-      <span id="controlhint" class="tip" tabindex="0" role="note"
-            aria-label="人工控制：AI 不能发命令，你可以直接用串口助手"></span>
-
-      <!-- 1.100 人机传话：绝不走串口，只进状态轨道 -->
-
     </div>
     </div>
 

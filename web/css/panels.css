@@ -264,3 +264,12 @@ body.has-bg-img::before { display: none; }
 .notes-read-hint.live  { color: #35e07f; }
 .notes-read-hint.warm  { color: #ffc042; }
 .notes-read-hint.stale { color: #a9b0b8; }
+
+/* 16:5x（用户）：控制权挪进输入行，放在文字框**前面**；等待按钮取消，
+   改由「人类接管」表达（接管 = AI 停手，且不会自动结束）。 */
+.composer #controlbar.in-composer {
+  display: flex; align-items: center; gap: 6px;
+  margin: 0 8px 0 0; flex: 0 0 auto;
+}
+.composer #controlbar.in-composer .hint { display: none; }   /* 省地方，灯自己说话 */
+#controlstate { white-space: nowrap; }
