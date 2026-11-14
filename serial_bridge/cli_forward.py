@@ -271,7 +271,10 @@ def send_with_budget(cfg, device, command, budget_s=None, retry_once=False,
     try:
         _root = str((cfg or {}).get("_runtime_root") or "")
         if _root:
-            _url = reuse_session({"runtime_root": _root}, str((cfg or {}).get("com") or ""))
+            # 注意：用**解析后的 device**，不是 cfg["com"] —— 场景靠 match_location 时
+            # cfg 里根本没有 com，之前就是这里拿到空串，复用永远不命中。
+            _url = reuse_session((cfg or {}).get("_paths") or {"runtime_root": _root},
+                                 str(device or ""))
             # 没有会话且开了 keep -> 先起一个（发完保持 keep_ms，下次直接复用）
             if not _url:
                 _keep = int((cfg or {}).get("_keep_ms") or 0)
