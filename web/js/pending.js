@@ -9,14 +9,14 @@
 
 export function initPending(deps) {
   const { $, post, pushEvent, errLine } = deps;
-  const box = $('pendingQuestion');
+  const box = $('pendingQuestion');   // 16:4x：这一行已从页面移除（和对话区重复）
   const row = $('pendingRow');
-  if (!box) return null;
 
   let timer = null;
   let state = null;
 
   function paintText() {
+    if (!box) return;              // 没有那一行就只渲染「等待中」
     if (!state) {
       box.hidden = true;
       if (row) row.hidden = true;
@@ -35,7 +35,7 @@ export function initPending(deps) {
   }
 
   function tick() {
-    if (!state) return;
+    if (!state || !box) return;
     if (state.expired) return;
     state.seconds_left = Math.max(0, (state.seconds_left || 0) - 1);
     if (state.seconds_left === 0) state.expired = true;
