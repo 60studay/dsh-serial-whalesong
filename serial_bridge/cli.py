@@ -143,18 +143,48 @@ def cmd_scene_enable(paths, args):
                 "note": ("已开放，可以用它发命令了" if on else "已关闭")})
 
 
+def cmd_port_name(paths, args):
+    """给位置起名/改名，或列出（15:45 第 2 条）。"""
+    from . import port_names
+    location = str(getattr(args, "location", "") or "").strip()
+    name = str(getattr(args, "name", "") or "").strip()
+    if location:
+        port_names.rename(paths["runtime_root"], location, name)
+        return _ok({"location": location, "alias": name,
+                    "all": port_names.load(paths["runtime_root"])})
+    return _ok({"all": port_names.load(paths["runtime_root"])})
+
+
 def cmd_send(paths, args):
     # 1.35：**场景可省**。只给 --com 时造一个临时场景，用完就丢 ——
     # 场景是"长期配置"，不该是"入场券"（对面 14:30 的判据）。
+    # 16:15：where 只收别名（口号请用 com）；解析成位置后再由 match_location 认口
+    _where = str(getattr(args, "where", "") or "").strip()
+    if _where:
+        from . import port_names
+        _loc = port_names.location_of(paths["runtime_root"], _where)
+        if not (len(_loc.split("-")) >= 1 and _loc):
+            raise BridgeError(
+                "config",
+                "where=%s 不是已登记的别名。" % _where,
+                hint=["别名在 state/port-names.json 里；先给它起名：send --location 1-9 --name 车底盘线",
+                      "要按口号发请用 --com COM7"])
+        adhoc_com = ""
+        _where_location = _loc
+    else:
+        _where_location = ""
     adhoc_com = str(getattr(args, "com", "") or "").strip()
     adhoc_baud = int(getattr(args, "baud", 0) or 0)
     if args.scene:
         scene = _scene(paths, args.scene)
-    elif adhoc_com:
+    elif adhoc_com or _where_location or getattr(args, "location", ""):
         from .config import Scene
+        # 16:15：--where（别名）/ --location（位置）也允许"没有场景"直接发
+        _loc = _where_location or str(getattr(args, "location", "") or "").strip()
         scene = Scene("(临时)", "", {
             "com": adhoc_com, "baud": adhoc_baud or 115200,
             "newline": "\r\n", "match": "", "match_vid_pid": "",
+            "match_location": _loc,
         })
     else:
         raise BridgeError(
@@ -168,6 +198,11 @@ def cmd_send(paths, args):
     if args.scene:
         from . import scene_gate
         scene_gate.require(paths["runtime_root"], scene.name)
+    if getattr(args, "name", "") and getattr(args, "location", ""):
+        from . import port_names
+        port_names.rename(paths["runtime_root"], args.location, args.name)
+        return _ok({"location": args.location, "alias": args.name,
+                    "note": "已记住：%s -> %s" % (args.location, args.name)})
     cfg = dict(scene.cfg)
     # L1：让 registry 记下"这个口是谁在用、为什么用"
     cfg["_scene"] = scene.name
@@ -175,6 +210,9 @@ def cmd_send(paths, args):
     cfg["_command"] = args.command          # diag 用：判断是不是 AT 类命令
     cfg["_reason"] = "tool" if str(getattr(args, "actor", "") or "").lower() == "ai" else "cli"
     # 1.38：临时覆盖 com/baud，**不写回配置**
+    if _where_location or getattr(args, "location", ""):
+        cfg["match_location"] = _where_location or str(args.location).strip()
+        cfg.pop("_override_com", None)
     if adhoc_com:
         # 23:20 组 1：显式给 com = 用户指名道姓，**不要再拿场景的位置去拦**
         cfg["_explicit_com"] = True
@@ -572,6 +610,11 @@ def build_parser():
     delete.add_argument("--force", action="store_true")
     delete.set_defaults(func=cli_misc.cmd_scene_delete)
 
+    pname = sub.add_parser("port-name", help="给 USB 位置起名（别名），或列出已有别名")
+    pname.add_argument("--location", default="")
+    pname.add_argument("--name", default="")
+    pname.set_defaults(func=cmd_port_name)
+
     create = sub.add_parser("scene-create", help="新建一个场景（AI/用户都能用）")
     create.add_argument("--scene", required=True)
     create.add_argument("--baud", type=int, required=True)
@@ -612,6 +655,12 @@ def build_parser():
     send.add_argument("--command", required=True)
     send.add_argument("--as", dest="actor", default="human", choices=["human", "ai"])
     send.add_argument("--auto", action="store_true", help="按自动命令处理，强制白名单检查")
+    send.add_argument("--location", default="",
+                      help="按 USB 位置定位（如 1-9，插拔不变）")
+    send.add_argument("--where", default="",
+                      help="按**别名**定位（如 车底盘线）；口号请用 --com")
+    send.add_argument("--name", default="",
+                      help="配合 --location：给这个位置起名（别名）")
     send.add_argument("--send-budget", dest="send_budget", type=float, default=0.0,
                       help="单次发送总预算（秒，默认 3.0；超时立刻报 deadline_exceeded）")
     send.add_argument("--retry-once", dest="retry_once", action="store_true",
@@ -674,6 +723,7 @@ def main(argv=None):
         # 1.100 人机传话（绝不走串口）
         "say": cli_misc.cmd_say,
         "scene-enable": cmd_scene_enable,
+        "port-name": cmd_port_name,
         "scene-create": cli_misc.cmd_scene_create,
         "scene-update": cli_misc.cmd_scene_update,
         "scene-delete": cli_misc.cmd_scene_delete,
