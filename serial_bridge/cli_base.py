@@ -105,7 +105,44 @@ def _emit(data):
     sys.stdout.flush()
 
 
+def _guard_refuse(paths, action, by=""):
+    """值守期间拒绝"收尾类"调用（关串口 / 关网页 / 停监视 / 停管家）。
+
+    只有两种情况放行：调用方明确 `by="human"`（页面按钮 / 用户命令行），或值守已到期。
+    `guard.refuse()` 返回的是带英文 why / should_do 的 BridgeError，直接抛。
+    """
+    if str(by or "").strip().lower() == "human":
+        return
+    from . import guard
+    err = guard.refuse(paths["runtime_root"], action)
+    if err is not None:
+        raise err
+
+
+def _guard_stop(paths, args, action):
+    """给"带 action 的子命令"用的一行式值守检查（stop 才拦）。"""
+    if str(getattr(args, "action", "") or "").strip() == "stop":
+        _guard_refuse(paths, action, getattr(args, "by", ""))
+
+
+def _guard_brief(paths):
+    """值守中：每次工具返回都带一句"你现在该干什么"（用户/对面 23:20 的要求）。"""
+    try:
+        from . import guard
+        return guard.brief(paths["runtime_root"])
+    except Exception:
+        return {"active": False}
+
+
 def _ok(data):
+    # 值守期间任何工具返回都附一段 guard（不依赖模型记性）
+    try:
+        brief = _guard_brief(_paths())
+        if brief.get("active") and isinstance(data, dict):
+            data = dict(data)
+            data["guard"] = brief
+    except Exception:
+        pass
     _emit({"ok": True, "data": data})
     return 0
 

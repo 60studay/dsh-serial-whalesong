@@ -124,6 +124,19 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin):
         return cfg
 
 
+    def guard_action(self, action, minutes=30):
+        """值守开关（页面按钮走这里）。人点的，一律 by=human。
+
+        action: start / extend（续 N 分钟）/ stop
+        """
+        from . import guard
+
+        root = self.paths["runtime_root"]
+        action = str(action or "start").strip().lower()
+        if action in ("stop", "end"):
+            return {"ok": True, "guard": guard.stop(root, "human")}
+        return {"ok": True, "guard": guard.start(root, int(minutes or 30), "human")}
+
     def current_device(self):
         """**status 和 send 共用这一套解析**（1.105）。
 
@@ -535,6 +548,9 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin):
             "resume_port": self.resume_port,
             "reconnect": self.reconnect,
             "select_port": self.select_port,
+            # 2026-11-14：值守（对面 23:20 第 1 件）
+            "guard_action": self.guard_action,
+            "runtime_root": lambda: self.paths["runtime_root"],
             "add_note": self.add_note,
             "scene_gate_state": self.scene_gate_state,
             "set_scene_gate": self.set_scene_gate,

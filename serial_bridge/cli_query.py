@@ -163,6 +163,14 @@ def cmd_read(paths, args):
     })
 
 
+def _guard_view(paths):
+    try:
+        from . import guard
+        return guard.view(paths["runtime_root"])
+    except Exception:
+        return {"active": False}
+
+
 def _notes_last_read_at(paths):
     try:
         from . import notes
@@ -292,6 +300,8 @@ def cmd_status(paths, args):
         # 直接塞进 status —— 任何 AI 只要调一次 status 就能看见，不用靠人再催一遍。
         "human_said": _unread_from_human(paths, scene.name),
         "transport": transport_info,
+        # 值守状态（对面 23:20：/status.guard）
+        "guard": _guard_view(paths),
         "alerts": state.read_alerts(args.alerts),
         "alerts_path": state.alerts_path,
     })

@@ -107,7 +107,14 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 body, content_type = asset
                 return self._send(200, body, content_type)
             if path == "/status":
-                return self._json(self.ctx["status"]())
+                data = self.ctx["status"]()
+                # 值守状态（对面 23:20：/status.guard）；页面据此显示"值守中 还剩 N 分"
+                try:
+                    from . import guard
+                    data["guard"] = guard.view(self.ctx["runtime_root"]())
+                except Exception:
+                    data["guard"] = {"active": False}
+                return self._json(data)
             # 外观（2.2）：背景图 / 不透明度 / 主色。运行期状态，存在 .runtime/ui-theme.json
             if path == "/theme":
                 # tokens：公开的变量清单，写皮肤的人照着改（也是"接口"的一部分）
@@ -311,6 +318,11 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 return self._json(self.ctx["clear_alerts"]())
             if path == "/port/resume":
                 return self._json(self.ctx["resume_port"]())
+            if path == "/guard":
+                # action: start / stop / extend；minutes 默认 30。人点的，一律 by=human。
+                return self._json(self.ctx["guard_action"](
+                    str(body.get("action") or "start"),
+                    int(body.get("minutes") or 30)))
             if path == "/reconnect":
                 return self._json(self.ctx["reconnect"](
                     str(body.get("com") or ""), int(body.get("baud") or 0)))

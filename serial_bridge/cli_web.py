@@ -11,7 +11,7 @@
 弹窗只有三个来源（见 `cmd_webctl` 里的注释），改这里之前先读那段。
 """
 
-from .cli_base import _coerce, _ok
+from .cli_base import _coerce, _guard_refuse, _ok
 from .config import list_scenes
 from .errors import BridgeError
 from . import uiprefs
@@ -42,6 +42,8 @@ def cmd_webctl(paths, args):
     # 其余动作先顺手扫一遍：死掉的实例文件留着会让人以为"还在跑"。
     # 没有实例文件时这一步是空转（只是 listdir），不给调用方增加可见延迟。
     web_service.reap_dead(paths)
+    if action == "close":
+        _guard_refuse(paths, "close the web page", getattr(args, "by", ""))
 
     scene = (args.scene or "").strip() or _default_scene(paths)
     if action == "open":

@@ -11,7 +11,7 @@ import time
 
 from . import io as serial_io
 from . import session as session_mod
-from .cli_base import _coerce, _ok, _scene
+from .cli_base import _coerce, _guard_refuse, _ok, _scene
 from .log import Logger
 from .cli_forward import _session_http
 from .errors import BridgeError
@@ -80,6 +80,7 @@ def cmd_loopback(paths, args):
 
 def cmd_close(paths, args):
     """释放串口会话（serial_close）。没有会话也算成功 —— 幂等。"""
+    _guard_refuse(paths, "close the serial port", getattr(args, "by", ""))
     com = str(getattr(args, "com", "") or "").strip()
     if not com:
         # 不带 com：把所有会话都关掉
@@ -122,6 +123,8 @@ def cmd_watch(paths, args):
     scene = _scene(paths, args.scene)
     state = SharedState(paths["runtime_root"], scene.name)
 
+    if args.action == "stop":
+        _guard_refuse(paths, "stop the watch", getattr(args, "by", ""))
     if args.action == "status":
         current = state.read()
         return _ok({

@@ -115,3 +115,45 @@ export function initSidebar(opts) {
     });
   });
 }
+
+
+/* 值守按钮（2026-11-14）：点一下开始 30 分钟值守，再点结束。
+ * 值守期间 AI 调 serial_close / webctl close / watch stop / daemon stop 都会被拒，
+ * 每次工具返回还会带一句 your_job（见 serial_bridge/guard.py）。 */
+(function () {
+  var btn = document.getElementById('guardBtn');
+  if (!btn) return;
+  var info = { active: false, minutes_left: 0 };
+
+  function paint() {
+    btn.textContent = info.active ? ('结束值守（剩 ' + info.minutes_left + ' 分）') : '开始值守';
+    btn.classList.toggle('on', !!info.active);
+  }
+
+  function apply(data) {
+    var g = (data && (data.guard || (data.data && data.data.guard))) || null;
+    if (g && typeof g.active === 'boolean') {
+      info.active = g.active;
+      info.minutes_left = g.minutes_left || 0;
+      paint();
+    }
+  }
+
+  function poll() {
+    fetch('/status').then(function (r) { return r.json(); })
+      .then(apply).catch(function () {});
+  }
+
+  btn.addEventListener('click', function () {
+    var body = { action: info.active ? 'stop' : 'start', minutes: 30 };
+    fetch('/guard', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }).then(function (r) { return r.json(); }).then(apply).catch(function () {});
+  });
+
+  paint();
+  poll();
+  setInterval(poll, 5000);
+})();

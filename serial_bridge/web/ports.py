@@ -202,6 +202,21 @@ class PortMixin(object):
         result = cli_misc.cmd_scene_create(self.paths, args)
         return result
 
+    def guard_action(self, action, minutes=30):
+        """值守开关（页面按钮 / 脚本都走这里）。人点的，一律按 by=human 放行。
+
+        action: start / stop / extend（extend = 从"现在"再续 minutes 分钟）
+        """
+        from .. import guard
+
+        root = self.paths["runtime_root"]
+        action = str(action or "start").strip().lower()
+        if action in ("stop", "end"):
+            return {"ok": True, "guard": guard.stop(root, "human")}
+        if action == "extend":
+            return {"ok": True, "guard": guard.start(root, minutes, "human")}
+        return {"ok": True, "guard": guard.start(root, minutes, "human")}
+
     def select_port(self, com):
         """选一个物理口（L1）：只改选择，不立刻重开。
 

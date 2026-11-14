@@ -48,7 +48,7 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 from . import cli_forward
 from . import diag
 from . import cli_misc
-from .cli_base import (BASE, Logger, _coerce, _emit, _fail, _ok, _paths,
+from .cli_base import (BASE, Logger, _coerce, _emit, _fail, _guard_refuse, _ok, _paths,
                        _scene, default_log_root)
 # `_default_scene` 是 webctl 的老入口，外部（selfcheck_webctl.py）还在从 cli 导入它
 from .cli_web import _default_scene
@@ -65,7 +65,6 @@ __all__ = ["BASE", "Logger", "build_parser", "main", "default_log_root",
            "cmd_daemon", "cmd_send", "cmd_watch", "_coerce", "_emit", "_fail",
            "_ok", "_paths", "_scene"]
 
-
 def cmd_scene_enable(paths, args):
     """开放/关闭一个场景（A4）。默认不开放，用到才开放。"""
     from . import scene_gate
@@ -74,7 +73,6 @@ def cmd_scene_enable(paths, args):
     return _ok({"scene": args.scene, "enabled": bool(ok and on),
                 "all": scene_gate.enabled(paths["runtime_root"]),
                 "note": ("已开放，可以用它发命令了" if on else "已关闭")})
-
 
 def cmd_port_name(paths, args):
     """给位置起名/改名，或列出（15:45 第 2 条）。"""
@@ -479,6 +477,7 @@ def cmd_send(paths, args):
 
 
 def cmd_daemon(paths, args):
+    _guard_stop(paths, args, "stop the daemon")   # 值守期间不许收尾
     """管家：常驻持有连接的独立进程（start / stop / status）。
 
     start 是幂等的：已经在跑就返回现有 pid，不会起第二个。
@@ -533,6 +532,7 @@ def build_parser():
     loop.add_argument("--scene", default="", help="只用于日志目录与页面归属（可选）")
 
     close = sub.add_parser("close")
+    close.add_argument("--by", default="", help="值守期间：human = 人自己点/自己敲，放行")
     close.add_argument("--com", default="", help="要释放哪个口的会话；省略=全部")
 
     probe_cmd = sub.add_parser("probe-novel", help="陌生设备探测（默认只静听）")
