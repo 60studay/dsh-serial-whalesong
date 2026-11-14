@@ -230,7 +230,12 @@ body.has-bg-img::before { display: none; }
   border-color: var(--pill-ai-bg); text-shadow: none; }
 
 /* 16:2x：输入框下方 = 你我对话的位置（不占状态轨道） */
-.ai-chat { display: flex; flex-direction: column; gap: 4px; margin: 6px 0 2px; }
+.ai-chat {
+  display: flex; flex-direction: column; gap: 4px; margin: 6px 0 2px;
+  /* 用户 16:3x：**高度固定**，容得下一两条就行，更多用滚轮翻 */
+  height: 62px; overflow-y: auto; overscroll-behavior: contain;
+  padding-right: 4px;
+}
 .ai-chat[hidden] { display: none; }
 .ai-chat-row {
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px;

@@ -36,17 +36,17 @@ export function initAiChat(deps) {
       btn.textContent = option;
       if (answered[note.seq]) btn.disabled = true;
       btn.addEventListener('click', function () {
-        if (btn.disabled) return;
-        btn.disabled = true;
-        answered[note.seq] = option;
-        post('/notes', { text: option, target: 'ai', actor: 'human' }).then(function (data) {
-          if (!data.ok) {
-            btn.disabled = false;
-            if (pushEvent) pushEvent('bad', '没回上去：' + (errLine ? errLine(data.error) : ''));
-            return;
-          }
-          row.classList.add('answered');
-        });
+        // 16:3x（用户）：点选项 = 把这句话**放进输入框**，跟点「接了的」chip 一样；
+        // 不替用户直接回话（他可能还想改一改再说）。
+        const input = $('cmd');
+        if (!input) return;
+        input.value = option;
+        input.focus();
+        const sel = $('sendTo');
+        if (sel && sel.value !== 'ai') {
+          sel.value = 'ai';
+          sel.dispatchEvent(new Event('change'));
+        }
       });
       row.appendChild(btn);
     });
