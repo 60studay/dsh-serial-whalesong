@@ -2,5 +2,10 @@
   "baud": 38400,
   "newline": "\r\n",
   "origin": "user",
-  "match_location": "1-9"
+  "match_location": "1-9",
+  "expect": [
+    "OK",
+    "STATE"
+  ],
+  "expect_note": "无线链路会丢包：回包里既没有 OK 也没有 STATE 就当没收到，自动重发一次"
 }

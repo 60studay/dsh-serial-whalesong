@@ -301,6 +301,19 @@ def send_with_budget(cfg, device, command, budget_s=None, retry_once=False,
                 _got = _session_http(_url, "/send", {"text": command, "wait": True}, timeout=15)
                 if _got.get("ok"):
                     _got = adapt_session_result(_got, command, _t0)
+                    # 会话这条路也要认"期望回包"：无线链路丢包时回包里只有 10Hz 上报、
+                    # 没有 STATE/OK，靠这一层补发一次（会话本身没有这个逻辑）。
+                    _markers = [str(m) for m in ((cfg or {}).get("expect") or []) if str(m).strip()]
+                    if _markers and not any(m in (_got.get("response") or "") for m in _markers):
+                        try:
+                            _again = _session_http(_url, "/send",
+                                                   {"text": command, "wait": True}, timeout=15)
+                            if _again.get("ok"):
+                                _again = adapt_session_result(_again, command, time.time())
+                                _got = _again
+                                _got["retried_missing"] = True
+                        except Exception:
+                            pass
                     _got["reused_session"] = True
                     return _got
     except Exception:

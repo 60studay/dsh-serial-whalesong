@@ -242,6 +242,48 @@ def _yield_session_once(cfg, device):
         return 0
 
 
+def _expect_markers(cfg):
+    """场景配置里的"期望回包"标记（`expect`）。
+
+    为什么需要：无线链路会丢包，丢的那一条不是"空回包"，而是**只有 10Hz 上报、
+    没有 `STATE`/`OK`**。原来的重发只认"空/乱码"，所以补不回来
+    （20:0x 实测：无线连发 10 条 P，8/10 带回 STATE，开 retry_once 只到 9/10，
+    因为丢的那条回包里有 `$P/$M`，被当成"收到了"）。
+    现在：场景里写 `"expect": ["OK", "STATE"]`，回包里一个都没命中就**重发一次**
+    （默认开，可用 `expect_retry: false` 关）。
+    """
+    raw = (cfg or {}).get("expect")
+    if isinstance(raw, str):
+        raw = [raw]
+    return [str(item) for item in (raw or []) if str(item).strip()]
+
+
+def _read_window(ser, first_byte_ms, quiet_ms, total_budget_ms):
+    """读一个窗口：等首字节 → 等线路安静。两者都有总预算，刷数据的设备也不会卡死。"""
+    out = b""
+    t0 = time.time()
+    last_byte = None
+    while True:
+        now = time.time()
+        if (now - t0) * 1000 >= total_budget_ms:
+            break
+        chunk = ser.read(256)
+        now = time.time()
+        if chunk:
+            out += chunk
+            last_byte = now
+            if len(out) >= MAX_RX_BYTES:      # 防止刷屏设备把内存吃满
+                break
+            continue
+        if last_byte is None:
+            if (now - t0) * 1000 >= first_byte_ms:
+                break
+        elif (now - last_byte) * 1000 >= quiet_ms:
+            break
+        time.sleep(0.01)
+    return out
+
+
 def _open_with_retry(cfg, device, baud=None, attempts=3, gap_s=0.25,
                      may_yield=False):
     """打开连接，遇到"被占用"时短暂重试。
@@ -317,6 +359,10 @@ def _transact_impl(cfg, device, payload, baud=None, raw_bytes=None):
     quiet_ms = int(cfg.get("quiet_ms", 200))
     gap_ms = int(cfg.get("timeout_read_ms", 500))
     newline = decode_newline(cfg.get("newline"), "\\r\\n")
+    # 总预算：首字节等待 + 静默窗口。
+    # ⚠️ 必须先判预算再读：早期版本把预算检查放在"读到空"的分支里，
+    # 一旦设备**持续刷数据**（实测：STC8G 靶子连发 OK PONG），循环永远不检查 → 卡死 25s。
+    total_budget_ms = first_byte_ms + gap_ms
 
     started = time.time()
     # 丙：先看本进程有没有"保活着的同一个口"，有就直接用它（省一次开合）
@@ -335,32 +381,24 @@ def _transact_impl(cfg, device, payload, baud=None, raw_bytes=None):
         else:
             ser.write(_encode_text(cfg, payload) + newline)
             _flush_tx(ser)
-        out = b""
-        t0 = time.time()
-        last_byte = None
-        # 总预算：首字节等待 + 静默窗口。
-        # ⚠️ 必须先判预算再读：早期版本把预算检查放在"读到空"的分支里，
-        # 一旦设备**持续刷数据**（实测：STC8G 靶子连发 OK PONG），
-        # 循环会一直 continue，预算永远不检查 → 工具卡死 25s 以上。
-        total_budget_ms = first_byte_ms + gap_ms
-        while True:
-            now = time.time()
-            if (now - t0) * 1000 >= total_budget_ms:
-                break
-            chunk = ser.read(256)
-            now = time.time()
-            if chunk:
-                out += chunk
-                last_byte = now
-                if len(out) >= MAX_RX_BYTES:      # 防止刷屏设备把内存吃满
-                    break
-                continue
-            if last_byte is None:
-                if (now - t0) * 1000 >= first_byte_ms:
-                    break
-            elif (now - last_byte) * 1000 >= quiet_ms:
-                break
-            time.sleep(0.01)
+        out = _read_window(ser, first_byte_ms, quiet_ms, total_budget_ms)
+        # 期望回包没出现就重发一次（无线丢包专用，见 _expect_markers）
+        markers = _expect_markers(cfg)
+        retried = False
+        if markers and raw_bytes is None and cfg.get("expect_retry", True):
+            text = _decode_rx(cfg, out)
+            if not any(marker in text for marker in markers):
+                deadline = cfg.get("_deadline")
+                room = (float(deadline) - time.time()) if deadline else None
+                # 预算不够就老实不重发（否则会把 3 秒硬上限顶破）
+                if room is None or room > 1.0:
+                    ser.write(_encode_text(cfg, payload) + newline)
+                    _flush_tx(ser)
+                    again = _read_window(ser, first_byte_ms, quiet_ms, total_budget_ms)
+                    retried = True
+                    if again:
+                        again_text = _decode_rx(cfg, again)
+                        out = again if any(m in again_text for m in markers) else out + again
         keep_ok = True          # 这一条收发正常，句柄值得保活
         return {
             "tx": str(payload),
@@ -370,6 +408,7 @@ def _transact_impl(cfg, device, payload, baud=None, raw_bytes=None):
             "bytes": len(out),
             "elapsed_ms": int((time.time() - started) * 1000),
             "empty": len(out) == 0,
+            "retried_missing": retried,
         }
     except BridgeError:
         raise
