@@ -18,6 +18,14 @@ from ..transport import describe_transport as transport_describe
 from .. import io as serial_io
 
 
+def _notes_last_read_at(paths):
+    try:
+        from .. import notes
+        return float(notes.last_read_at(paths["runtime_root"]) or 0)
+    except Exception:
+        return 0.0
+
+
 class StatusMixin(object):
 
     # ── 状态 ────────────────────────────────────────────────────────────────
@@ -50,6 +58,8 @@ class StatusMixin(object):
             "scene": self.scene.name,
             "mode": self.mode,
             "control": current.get("state"),
+        # 11:50 第 8 件：AI 上次读留言的时间（工作区级，不按场景分）
+        "notes_last_read_at": _notes_last_read_at(self.paths),
             "control_since": current.get("since"),
             "watch": watch_cfg,
             "bauds": BAUD_CHOICES,

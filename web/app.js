@@ -38,6 +38,8 @@ var controlBy = '';
 var countdownTimer = null;
 // 12:50：renderStatus 在初始化之前就会调用它，所以先用占位，晚点再赋值
 var countdown = null;
+// 13:25：同理，renderStatus 会先用到 notesRead（const 后置声明 → TDZ）
+var notesRead = null;
 
   /* ── 告警条关闭状态（刷新后仍然生效）── */
   var ALERT_DISMISS_KEY = 'sb.alertDismissedTs';
@@ -656,7 +658,7 @@ var startedOnce = false;
   const notes = initNotes({ $, post, api, pushEvent, errLine, pushEventRaw });
   initComposer({ $, post, pushEvent, errLine });
   initSceneGate({ $, api, post, pushEvent, errLine });
-  const notesRead = initNotesRead({ $ });
+  notesRead = initNotesRead({ $ });
   countdown = createCountdown({
     getState: function () { return { control: lastState && lastState.control, until: controlUntil }; },
     labelOf: function (control) { return STATE_LABEL[control] || control || ''; },

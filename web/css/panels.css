@@ -76,3 +76,12 @@
   }
   .note-action:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); }
   .note-action.ok { border-color: var(--muted); color: var(--muted); cursor: default; }
+
+  /* 启动期错误横幅：红字，压在最上面，用户截图就能定位 */
+  .boot-error {
+    position: sticky; top: 0; z-index: 99;
+    padding: 8px 12px; margin: 0 0 6px;
+    background: var(--pill-human-bg); color: #fff;
+    font-size: 12px; border-radius: 4px;
+  }
+  .boot-error[hidden] { display: none; }

@@ -13,6 +13,31 @@
   <link rel="stylesheet" href="/css/panels.css">
 </head>
 <body>
+  <div id="bootError" class="boot-error" hidden></div>
+  <script>
+    /* 13:25：启动期错误必须**看得见**。以前 app.js 的 import 阶段失败，页面就停在静态 HTML，
+       用户只能看控制台（他不会看），我们只能猜。
+       现在：任何 error / unhandledrejection 都写到页面顶部一条红字 + 状态轨道。 */
+    window.addEventListener('error', function (event) {
+      try {
+        var box = document.getElementById('bootError');
+        if (!box) return;
+        box.hidden = false;
+        box.textContent = '页面启动失败：' + (event.message || event.error || '未知错误')
+          + (event.filename ? ' @ ' + event.filename.split('/').pop() : '')
+          + (event.lineno ? ':' + event.lineno : '');
+      } catch (_) {}
+    });
+    window.addEventListener('unhandledrejection', function (event) {
+      try {
+        var box = document.getElementById('bootError');
+        if (!box) return;
+        box.hidden = false;
+        box.textContent = '页面有一个未处理的异常：' + (event.reason && event.reason.message ? event.reason.message : event.reason);
+      } catch (_) {}
+    });
+  </script>
+
 <header>
   <!-- 品牌区：图标 + 名字。名字用 span 而不是写死在 h1 里，
        以后出英文版（Whalesong）直接换文字，宽度靠 CSS 自适应，
