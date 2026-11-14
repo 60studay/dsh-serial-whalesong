@@ -243,7 +243,8 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     str(body.get("text") or ""),
                     str(body.get("target") or "human"),
                     str(body.get("actor") or "human"),
-                    str(body.get("need") or "info")))
+                    str(body.get("need") or "info"),
+                    body.get("options")))
             if path == "/send":
                 return self._json(self.ctx["send"](
                     str(body.get("text") or ""),

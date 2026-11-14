@@ -16,6 +16,7 @@ import { initSceneGate } from './js/scenegate.js';
 import { initNotesRead } from './js/notesread.js';
 import { initPortChips } from './js/portchips.js';
 import { initPending } from './js/pending.js';
+import { initAiChat } from './js/aichat.js';
 import { createCountdown } from './js/countdown.js';
 import { renderGuard } from './js/renderguard.js';
 import { initControlToggle } from './js/controltoggle.js';
@@ -661,6 +662,7 @@ var startedOnce = false;
   initSceneGate({ $, api, post, pushEvent, errLine });
   notesRead = initNotesRead({ $: $, post: post, pushEvent: pushEvent, errLine: errLine });
   portChips = initPortChips({ $, pushEvent }); pendingBox = initPending({ $, post, pushEvent, errLine });
+  initAiChat({ $: $, api: api, post: post, pushEvent: pushEvent, errLine: errLine });
   countdown = createCountdown({
     getState: function () { return { control: lastState && lastState.control, until: controlUntil }; },
     labelOf: function (c) { return STATE_LABEL[c] || c || ''; },

@@ -42,7 +42,7 @@ def notes_path(runtime_root, scene):
     return os.path.join(runtime_root, "notes", "%s.jsonl" % safe_name(scene))
 
 
-def append(runtime_root, scene, text, actor="ai", target="human", need="info"):
+def append(runtime_root, scene, text, actor="ai", target="human", need="info", options=None):
     """追加一条。返回落盘后的那条记录（带 seq / ts）。"""
     body = str(text or "").strip()
     if not body:
@@ -60,6 +60,9 @@ def append(runtime_root, scene, text, actor="ai", target="human", need="info"):
             "target": target,
             "text": body,
         }
+        # 16:2x：AI 可以说一句"带选项"的话，页面把选项渲染成按钮，点一下就是回话
+        if options:
+            record["options"] = [str(o) for o in options if str(o).strip()][:6]
         # 11:50 第 7 件：need="action" = 需要人动手（页面会响、会高亮、有"已完成"）
         if str(need or "").lower() == "action":
             record["need"] = "action"

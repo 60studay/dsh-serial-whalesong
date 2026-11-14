@@ -61,12 +61,13 @@ class PortMixin(object):
         from .. import user_wait
         return {"ok": user_wait.cancel(self.paths["runtime_root"])}
 
-    def add_note(self, text, target="human", actor="human", need="info"):
+    def add_note(self, text, target="human", actor="human", need="info", options=None):
         """记一条传话。只落盘；页面自己轮询显示（状态轨道）。"""
         from .. import notes as notes_mod
         try:
             record = notes_mod.append(self.paths["runtime_root"], self.scene_name,
-                                      text, actor=actor, target=target, need=need)
+                                      text, actor=actor, target=target, need=need,
+                                      options=options)
         except ValueError as exc:
             return {"ok": False, "error": {"kind": "config", "message": str(exc)}}
         return {"ok": True, "note": record}

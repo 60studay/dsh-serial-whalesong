@@ -10,11 +10,12 @@ export function initPortChips(deps) {
   if (!box) return null;
 
   function paint(data) {
+    // 16:2x：这排平时不占地方 —— 只有"AI 在等你选口"时才出现
+    const asking = Boolean(data && data.pending_question);
     const ports = (data && data.ports_detected) || [];
     box.textContent = '';
-    if (!ports.length) {
-      box.textContent = '接了的：没检测到设备';
-      box.hidden = false;
+    if (!asking || !ports.length) {
+      box.hidden = true;      // 没在问我就干脆不显示
       return;
     }
     const label = document.createElement('span');
