@@ -472,6 +472,8 @@ def cmd_send(paths, args):
         **({"hints": garbage_hint} if garbage_hint else {}),
         "elapsed_ms": result["elapsed_ms"],
         "empty": result["empty"],
+        **({"reused_session": True} if result.get("reused_session") else {}),
+        **({"new_session": True} if result.get("new_session") else {}),
     }
     return _ok(cli_forward._require_reply(data, cfg))
 
