@@ -35,6 +35,8 @@ var lastChoicePrompt = '';
 var controlUntil = null;      // 1.44：人接管到什么时候（epoch 秒）
 var controlBy = '';
 var countdownTimer = null;
+// 12:50：renderStatus 在初始化之前就会调用它，所以先用占位，晚点再赋值
+var countdown = null;
 
   /* ── 告警条关闭状态（刷新后仍然生效）── */
   var ALERT_DISMISS_KEY = 'sb.alertDismissedTs';
@@ -107,8 +109,36 @@ var countdownTimer = null;
   var // 用户 11-13：人类接管 = 暂停（AI 停在这一步，不会自己重试）
   STATE_LABEL = { human: '暂停中（AI 已停）', ai: 'AI 托管', paused: '已暂停' };
 
+  /* 12:50：renderStatus 以前整段直写，任一字段异常就"假死"（页面停在初始值，
+     控制权开关也点不动）。现在：整段保护 + 出错写一行到状态轨道，
+     并且控制权开关的绑定在启动时无条件完成（不依赖渲染成功）。 */
   function renderStatus(data) {
-    notesRead.paint(data);
+    try {
+      notesRead.paint(data);
+    } catch (exc) {
+      console.error('renderStatus:notes', exc);
+    }
+    try {
+      renderStatusBody(data);
+    } catch (exc) {
+      console.error('renderStatus:body', exc);
+      try {
+        pushEvent('bad', '页面渲染出错（' + (exc && exc.message ? exc.message : exc) + '），部分信息可能没更新');
+      } catch (_) {}
+      // 至少把控制权那块单独补上，别让开关看着像"点了没反应"
+      try {
+        var st = data && data.control;
+        var el = $('controlstate');
+        if (el && st) {
+          el.dataset.state = st;
+          el.textContent = STATE_LABEL[st] || st;
+          if (el.setAttribute) el.setAttribute('aria-checked', st === 'ai' ? 'true' : 'false');
+        }
+      } catch (_) {}
+    }
+  }
+
+  function renderStatusBody(data) {
     // 22:20：陈旧页面实例被清理时，在状态轨道说一句（用户问过要不要提示）
     if (data && data.web_watching && data.web_watching.cleaned) {
       pushEvent('', '刚才那个页面实例已退出，记录已清理');
@@ -340,7 +370,7 @@ var countdownTimer = null;
     lastState = data;
     controlUntil = (typeof data.control_until === 'number') ? data.control_until : null;  // 1.44
     controlBy = data.control_by || '';
-    countdown.paint();
+    if (countdown) countdown.paint();
     // 1.61：实例/页面过期就提醒一次（改完 HTML/JS 不重启实例也能知道）
     (function () {
       if (staleHintShown) return;
@@ -647,7 +677,7 @@ var startedOnce = false;
   initComposer({ $, post, pushEvent, errLine });
   initSceneGate({ $, api, post, pushEvent, errLine });
   const notesRead = initNotesRead({ $ });
-  const countdown = createCountdown({
+  countdown = createCountdown({
     getState: function () { return { control: lastState && lastState.control, until: controlUntil }; },
     labelOf: function (control) { return STATE_LABEL[control] || control || ''; },
   });
@@ -670,7 +700,7 @@ var startedOnce = false;
       post('/prefs', { text_encoding: sel.value }).catch(function () {});
     });
   })();
-    countdown.start();
+    if (countdown) countdown.start();
     setInterval(renewWhileComposing, 4000);
     startViewerHeartbeat({ onDead: markPageDead });
     initTheme();

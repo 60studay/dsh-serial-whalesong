@@ -87,7 +87,14 @@ def _migrate(runtime_root):
 
 def enabled(runtime_root):
     _migrate(runtime_root)
-    names = list(_load(runtime_root).get("enabled") or [])
+    data = _load(runtime_root)
+    names = [str(n) for n in (data.get("enabled") or []) if str(n)]
+    # 12:50：`.trash` 之类的管理目录不是场景，别让它出现在启用列表里
+    cleaned = [n for n in names if not n.startswith(".")]
+    if cleaned != names:
+        data["enabled"] = cleaned
+        _save(runtime_root, data)
+    names = cleaned
     if DEFAULT_SCENE not in names:
         names.insert(0, DEFAULT_SCENE)     # 兜底场景永远在
     return names
