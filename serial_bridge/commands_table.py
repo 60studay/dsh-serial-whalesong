@@ -85,7 +85,7 @@ def _split(text):
 
 
 def parse_commands(text):
-    """把命令表解析成 [{'id','cmd','note','expect'}]。"""
+    """把命令表解析成 [{'id','cmd','note','expect'}]（只认 ```commands 块）。"""
     _head, rows, _tail = _split(text or "")
     if rows is None:
         return []
@@ -235,3 +235,66 @@ def append_note(scene_dir, text):
         body = body.rstrip() + "\n\n" + changelog
     _write(path, body + "\n")
     return True
+
+
+def parse_markdown_commands(text):
+    """没有 ```commands 块时，解析 Markdown 表格（15:20 ⑤）。
+
+    造车那边的 protocol.md 是这么写的：
+    ```
+    ## 指令
+    | 命令 | 说明 | 期望回应 |
+    |---|---|---|
+    | X | 立即停车 | OK |
+    ```
+    我们原来只认代码块，于是 `serial_info` 的 commands = 0、网页上也看不到。
+    现在：找 `## 指令` / `## 命令` 标题下的第一张表，第一列当命令、其余按位置映射。
+    """
+    lines = (text or "").splitlines()
+    start = None
+    for index, line in enumerate(lines):
+        head = line.strip().lower()
+        if head.startswith("##") and ("指令" in line or "命令" in line):
+            start = index + 1
+            break
+    if start is None:
+        return []
+
+    rows = []
+    header = None
+    for line in lines[start:]:
+        stripped = line.strip()
+        if stripped.startswith("##"):
+            break
+        if not stripped.startswith("|"):
+            if rows:
+                break
+            continue
+        cells = [cell.strip() for cell in stripped.strip("|").split("|")]
+        if all(set(cell) <= set("-: ") for cell in cells):
+            continue          # 分隔行 |---|---|
+        if header is None:
+            header = cells
+            continue
+        rows.append(cells)
+
+    if not rows:
+        return []
+    out = []
+    for cells in rows:
+        padded = cells + [""] * (4 - len(cells))
+        out.append({
+            "id": padded[0],
+            "cmd": padded[0],
+            "note": padded[1] if len(padded) > 1 else "",
+            "expect": padded[2] if len(padded) > 2 else "",
+        })
+    return out
+
+
+def commands_of(text):
+    """统一入口：先找 ```commands 块，没有再退回 Markdown 表格。"""
+    parsed = parse_commands(text)
+    if parsed:
+        return parsed
+    return parse_markdown_commands(text)

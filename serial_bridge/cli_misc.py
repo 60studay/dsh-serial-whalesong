@@ -267,7 +267,7 @@ def cmd_scene_update(paths, args):
 
     from . import commands_table as _tables
     with io.open(os.path.join(scene_dir, "protocol.md"), encoding="utf-8") as handle:
-        commands = _tables.parse_commands(handle.read())
+        commands = _tables.commands_of(handle.read())
     return _ok({"scene": args.scene, "action": action, "commands": commands,
                 "path": scene_dir})
 

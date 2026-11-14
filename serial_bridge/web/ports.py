@@ -116,7 +116,7 @@ class PortMixin(object):
         import os as _os
         path = _os.path.join(scene.dir, "protocol.md")
         with _io.open(path, encoding="utf-8") as handle:
-            commands = commands_table.parse_commands(handle.read())
+            commands = commands_table.commands_of(handle.read())
         return {"ok": True, "scene": scene.name, "commands": commands}
 
     def update_scene(self, body):
@@ -140,7 +140,7 @@ class PortMixin(object):
             action = (action + "；" if action else "") + "protocol_append：追加一段说明"
         import io as _io2
         with _io2.open(os.path.join(scene.dir, "protocol.md"), encoding="utf-8") as handle:
-            commands = commands_table.parse_commands(handle.read())
+            commands = commands_table.commands_of(handle.read())
         return {"ok": True, "scene": scene.name, "action": action, "commands": commands}
 
     def delete_scene(self, body):

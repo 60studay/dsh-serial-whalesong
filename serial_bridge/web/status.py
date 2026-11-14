@@ -82,7 +82,10 @@ class StatusMixin(object):
         "control_changed_by": current.get("changed_by") or "",
             "alerts": self.state.read_alerts(5),
             "port": current.get("port") or "",
-            "baud": current.get("baud") or int(self.effective_cfg().get("baud") or 0),
+            # 15:20 ⑥：波特率以**实际用的那个**为准（transport.baud），否则页面会显示
+            # "COM10 @ 115200" 而实际按 38400 在发，用户以为波特率错了
+            "baud": int((self.effective_cfg() or {}).get("baud")
+                        or current.get("baud") or 0),
             # 1.18：页面上手动选的串口存这儿，重启后仍然生效；空串 = 走 config 的匹配规则
             "override_com": self.override_com,
             "override_baud": self.override_baud,

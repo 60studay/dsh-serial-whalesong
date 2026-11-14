@@ -94,7 +94,7 @@ def _scene_commands(scene):
         from . import commands_table
         path = os.path.join(scene.dir, "protocol.md")
         with io.open(path, encoding="utf-8") as handle:
-            return commands_table.parse_commands(handle.read())
+            return commands_table.commands_of(handle.read())
     except Exception:
         return []
 
