@@ -77,13 +77,20 @@ class SerialMixin(object):
                 _said_note = None
 
         def _mark_failed(reason):
-            """把"发送失败"补到那条 note 上（同一条，不重复）。"""
+            """把"发送失败"补到那条 note 上（同一条，不重复）。
+
+            2026-11-14 22:40：括号里只放**一句短原因**。以前把整段技术细节塞进去
+            （"COM7 正被本进程（pid 1234）占用（已 2.5 秒）"），用户的原话被挤没了。
+            现在正文永远是用户原话，括号里最多 20 字。
+            """
             if not _said_note:
                 return
             try:
                 from .. import notes as notes_mod
+                brief = str(reason or "").split("（")[0].split("(")[0].strip()
+                brief = brief[:20] or "未知原因"
                 notes_mod.annotate(self.paths["runtime_root"], self.scene.name,
-                                   _said_note.get("seq"), "（发送失败：%s）" % reason)
+                                   _said_note.get("seq"), "（未发出：%s）" % brief)
             except Exception:
                 pass
 
