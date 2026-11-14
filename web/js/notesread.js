@@ -36,14 +36,14 @@ export function initNotesRead(deps) {
 
     // 16:4x（用户）：这一行改成**"我能不能看见你的话"的小状态灯**，字越短越好
     let mark = '○';
-    let text = '我没在看串口';
+    let text = 'AI 没在看窗口';
     let cls = 'stale';
     if (minutes >= 0 && minutes < 2) {
-      mark = '●'; text = '我在看'; cls = 'live';
+      mark = '●'; text = 'AI 在看'; cls = 'live';
     } else if (minutes >= 0 && minutes < 10) {
-      mark = '◐'; text = '我 ' + minutes + ' 分钟前看过'; cls = 'warm';
+      mark = '◐'; text = 'AI ' + minutes + ' 分钟前看过'; cls = 'warm';
     } else if (minutes >= 10) {
-      mark = '○'; text = '我 ' + minutes + ' 分钟前看过'; cls = 'stale';
+      mark = '○'; text = 'AI ' + minutes + ' 分钟前看过'; cls = 'stale';
     }
     box.textContent = mark + ' ' + text;
     box.className = 'notes-read-hint ' + cls;
