@@ -88,12 +88,12 @@ class SerialMixin(object):
         # 17:45 P0-2：人说出口的话**不许丢**。先落一条 note（仍是 human），
         # 再尝试发设备；发送失败时把原因写进同一条的尾注，不另开一条。
         _said_note = None
-        if from_page and source == "web":
+        if from_page or source in ("web", "human"):
             try:
                 from .. import notes as notes_mod
                 _said_note = notes_mod.append(
                     self.paths["runtime_root"], self.scene.name, command,
-                    actor="human", target="human", need="info")
+                    actor="human", target="ai", need="info")
             except Exception:
                 _said_note = None
 
