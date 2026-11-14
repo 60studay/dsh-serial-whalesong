@@ -24,13 +24,16 @@ session_timeout    会话进程没起来（起会话超时）
       internal           其余未归类的内部错误
     """
 
-    def __init__(self, kind, message, hint=None, candidates=None, detail=None):
+    def __init__(self, kind, message, hint=None, candidates=None, detail=None, **extra):
         super().__init__(message)
         self.kind = kind
         self.message = message
         self.hint = hint or []
         self.candidates = candidates or []
         self.detail = detail
+        # 2026-11-14：给"模型看的结构化扩充"留一个口子（guard 的 why / should_do / guard）。
+        # 这些字段是**给 AI 读的**，用英文；给人看的中文仍然走 message / hint。
+        self.extra = {key: value for key, value in extra.items() if value is not None}
 
     def to_dict(self):
         data = {"kind": self.kind, "message": self.message}
@@ -40,6 +43,8 @@ session_timeout    会话进程没起来（起会话超时）
             data["candidates"] = list(self.candidates)
         if self.detail:
             data["detail"] = self.detail
+        for key, value in (self.extra or {}).items():
+            data[key] = value
         return data
 
     def render(self):

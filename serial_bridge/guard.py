@@ -1,0 +1,156 @@
+# -*- coding: utf-8 -*-
+"""值守（guard）：人开一段"值守"后，AI 不许把端口/网页收掉，要留在现场听口令。
+
+为什么要有它
+    用户把车架在台架上、开着网页、人站在车边 —— 这时候 AI 一拍脑袋 `serial_close`
+    把口放了，人就一个人在现场，AI 还觉得自己"收工了"。
+    值守是一个**状态文件**加一套**拒收**：期间只有人能结束，AI 想知道"现在该干什么"
+    直接读 `brief()`。
+
+为什么是英文
+    这份东西是给**模型**看的（拒绝原因 + 该干什么），模型读英文更省 token、歧义更少。
+    给人看的中文文案在页面上，不放这里。
+
+状态文件
+    `<runtime>/state/guard.json`
+    {"active": true, "until": 1794659999, "minutes": 30, "started_by": "human"}
+"""
+import json
+import os
+import time
+
+DEFAULT_MINUTES = 30
+NOTE_NAG_S = 60.0          # 超过这么久没读 notes，就催 AI 去看
+
+YOUR_JOB = ("Guard is active: listen to the user, put their command on the serial port, "
+            "report the result back to them. Do not wrap up on your own.")
+
+WHY = [
+    "Only the user can end it (the 'end guard' button) or it expires.",
+    "If you close the port, the user is left alone on the bench with no one listening.",
+]
+
+SHOULD_DO = [
+    "Read notes first every turn (nags after 60s).",
+    "Keep the port open; do not reopen or re-enumerate it.",
+    "X = stop, W <s1> <s2> <s3> <s4> = drive, P = status. Ask if unsure.",
+]
+
+
+def state_path(runtime_root):
+    return os.path.join(str(runtime_root), "state", "guard.json")
+
+
+def _read_file(path):
+    try:
+        with open(path, encoding="utf-8-sig") as handle:
+            data = json.load(handle)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _write_file(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as handle:
+        json.dump(data, handle, ensure_ascii=False, indent=2)
+    os.replace(tmp, path)
+
+
+def raw(runtime_root):
+    """原样读状态（不做到期判断）。"""
+    return _read_file(state_path(runtime_root))
+
+
+def seconds_left(runtime_root):
+    data = raw(runtime_root)
+    if not data.get("active"):
+        return 0.0
+    try:
+        return max(0.0, float(data.get("until") or 0) - time.time())
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def active(runtime_root):
+    """现在是不是在值守里（到期自动作废并落盘，别让"过期坚守"骗人）。"""
+    data = raw(runtime_root)
+    if not data.get("active"):
+        return False
+    left = seconds_left(runtime_root)
+    if left <= 0:
+        data["active"] = False
+        data["ended_at"] = time.time()
+        data["ended_by"] = "expired"
+        try:
+            _write_file(state_path(runtime_root), data)
+        except OSError:
+            pass
+        return False
+    return True
+
+
+def start(runtime_root, minutes=None, by="human"):
+    minutes = int(minutes or DEFAULT_MINUTES)
+    data = {"active": True, "until": time.time() + minutes * 60.0,
+            "minutes": minutes, "started_by": by or "human",
+            "started_at": time.time()}
+    _write_file(state_path(runtime_root), data)
+    return view(runtime_root)
+
+
+def stop(runtime_root, by="human"):
+    data = raw(runtime_root)
+    data.update({"active": False, "ended_at": time.time(), "ended_by": by or "human"})
+    _write_file(state_path(runtime_root), data)
+    return view(runtime_root)
+
+
+def view(runtime_root):
+    """/status 用：{active, minutes_left, started_by}。"""
+    if not active(runtime_root):
+        return {"active": False, "minutes_left": 0, "started_by": ""}
+    data = raw(runtime_root)
+    left = int(round(seconds_left(runtime_root) / 60.0))
+    return {"active": True, "minutes_left": left, "started_by": data.get("started_by") or "human"}
+
+
+def _notes_stale(runtime_root):
+    try:
+        from . import notes as notes_mod
+        last = float(notes_mod.last_read_at(runtime_root) or 0.0)
+    except Exception:
+        return True
+    return (time.time() - last) > NOTE_NAG_S
+
+
+def brief(runtime_root):
+    """每次工具返回都带的那一段：让任何一个 AI 都被同一句话提醒当前职责。"""
+    info = view(runtime_root)
+    if not info["active"]:
+        return {"active": False}
+    return {
+        "active": True,
+        "minutes_left": info["minutes_left"],
+        "please_read_notes": _notes_stale(runtime_root),
+        "your_job": YOUR_JOB,
+    }
+
+
+def refuse(runtime_root, action="close"):
+    """值守期间该拒绝的调用：抛 BridgeError(guard_active)，带英文 why / should_do。"""
+    from .errors import BridgeError
+
+    info = view(runtime_root)
+    if not info["active"]:
+        return None
+    return BridgeError(
+        "guard_active",
+        "Cannot %s: the user started a guard session (%d min left) and is waiting."
+        % (action, info["minutes_left"]),
+        hint=list(SHOULD_DO),
+        why=list(WHY),
+        should_do=list(SHOULD_DO),
+        guard={"minutes_left": info["minutes_left"], "started_by": info["started_by"]},
+    )
