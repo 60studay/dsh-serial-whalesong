@@ -15,6 +15,7 @@ class BridgeError(Exception):
       no_device          扫描后没有匹配的设备
       ambiguous_device   匹配到多个设备，需要用户指定
       port_busy          端口被别的程序占用
+session_timeout    会话进程没起来（起会话超时）
       no_response        打开了、发了，但设备没有回显
       scene_missing      场景不存在
       config             配置本身有问题

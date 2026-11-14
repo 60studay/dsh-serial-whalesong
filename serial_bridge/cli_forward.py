@@ -143,8 +143,14 @@ def _ensure_session(paths, com, baud, idle=60.0, scene_name=""):
         if url and _session_alive(url):
             return url
         time.sleep(0.15)
-    raise BridgeError("port_busy", "会话进程没起来（%s）。" % com,
-                      hint=["口是否被别的程序占着", "再试一次；或先 serial_close 清掉旧会话"])
+    # 20:35（测试方）：起会话超时别再报"鲸歌内部错误/port_busy"，
+    # 给它一个能看懂的 kind + 三条下一步。
+    raise BridgeError(
+        "session_timeout",
+        "会话没起来（等了 10 秒）：%s 可能被占，或设备在复位。" % com,
+        hint=["先 serial_status 看谁占着",
+              "先不加 --hold 单发试试",
+              "确认设备上电、线没松"])
 
 
 def send_with_release_wait(cfg, device, command, retry_busy=False):
