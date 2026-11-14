@@ -1,4 +1,5 @@
-/* 16:45 B2：「接了的」端口一行 chip。
+/* CHIPS_OFF 16:4x：整块隐藏，保留代码等以后塞状态用。
+ * 16:45 B2：「接了的」端口一行 chip。
  *
  * 用户要的：只显示 + 点一下把**口号**填进输入框（不自动发、不改波特率）。
  * 不做：拖拽、分组、搜索。
@@ -10,6 +11,10 @@ export function initPortChips(deps) {
   if (!box) return null;
 
   function paint(data) {
+    // 16:4x（用户）：这一块先空着，以后放别的状态用；不再画端口 chip。
+    if (box) { box.textContent = ''; box.hidden = true; }
+    return;
+
     // 16:2x：这排平时不占地方 —— 只有"AI 在等你选口"时才出现
     const asking = Boolean(data && data.pending_question);
     const ports = (data && data.ports_detected) || [];

@@ -31,18 +31,25 @@ export function initNotesRead(deps) {
     const box = $('notesReadHint');
     if (!box) return;
     const stamp = Number(data && data.notes_last_read_at) || 0;
-    if (!stamp) {
-      box.textContent = 'AI 还没读过你的留言';
-      box.classList.add('stale');
-      box.hidden = false;
-      return;
+    const now = Date.now() / 1000;
+    const minutes = stamp ? Math.floor((now - stamp) / 60) : -1;
+
+    // 16:4x（用户）：这一行改成**"我能不能看见你的话"的小状态灯**，字越短越好
+    let mark = '○';
+    let text = '我没在看串口';
+    let cls = 'stale';
+    if (minutes >= 0 && minutes < 2) {
+      mark = '●'; text = '我在看'; cls = 'live';
+    } else if (minutes >= 0 && minutes < 10) {
+      mark = '◐'; text = '我 ' + minutes + ' 分钟前看过'; cls = 'warm';
+    } else if (minutes >= 10) {
+      mark = '○'; text = '我 ' + minutes + ' 分钟前看过'; cls = 'stale';
     }
-    const minutes = Math.floor((Date.now() / 1000 - stamp) / 60);
-    let text = minutes < 1 ? 'AI 上次读你的留言：刚刚'
-                           : ('AI 上次读你的留言：' + minutes + ' 分钟前');
-    if (minutes > 10) text += '（它现在没在看串口，可能看不到）';
-    box.textContent = text;
-    box.classList.toggle('stale', minutes > 10);
+    box.textContent = mark + ' ' + text;
+    box.className = 'notes-read-hint ' + cls;
+    box.title = stamp
+      ? '我上次读你的留言：' + (minutes < 1 ? '刚刚' : minutes + ' 分钟前')
+      : '我还没读过你的留言';
     box.hidden = false;
   }
 
