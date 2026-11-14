@@ -252,8 +252,10 @@ class PortMixin(object):
             resolved = self.current_device()
             self.state.update(port=resolved["device"],
                               baud=int(self.effective_cfg().get("baud") or 0))
-        # 切口那一刻就对齐控制权（对面 23:35 的绕过口子）
-        self._align_control_on_port()
+        # 2026-11-14 用户**取消**：改串口（右侧 COM 口）不再把控制权改成人类。
+        # 以前这里调 `_align_control_on_port()`，会把"这个口上最严格的控制权"套到当前场景，
+        # 于是"只是换个口"就被动变成 human —— 用户说这条是描述有误时加的，属无用机制。
+        # 现在：换口只管换口；控制权只有人自己点开关（或显式 /control）才变。
         return {"ok": True,
                 "port": self.current_device()["device"],
                 "baud": self.effective_cfg().get("baud"),
@@ -263,24 +265,16 @@ class PortMixin(object):
 
 
     def _align_control_on_port(self):
-        """切到一个口之后，按**该口上最严格的控制权**对齐（paused > human > ai）。
+        """【已停用 · 2026-11-14 用户取消】换口不再对齐控制权。
 
-        不做轮询：只在"切过去"这一下对齐，其它场景靠 `_sync_same_port` 跟随。
+        原来的行为：切到一个口之后，按"该口上最严格的控制权"（paused > human > ai）
+        把当前场景的控制权也改过去。副作用就是用户说的"改一下右侧的 COM 口，
+        托管权限自己变成人类"。
+
+        现在没有任何地方调用它（`reconnect()` 里那行已删）。留着只为兼容可能的
+        第三方调用；**不要再接回切口路径**。
         """
-        try:
-            device = self.current_device()["device"]
-        except BridgeError:
-            return
-        try:
-            strict = self.state.strictest_state_for_port(device)
-            if not strict:
-                return
-            current = self.state.read().get("state")
-            if current != strict:
-                self.state.force_state(strict, "port-align",
-                                       "切口对齐：%s 上最严格的控制权是 %s" % (device, strict))
-        except Exception:
-            pass                      # 对齐失败不影响"切口"本身
+        return
 
     def auto_port(self):
         """「回到自动识别」：丢掉手动选的口，回到 config 的匹配规则（+ 猜）。
