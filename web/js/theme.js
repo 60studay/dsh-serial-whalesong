@@ -236,13 +236,10 @@ export function initTheme() {
 
   $('btnThemeSave').addEventListener('click', function () {
     // 15:2x：「应用」不能把裁剪丢了——带上现有的 bg_crop
-    var cropKeep = current && current.bg_crop ? current.bg_crop : { x: 0, y: 0, w: 1, h: 1 };
     var patch = {
       bg_image: $('themeBg').value.trim(),
       bg_alpha: pct($('themeAlpha').value),
       panel_alpha: pct($('themePanel').value),
-      bg_crop: cropKeep,
-      bg_view: (current && current.bg_view) || { scale: 0, cx: 0.5, cy: 0.5 },
       side_image: $('themeSideBg').value.trim(),
       // 15:3x：侧栏颜色**只有用户真的动过才写**，否则会把主题自带底色写死，
       // 白天模式下侧栏就一直是黑的（用户抓到的那个现象）。
