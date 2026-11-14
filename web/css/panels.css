@@ -97,12 +97,12 @@
   }
   .port-chips[hidden] { display: none; }
   .port-chips-label { color: var(--muted); }
-  .port-chip {
-    background: transparent; color: var(--fg);
+  #portChips .port-chip {
+    background: transparent; color: var(--muted);
     border: 1px solid var(--line); border-radius: 10px;
     padding: 1px 8px; font-size: 11px; cursor: pointer;
   }
-  .port-chip:hover { border-color: var(--accent); color: var(--accent); }
+  #portChips .port-chip:hover { border-color: var(--accent); color: var(--accent); }
 
   /* 16:45 B1：待回答问题那一行（到 0 变 ❓，点一下 = 再等 30 秒） */
   .pending-question {
@@ -120,3 +120,11 @@
     color: var(--accent); font-size: 12px; cursor: pointer;
   }
   .user-wait-line[hidden] { display: none; }
+
+  /* 输入行下方的三行提示（接了的 / 待回答 / 等待中）：各自独立一行，别互相挤 */
+  .hint-rows { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
+  .hint-rows > div { margin: 0; }
+
+  /* 「接了的」和「上次读取」并排，省一行高度 */
+  .hint-rows { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .hint-rows #notesReadHint { margin-left: auto; }

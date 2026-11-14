@@ -26,7 +26,7 @@ import os
 import time
 
 NAME = "user-wait.json"
-DEFAULT_SECONDS = 120
+DEFAULT_SECONDS = 60
 
 
 def _path(runtime_root):
