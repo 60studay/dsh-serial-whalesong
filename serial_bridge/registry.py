@@ -95,6 +95,21 @@ class _Held(object):
     def __enter__(self):
         with _local_lock:
             current = _local_owners.get(self.device)
+            # 18:45（测试方）：等待结束后的第一条命令被"自己"挡住 —— owner 里是**已经释放**
+            # 的残留记录（线程早退出/已 release）。判定前先清一遍死人记录。
+            if current is not None:
+                thread_obj = current.get("thread_obj")
+                dead = False
+                if thread_obj is not None and not thread_obj.is_alive():
+                    dead = True
+                else:
+                    ident = current.get("thread")
+                    alive_idents = set(t.ident for t in threading.enumerate())
+                    if ident is not None and ident not in alive_idents:
+                        dead = True
+                if dead:
+                    _local_owners.pop(self.device, None)
+                    current = None
             # 13:25：**本进程的另一个线程**正在用这个口（网页的读线程 / 定时发送）时，
             # 不该立刻报 busy —— 先等它一小会儿（一次发送通常几十毫秒）。
             # 等不到再报，并且要如实说明"是自家在用"，不能说成外部程序。
@@ -131,7 +146,8 @@ class _Held(object):
                 raise BridgeError("port_busy", message, hint=hint)
             _local_owners[self.device] = {"scene": self.scene, "reason": self.reason,
                                           "since": time.time(),
-                                          "thread": threading.get_ident()}
+                                          "thread": threading.get_ident(),
+                                          "thread_obj": threading.current_thread()}
         self.since = time.time()
         self.ctx = port_lock(self.registry.cfg, self.device)
         try:
