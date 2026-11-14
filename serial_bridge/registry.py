@@ -141,7 +141,12 @@ class _Held(object):
                 _local_owners.pop(self.device, None)
             raise
         _write_owner(self.registry.runtime_root, self.device, {
-            "device": self.device, "scene": self.scene, "reason": self.reason,
+            "device": self.device,
+            # 14:25 ②：owner 文件自己回答"占着吗 / 谁 / 多久 / 还活着吗"
+            "alive": True,
+            "kind": ("web" if str(self.reason) in ("watch", "web", "forward") else
+                     ("hold" if str(self.reason) == "hold" else "cli")),
+            "started_at": time.time(), "scene": self.scene, "reason": self.reason,
             "since": self.since, "pid": os.getpid(), "active": True,
             "host": os.uname().nodename if hasattr(os, "uname") else "",
         })
@@ -178,7 +183,11 @@ class PortRegistry(object):
         if mine:
             return {"device": device, "scene": mine.get("scene"),
                     "reason": mine.get("reason"), "since": mine.get("since"),
-                    "pid": os.getpid(), "local": True}
+                    "pid": os.getpid(), "local": True,
+                    "alive": True,
+                    "kind": ("web" if str(mine.get("reason")) in ("watch", "web", "forward")
+                             else ("hold" if str(mine.get("reason")) == "hold" else "cli")),
+                    "started_at": mine.get("since")}
         path = owner_path(self.runtime_root, device)
         try:
             with open(path, encoding="utf-8-sig") as handle:
@@ -187,6 +196,15 @@ class PortRegistry(object):
             return None
         if not isinstance(payload, dict) or not payload.get("active"):
             return None
+        # 14:25 ②：pid 已死 = 没有占用者（不再让"陈旧记录"挡住发送）
+        try:
+            from .locking import _pid_alive
+            if not _pid_alive(payload.get("pid")):
+                payload["alive"] = False
+                return None
+        except Exception:
+            pass
+        payload["alive"] = True
         payload["local"] = False
         return payload
 
