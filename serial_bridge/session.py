@@ -238,13 +238,18 @@ class Session(object):
             json.dump(payload, handle, ensure_ascii=False, indent=2)
         threading.Thread(target=self._watchdog, name="session-idle", daemon=True).start()
         try:
-            self.httpd.serve_forever(poll_interval=0.2)
+            # poll_interval 0.2 -> 0.05：`shutdown()` 要等 serve_forever 转一圈才退出，
+            # 那 200ms 会算在"放口"的账上（keep=3000 实测 3.25 秒，卡在 3 秒线上）。
+            self.httpd.serve_forever(poll_interval=0.05)
         finally:
             self.close()
 
     def _watchdog(self):
         while not self.stop_event.is_set():
-            time.sleep(0.5)
+            # 10:45 判据 2：轮询从 0.5 秒收紧到 0.1 秒。
+            # 原来 keep=3000 时要拖到 3.68 秒才放开（"3 秒内放口"这条就破了），
+            # 现在空闲到点后很快就能放，代价只是一个每 0.1 秒醒一次的守护线程。
+            time.sleep(0.1)
             if time.time() - self.last_use > self.idle_s:
                 self.logger.append("SESSION", "空闲 %.0f 秒，自动释放 %s" % (self.idle_s, self.com))
                 self.stop_event.set()

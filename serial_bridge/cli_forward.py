@@ -289,9 +289,11 @@ def send_with_budget(cfg, device, command, budget_s=None, retry_once=False,
                 _keep = int((cfg or {}).get("_keep_ms") or 0)
                 if _keep > 0 and _paths:
                     try:
+                        # 留 200ms 余量：idle 到点后还要关句柄+删状态文件，
+                        # 不留余量的话 keep=3000 实测 3.1 秒才"放口"，判据 2（3 秒内）会卡线。
                         _url = _ensure_session(_paths, device,
                                                int((cfg or {}).get("baud") or 115200),
-                                               idle=max(0.5, _keep / 1000.0))
+                                               idle=max(0.5, _keep / 1000.0 - 0.2))
                     except Exception:
                         _url = None
             if _url:
