@@ -118,6 +118,62 @@ class PortManager(object):
             self.shutdown_event.wait(1.0)
 
     # ── 谁占着 ──────────────────────────────────────────────────────────────
+    def _self_owner_detail(self, device):
+        """占口的到底是不是"我们自己"？是就返回一句人话，不是就返回空串。
+
+        为什么要有它：`owner()` 是靠"再开一次口"探测的，开不出来就一律说
+        "被其他程序占用（串口助手 / 别的脚本）"，还推断"有人绕过插件"。
+        但实测最常见的占口者是我们自己：会话进程（--hold / keep_ms）、
+        页面轻模式的 3 秒保活句柄、以及本进程里另一条正在等回显的发送。
+        用户看到满屏"可能有人绕过插件"，其实一条外部程序都没有。
+        """
+        try:
+            from .cli_base import _paths
+            paths = _paths()
+        except Exception:
+            paths = None
+        try:
+            from . import session as session_mod
+            info = session_mod.read_session(paths, device) if paths else None
+            if info and info.get("url"):
+                return "会话进程还开着（--hold 或 keep_ms 保活，pid %s）" % info.get("pid")
+        except Exception:
+            pass
+        try:
+            import json as _json
+            import os
+            marker = serial_io._keep_marker_path(None, device)
+            if marker and os.path.exists(marker):
+                # 标记文件可能是**上个进程留下的**（页面被重启/被杀）：pid 死了就不算，
+                # 顺手删掉 —— 否则之后每次探测都说"我们保活着"，甚至让别的进程白等 3.5 秒。
+                alive = True
+                try:
+                    info = _json.loads(open(marker, encoding="utf-8-sig").read() or "{}")
+                    from .locking import _pid_alive
+                    alive = bool(_pid_alive(info.get("pid")))
+                except Exception:
+                    alive = False
+                if alive:
+                    return "页面轻模式的保活句柄（最多 3 秒，会自己放开）"
+                try:
+                    os.unlink(marker)
+                except OSError:
+                    pass
+        except Exception:
+            pass
+        try:
+            import os
+            from .registry import for_cfg
+            who = for_cfg(self.effective_cfg()).owner(device)
+            if who:
+                pid = who.get("pid")
+                if pid and int(pid) == os.getpid():
+                    return "本进程里另一条正在等回显的发送"
+                return "插件自己的另一次调用（pid %s）" % pid
+        except Exception:
+            pass
+        return ""
+
     def owner(self, probe=False, fresh=False):
         """谁占着这个口：ours / other / free / unknown。用于网页状态栏。
 
@@ -195,6 +251,20 @@ class PortManager(object):
                          "detail": "%s 空闲，可用" % device}
             except BridgeError as exc:
                 if exc.kind == "port_busy":
+                    # 20:0x 用户实测：满屏假警报"COM7 被其他程序占用…可能有人绕过插件"，
+                    # 而他根本没开任何别的工具。真凶是**我们自己**占着口：
+                    #   · 会话（--hold / keep_ms）
+                    #   · 页面轻模式的 3 秒保活句柄
+                    #   · 本进程的另一个写者 / 别的一次 CLI 调用
+                    # 这里先问一句"是不是自家"，是自家就直说，不再诬赖"外部程序/绕过插件"。
+                    mine = self._self_owner_detail(device)
+                    if mine:
+                        self._owner_since = 0.0
+                        value = {"owner": "self", "device": device,
+                                 "detail": "我们自己占着（%s）" % mine,
+                                 "bypass_suspect": False}
+                        self._port_owner_cache = {"at": now, "value": value}
+                        return value
                     # 1.68：把"被占用"变成可读状态：从何时起、多久了、是不是有人绕过插件
                     now2 = time.time()
                     if not self._owner_since:
