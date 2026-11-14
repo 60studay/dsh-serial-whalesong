@@ -64,6 +64,29 @@ class SerialMixin(object):
         # 1.77：**页面这条路径也要过一遍危险命令闸门**。
         # 以前只有 CLI / 工具会拦，人从页面点发送就绕过去了（而且页面是"人按的"，
         # 更该提醒）。这里和 CLI 用同一套规则：block 拦、warn 只带提示。
+        # 17:45 P0-2：人说出口的话**不许丢**。先落一条 note（仍是 human），
+        # 再尝试发设备；发送失败时把原因写进同一条的尾注，不另开一条。
+        _said_note = None
+        if from_page and source == "web":
+            try:
+                from .. import notes as notes_mod
+                _said_note = notes_mod.append(
+                    self.paths["runtime_root"], self.scene.name, command,
+                    actor="human", target="human", need="info")
+            except Exception:
+                _said_note = None
+
+        def _mark_failed(reason):
+            """把"发送失败"补到那条 note 上（同一条，不重复）。"""
+            if not _said_note:
+                return
+            try:
+                from .. import notes as notes_mod
+                notes_mod.annotate(self.paths["runtime_root"], self.scene.name,
+                                   _said_note.get("seq"), "（发送失败：%s）" % reason)
+            except Exception:
+                pass
+
         danger_warning = ""
         rule = danger_match(self.scene.cfg, command)
         if rule is not None:
@@ -78,6 +101,15 @@ class SerialMixin(object):
                     hint=["页面上没有“确认后照发”这一步；要走这条路请用 CLI：send --command ... --yes",
                           "或工具 serial_send({... confirm: true})"])
 
+        try:
+            return self._send_inner(command, mode, actor, source, from_page,
+                                    com, baud, encoding, danger_warning, _mark_failed)
+        except Exception as exc:
+            _mark_failed(getattr(exc, "message", None) or str(exc)[:80] or "未知原因")
+            raise
+
+    def _send_inner(self, command, mode, actor, source, from_page,
+                    com, baud, encoding, danger_warning, _mark_failed):
         if actor == "ai":
             allowed, current = self.state.check_ai_allowed()
             if not allowed:

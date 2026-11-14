@@ -438,3 +438,57 @@ def refuse_if_user_waiting(paths):
         "用户在等（还剩 %d 秒）—— 我这边什么都不做。" % waiting["seconds_left"],
         hint=["等倒计时结束，或等用户在页面上点一下结束等待",
               "用户在等的时候不要反复试命令"])
+
+
+def resolve_or_ask(paths, scene, cfg):
+    """解析串口；歧义时**问人一次**（P1-4：钩子要包住解析本身，不只是发送）。"""
+    from .errors import BridgeError
+    from .ports import resolve_port
+
+    try:
+        return resolve_port(cfg)
+    except BridgeError as exc:
+        if getattr(exc, "kind", "") != "ambiguous_device":
+            raise
+        if str(cfg.get("com") or "").strip() or str(cfg.get("_override_com") or "").strip():
+            raise
+        try:
+            from . import notes as notes_mod
+            from . import pending_question
+            import re as _re
+            options = []
+            for item in (getattr(exc, "candidates", None) or [])[:6]:
+                # candidates 是 port_label() 的字符串，形如 "COM7 USB-SERIAL CH340 (COM7) 1-9"
+                found = _re.findall(r"\bCOM\d+\b", str(item))
+                if found:
+                    options.append(found[0])
+                elif str(item).strip().isalnum():
+                    options.append(str(item).strip())
+            options = list(dict.fromkeys(options))[:4]
+            evidence = {}
+            try:
+                from . import port_history
+                for opt in options:
+                    who = port_history.scene_of_port(paths["runtime_root"], opt)
+                    loc = port_history.location_for(paths["runtime_root"], opt)
+                    evidence[opt] = ("最近归 %s" % who if who else "没记录") + \
+                                    ("· 位置 %s" % loc if loc else "")
+            except Exception:
+                pass
+            question = "哪个口是「%s」？" % scene
+            pending_question.ask(paths["runtime_root"], question, options,
+                                 evidence=evidence, scene=scene)
+            notes_mod.append(paths["runtime_root"], scene,
+                             "%s 候选：%s（回一句口号就行）" % (question, " / ".join(options)),
+                             actor="ai", target="human", need="action")
+        except BridgeError:
+            raise
+        except Exception:
+            pass
+        raise BridgeError(
+            "need_port_choice",
+            "需要你选一个口（这次不猜）：%s" % (", ".join(options) or "看 serial_list"),
+            hint=["回一句口号（如 COM7）即可",
+                  "或点页面那一行的「再等等」",
+                  "也可以直接 serial_send(com=\"COM7\", ...)"],
+            candidates=options)

@@ -342,7 +342,7 @@ def cmd_send(paths, args):
             pass
         return _ok(cli_forward._require_reply(data, cfg))
 
-    resolved = resolve_port(cfg)
+    resolved = cli_forward.resolve_or_ask(paths, scene.name, cfg)
 
     # 没有管家、又要求"发完就走"：写完立刻关，回显之后用 read 取
     if getattr(args, "no_wait", False):

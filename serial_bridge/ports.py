@@ -279,6 +279,17 @@ def resolve_port(cfg):
                                                               resolved["device"]))
             return resolved
         if not hits and str(cfg.get("_last_location") or "").strip():
+            # 17:45 P1-3：记住的位置不在了，但同型号还有别的口时，
+            # 先按"最近归谁"排除（第 ④ 级），能不打扰人就不打扰
+            same_kind = []
+            for item in ports:
+                if not wanted_vid_pid or str(item.get("vid_pid") or "") == wanted_vid_pid:
+                    if str(item.get("vid_pid") or ""):
+                        same_kind.append(item)
+            if len(same_kind) > 1:
+                _picked = _exclude_other_scenes(cfg, same_kind)
+                if _picked is not None:
+                    return _picked
             # 记住的位置**不在了** → 明确说"位置变了"，不许静默错配
             raise BridgeError(
                 "location_changed",

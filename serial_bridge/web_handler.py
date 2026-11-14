@@ -147,14 +147,6 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     except ValueError:
                         since = None
                 return self._json(self.ctx["poll"](force, since))
-            if path == "/user-wait":
-                if str(body.get("action") or "start") == "stop":
-                    return self._json(self.ctx["stop_wait"]())
-                return self._json(self.ctx["start_wait"](
-                    int(body.get("seconds") or 60), str(body.get("note") or "")))
-            if path == "/question-extend":
-                return self._json(self.ctx["extend_question"](
-                    int(body.get("seconds") or 30)))
             if path == "/scene-gate":
                 return self._json(self.ctx["scene_gate_state"]())
             if path == "/notes":
@@ -238,6 +230,14 @@ class BridgeHandler(BaseHTTPRequestHandler):
             if path == "/scene-gate":
                 return self._json(self.ctx["set_scene_gate"](body.get("enabled") or [],
                                                             body.get("order")))
+            if path == "/user-wait":
+                if str(body.get("action") or "start") == "stop":
+                    return self._json(self.ctx["stop_wait"]())
+                return self._json(self.ctx["start_wait"](
+                    int(body.get("seconds") or 60), str(body.get("note") or "")))
+            if path == "/question-extend":
+                return self._json(self.ctx["extend_question"](
+                    int(body.get("seconds") or 30)))
             if path == "/notes":
                 return self._json(self.ctx["add_note"](
                     str(body.get("text") or ""),

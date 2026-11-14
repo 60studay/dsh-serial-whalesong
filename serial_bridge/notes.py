@@ -137,3 +137,53 @@ def last_read_at(runtime_root):
             return float(json.load(handle).get("last_read_at") or 0)
     except (OSError, ValueError):
         return 0.0
+
+
+def annotate(runtime_root, scene, seq, suffix):
+    """给某条 note 补一句尾注（P0-2：发送失败时**同一条**标出来，不留重复行）。"""
+    if not seq:
+        return False
+    path = notes_path(runtime_root, scene)
+    try:
+        lines = io.open(path, encoding="utf-8").read().splitlines()
+    except OSError:
+        return False
+
+    target_text = ""
+    rows = []
+    for line in lines:
+        if not line.strip():
+            continue
+        try:
+            rows.append(json.loads(line))
+        except ValueError:
+            continue
+    for row in rows:
+        if row.get("seq") == seq:
+            target_text = str(row.get("text") or "")
+            break
+    if not target_text:
+        return False
+
+    out, changed = [], False
+    for row in rows:
+        text = str(row.get("text") or "")
+        if row.get("seq") == seq and not changed:
+            row["text"] = text + " " + str(suffix)
+            row["failed"] = True
+            out.append(row)
+            changed = True
+            continue
+        # 早前有一次"另开一行"的写法留下了重复：同文本且带尾注的另一行，丢掉
+        if text.startswith(target_text) and str(suffix) in text and row.get("seq") != seq:
+            continue
+        out.append(row)
+    if not changed:
+        return False
+    with _LOCK:
+        try:
+            io.open(path, "w", encoding="utf-8", newline="\n").write(
+                "\n".join(json.dumps(r, ensure_ascii=False) for r in out) + "\n")
+        except OSError:
+            return False
+    return True
