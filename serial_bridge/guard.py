@@ -490,3 +490,58 @@ def maybe_wake_on_note(runtime_root, scene="", text=""):
     except Exception:
         return False
     return True
+
+
+def start_guarded(runtime_root, minutes=None, by="human", scene="", reopen_window=False):
+    """开值守前先确认界面能不能用；起不来就拒绝（用户 15:4x 拍板）。
+
+    为什么拒绝：值守的唯一目的是跟人配合，没有界面就没人能下指令、没人能看见状态，
+    开着一个"没人能用的值守"比不开更糟（它会挡 AI 收工，却没人受益）。
+    """
+    from .errors import BridgeError
+
+    snapshot = ensure_page(runtime_root, scene or "", reopen_window=reopen_window)
+    if snapshot in ("failed", "unknown"):
+        raise BridgeError(
+            "no_surface",
+            "guard needs a UI surface and none could be provided (page=%s)." % snapshot,
+            hint=["open the page first: webctl open --scene <scene>",
+                  "or run this from the page button, where the surface obviously exists",
+                  "guard was NOT started on purpose: without a window nobody can talk to you"],
+            surface=snapshot,
+        )
+    info = start(runtime_root, minutes, by, scene=scene or "")
+    try:
+        info = dict(info)
+        info["surface"] = snapshot
+    except Exception:
+        pass
+    return info
+
+
+def start_from_page(runtime_root, action, minutes=30, scene="", via="", session=""):
+    """页面按钮那条路：start / extend / stop。
+
+    从 supervisor.guard_action 搬过来（2026-11-15：supervisor 涨到 702 行，超硬上限）。
+    行为不变：
+      · 已经开着又点一次 -> 只续时，不注入
+      · via != "button"（脚本打这个接口）-> 不注入
+      · 真按钮 -> 叫醒（空闲 steer / 忙 queue）
+    """
+    action = str(action or "start").strip().lower()
+    if action in ("stop", "end"):
+        return {"ok": True, "guard": stop(runtime_root, "human")}
+
+    was_active = bool(active(runtime_root))
+    info = start_guarded(runtime_root, int(minutes or 30), "human", scene=scene or "")
+    if was_active:
+        return {"ok": True, "guard": info, "wake": {"skipped": "guard already active"}}
+    if str(via or "") != "button":
+        return {"ok": True, "guard": info,
+                "wake": {"skipped": "not a button click (via=%r)" % (via,)}}
+    try:
+        wake_session(runtime_root, scene or "", source="页面按钮入口触发",
+                     session=str(session or ""))
+    except Exception:
+        pass
+    return {"ok": True, "guard": info}

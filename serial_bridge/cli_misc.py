@@ -175,7 +175,9 @@ def cmd_guard(paths, args):
     by = str(getattr(args, "by", "") or "ai").strip()
     if action == "start":
         minutes = int(getattr(args, "minutes", 0) or 1)
-        info = guard_mod.start(root, minutes, by)
+        scene_name = str(getattr(args, "scene", "") or "").strip()
+        # 2026-11-15（用户拍板）：界面起不来就拒绝开值守
+        info = guard_mod.start_guarded(root, minutes, by, scene=scene_name)
         # 对面 16:30 ①：开值守时确认页面在跑（人得有地方看/操作）。
         # 不叫醒自己：AI 侧开值守那一轮本来就在跑。
         try:

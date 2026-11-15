@@ -127,32 +127,18 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin):
     def guard_action(self, action, minutes=30, via="", session=""):
         """值守开关（页面按钮走这里）。人点的，一律 by=human。
 
-        action: start / extend（续 N 分钟）/ stop
+        实现细节挪到 guard.start_from_page()：这里只剩转发，免得 supervisor 再涨行数。
         """
         from . import guard
 
-        root = self.paths["runtime_root"]
-        action = str(action or "start").strip().lower()
-        if action in ("stop", "end"):
-            return {"ok": True, "guard": guard.stop(root, "human")}
-        was_active = bool(guard.active(root))
-        info = guard.start(root, int(minutes or 30), "human")
-        if was_active:
-            # 已经开着又点了一次：只续时，不再注入（对面 16:50 ③：连点 3 次只投 1 条）
-            return {"ok": True, "guard": info, "wake": {"skipped": "guard already active"}}
-        if str(via or "") != "button":
-            # 不是真人点按钮（脚本 / curl / 工具打这个接口）-> 不注入。
-            # 2026-11-15 用户指出：我的测试脚本 POST /guard 也走这条，却标成"用户点了"，骗人。
-            return {"ok": True, "guard": info,
-                    "wake": {"skipped": "not a button click (via=%r)" % (via,)}}
-        # 只有"人在页面点按钮"才注入（AI/CLI 开值守不注入，见 cmd_guard 注释）
-        try:
-            guard.wake_session(root, getattr(self.scene, "name", "") or "",
-                               source="页面按钮入口触发",
-                               session=str(session or ""))
-        except Exception:
-            pass
-        return {"ok": True, "guard": info}
+        return guard.start_from_page(
+            self.paths["runtime_root"],
+            action,
+            int(minutes or 30),
+            scene=getattr(self.scene, "name", "") or "",
+            via=str(via or ""),
+            session=str(session or ""),
+        )
 
     def current_device(self):
         """**status 和 send 共用这一套解析**（1.105）。
