@@ -345,7 +345,9 @@ export function apply(ctx, config = {}) {
       const where = req.scene ? `（场景 ${req.scene}）` : '';
       const said = String(req.text || `值守已开${where}。先读一下留言/通讯板，再继续工作。`);
       const out = await promptSession({
-        baseUrl: process.env.DSH_WEB_URL || '',
+        // 宿主进程里没有 DSH_WEB_URL（那是 shell 才有），所以要有兜底：
+        // 环境变量 -> 插件配置 baseUrl -> 本机默认 8899
+        baseUrl: process.env.DSH_WEB_URL || (ctx.config && ctx.config.baseUrl) || 'http://127.0.0.1:8899',
         sessionId: target,
         text: `（来自页面 · 你点了开始值守）${said}`,
       });
