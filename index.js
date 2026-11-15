@@ -347,7 +347,11 @@ export function apply(ctx, config = {}) {
       const out = await promptSession({
         // 宿主进程里没有 DSH_WEB_URL（那是 shell 才有），所以要有兜底：
         // 环境变量 -> 插件配置 baseUrl -> 本机默认 8899
-        baseUrl: process.env.DSH_WEB_URL || (ctx.config && ctx.config.baseUrl) || 'http://127.0.0.1:8899',
+        // 宿主自己知道地址：webServer.getOrigin()（桌面版/网页版各自的端口都对）
+        baseUrl: process.env.DSH_WEB_URL
+          || (ctx.config && ctx.config.baseUrl)
+          || (() => { try { return ctx.get('webServer')?.getOrigin?.() || ''; } catch (_) { return ''; } })()
+          || 'http://127.0.0.1:8899',
         sessionId: target,
         text: `（来自页面 · 你点了开始值守）${said}`,
       });
