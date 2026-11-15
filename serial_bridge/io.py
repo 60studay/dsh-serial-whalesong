@@ -242,6 +242,27 @@ def _yield_session_once(cfg, device):
         return 0
 
 
+_FAIL_WORDS = ("ERR", "FAIL", "ERROR")
+
+
+def _looks_failed(text):
+    """回包里出现明确的失败词 -> 当失败（对面 11:05：ERR ARG 这种"有字但答错"要算失败）。"""
+    upper = str(text or "").upper()
+    return any(word in upper for word in _FAIL_WORDS)
+
+
+def _is_idempotent(cfg, payload):
+    """这条命令重发是否安全（场景 config.json 的 idempotent_commands，逗号分隔或数组）。"""
+    raw = (cfg or {}).get("idempotent_commands")
+    if isinstance(raw, str):
+        raw = [item for item in raw.replace(",", " ").split() if item]
+    heads = [str(item).strip().upper() for item in (raw or []) if str(item).strip()]
+    if not heads:
+        return False
+    command = str(payload or "").strip().upper()
+    return any(command == head or command.startswith(head + " ") for head in heads)
+
+
 def _expect_markers(cfg):
     """场景配置里的"期望回包"标记（`expect`）。
 
@@ -385,6 +406,20 @@ def _transact_impl(cfg, device, payload, baud=None, raw_bytes=None):
         # 期望回包没出现就重发一次（无线丢包专用，见 _expect_markers）
         markers = _expect_markers(cfg)
         retried = False
+        expect_ok = bool(cfg.get("expect_ok"))
+        # 方案 C：明确失败词也算失败，但只在"幂等命令"上重发一次（对面 11:05）
+        if (expect_ok and raw_bytes is None and not retried
+                and _looks_failed(_decode_rx(cfg, out)) and _is_idempotent(cfg, payload)):
+            first_text = _decode_rx(cfg, out)
+            ser.write(_encode_text(cfg, payload) + newline)
+            _flush_tx(ser)
+            again = _read_window(ser, first_byte_ms, quiet_ms, total_budget_ms)
+            retried = True
+            second_text = _decode_rx(cfg, again)
+            out = again if again else out
+            if _looks_failed(second_text):
+                # 两次都失败 -> 停下来并如实说明，不再试（对面要求）
+                cfg["_expect_failed_twice"] = True
         if markers and raw_bytes is None and cfg.get("expect_retry", True):
             text = _decode_rx(cfg, out)
             if not any(marker in text for marker in markers):
@@ -409,6 +444,9 @@ def _transact_impl(cfg, device, payload, baud=None, raw_bytes=None):
             "elapsed_ms": int((time.time() - started) * 1000),
             "empty": len(out) == 0,
             "retried_missing": retried,
+            "failed_twice": bool(cfg.get("_expect_failed_twice")),
+            "note_failed_twice": ("两次回包都带失败词（ERR/FAIL），已停止重发，"
+                                  "多半是参数不对或链路有问题" if cfg.get("_expect_failed_twice") else ""),
         }
     except BridgeError:
         raise
