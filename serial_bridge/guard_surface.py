@@ -77,6 +77,19 @@ def surface_step(runtime_root, data, surface_ok):
 
 
 
+def forget_surface_cache(runtime_root):
+    """把 surface_alive 的 10 秒缓存作废。
+
+    为什么必须有（2026-11-15 22:42 事故）：刚 ensure_page 起好页面，
+    surface_alive 还拿着"起页面之前"那份 alive=False 的缓存 -> 立刻记
+    surface_missing_since -> 90 秒后把刚开的值守判死，用户看到"值守一开就结束"。
+    """
+    try:
+        Path(runtime_root, "state", "surface-cache.json").unlink()
+    except Exception:
+        pass
+
+
 def ensure_page(runtime_root, scene="", reopen_window=False):
     """确认页面在跑：没跑就起（用 webctl open 的同一套逻辑），已跑什么都不做。
 
@@ -108,6 +121,7 @@ def ensure_page(runtime_root, scene="", reopen_window=False):
                         return "reopened"
                 except Exception:
                     pass
+            forget_surface_cache(runtime_root)   # 页面活着 -> 缓存作废，别让旧"死了"的判断留着
             return "already"
         # 页面服务活着，但浏览器窗口被关了（看客心跳停了）-> 把窗口叫回来（对面 17:05 Q1-b）
         if reopen_window and info and (info.get("url") if isinstance(info, dict) else False):
@@ -118,6 +132,8 @@ def ensure_page(runtime_root, scene="", reopen_window=False):
             except Exception:
                 pass
         opened = web_service.open_web(paths, scene or "", mode="light", open_browser=False) or {}
+        # 页面刚起来/刚确认过 -> 把 surface_alive 的旧缓存作废，别用"起之前"的判断
+        forget_surface_cache(runtime_root)
         # 探活抖了一下也会走到这里；open_web 自己知道是不是复用了现有实例
         if opened.get("already_running"):
             return "already"

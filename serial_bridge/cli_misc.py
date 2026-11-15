@@ -133,8 +133,12 @@ def cmd_wait(paths, args):
     merge_s = float(getattr(args, "merge_s", 0) or 0.8)
     since = int(getattr(args, "since", 0) or 0)
     if not since:
-        rows = notes_mod.listing(root, scene.name, since=0)
-        since = max([int(r.get("seq") or 0) for r in rows] or [0])
+        # 起点 = 我上次读到哪（notes-read.json），**不是**"当前最新一条"。
+        # 后者会把"我干活时你说话、我还没读过"的那些直接跳过（2026-11-15 实测漏过）。
+        since = int(notes_mod.last_read_seq(root) or 0)
+        if not since:
+            rows = notes_mod.listing(root, scene.name, since=0)
+            since = max([int(r.get("seq") or 0) for r in rows] or [0])
 
     # 2026-11-15（照 QQ 机器人）：等待期间写心跳，页面看到就不再注入
     try:
@@ -174,6 +178,11 @@ def cmd_wait(paths, args):
     if not picked:
         return _ok({"timeout": True, "waited_ms": waited, "scene": scene.name,
                     "hint": "他还没说话；可以再等一轮，或先做别的"})
+    # 推进"读到哪"的水位：否则下一次 wait 会把同一批话再给我一遍（2026-11-15）
+    try:
+        notes_mod.mark_read(root, scene.name, max(int(r.get("seq") or 0) for r in picked))
+    except Exception:
+        pass
     text = "\n".join(str(r.get("text") or "") for r in picked)
     return _ok({"timeout": False, "waited_ms": waited, "scene": scene.name,
                 "seq": picked[-1].get("seq"), "merged": len(picked), "text": text})
@@ -228,6 +237,11 @@ def cmd_guard(paths, args):
     if action == "clear-deferred":
         guard_mod.clear_deferred(root)
         return _ok({"action": "clear-deferred", "deferred": []})
+    if action == "tick":
+        # 供"页面已经死了、没人调 heartbeat"时由插件 JS 定时器驱动：
+        # 界面消失要能按时结束、结束要能叫醒（2026-11-15 实测：页面一死就没人再判了）
+        scene_name = str(getattr(args, "scene", "") or "")
+        return _ok({"action": "tick", "tick": guard_mod.tick(root, scene_name)})
     info = guard_mod.view(root)
     try:
         info = dict(info)

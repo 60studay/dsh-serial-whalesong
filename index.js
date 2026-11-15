@@ -423,6 +423,27 @@ export function apply(ctx, config = {}) {
     setInterval(() => { checkWake().catch(() => {}); }, 5000).unref?.();
   }
 
+  // ── 值守的后台心跳（2026-11-15 22:5x）─────────────────────────────────────
+  // 页面活着时由页面自己的 heartbeat 每 6 秒 tick；可页面一死就没人再判"界面超时"，
+  // 也发不出"值守结束"的收尾叫醒。插件这边兜一层：10 秒一次，只在值守活动/有待收尾时。
+  try {
+    const guardFile = path.join(runtimeRoot, 'state', 'guard.json');
+    const tickTimer = ctx.setInterval(() => {
+      let data = null;
+      try {
+        data = JSON.parse(readFileSync(guardFile, 'utf8').replace(/^\uFEFF/, ''));
+      } catch (_) {
+        return;                                   // 没值守文件 / 读不动：什么都不做
+      }
+      if (!data || (!data.active && !data.pending_wake)) return;
+      const argv = ['guard', '--action', 'tick'];
+      const scene = String(data.scene || '').trim();
+      if (scene) argv.push('--scene', scene);
+      runCli(argv).catch(() => {});
+    }, 10000);
+    if (typeof tickTimer === 'function') ctx.on('dispose', tickTimer);
+  } catch (_) { /* 没有 ctx.setInterval：靠页面自己的 heartbeat 兜 */ }
+
   // ── 值守协议进系统提示（2026-11-15，用户："约定不行，别人用也要自动生效"）──
   // 值守开着时才出现，关着不占上下文。规则来自用户实测出来的需求：
   //   · 值守里后续消息属于同一轮，不要让它重开一轮

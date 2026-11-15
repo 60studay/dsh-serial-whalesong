@@ -619,7 +619,7 @@ def build_parser():
     wait.add_argument("--scene", default="")
     wait.add_argument("--timeout-ms", type=int, default=30000)
     guard = sub.add_parser("guard")
-    guard.add_argument("--action", default="status", choices=["start", "stop", "status", "defer", "deferred", "clear-deferred"])
+    guard.add_argument("--action", default="status", choices=["start", "stop", "status", "defer", "deferred", "clear-deferred", "tick"])
     guard.add_argument("--minutes", type=int, default=0)
     guard.add_argument("--scene", default="", help="留空 = 唯一的场景")
     guard.add_argument("--by", default="ai")

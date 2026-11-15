@@ -328,8 +328,67 @@ def _mark_viewer_seen(url, timeout=1.0):
         pass
 
 
+class _OpenLock:
+    """同一个场景"起页面"串行化：并发 open 会各起一个实例，端口越开越多。
+
+    2026-11-15 22:4x 事故：值守开、叫醒、webctl 三条路同时 open，机器上出现了
+    8898/8900/8901 三个同场景页面，还都被判成"界面不可用"。
+    用 O_CREAT|O_EXCL 的锁文件；30 秒还没释放就当陈旧锁抢过来（进程崩了不能永久堵）。
+    """
+
+    STALE_S = 30.0
+
+    def __init__(self, paths, scene):
+        safe = "".join(ch for ch in str(scene or "scene")
+                       if ch not in '\\/:*?"<>| ')[:40] or "scene"
+        self.path = os.path.join(paths["runtime_root"], "state", "web-open-%s.lock" % safe)
+
+    def acquire(self, wait_s=5.0):
+        deadline = time.time() + wait_s
+        while True:
+            try:
+                os.makedirs(os.path.dirname(self.path), exist_ok=True)
+                fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+                try:
+                    os.write(fd, str(os.getpid()).encode("ascii", "ignore"))
+                finally:
+                    os.close(fd)
+                return True
+            except FileExistsError:
+                try:
+                    if time.time() - os.path.getmtime(self.path) > self.STALE_S:
+                        os.remove(self.path)
+                        continue
+                except OSError:
+                    pass
+                if time.time() > deadline:
+                    return False        # 抢不到也继续：宁可可能重开，不要卡死
+                time.sleep(0.15)
+            except OSError:
+                return False
+
+    def release(self):
+        try:
+            os.remove(self.path)
+        except OSError:
+            pass
+
+
 def open_web(paths, scene, port=0, mode="light", open_browser=False,
              force_window=False, reopen_if_idle=False, wait_s=12.0):
+    """对外的入口：串行化 + 转给真正的实现（避免并发 open 各起一个实例）。"""
+    lock = _OpenLock(paths, scene)
+    lock.acquire()
+    try:
+        return _open_web_impl(paths, scene, port=port, mode=mode, open_browser=open_browser,
+                              force_window=force_window, reopen_if_idle=reopen_if_idle,
+                              wait_s=wait_s)
+    finally:
+        lock.release()
+
+
+def _open_web_impl(paths, scene, port=0, mode="light", open_browser=False,
+                   force_window=False, reopen_if_idle=False, wait_s=12.0):
     """起一个后台网页实例并返回它的 URL。已经在跑就直接返回现有的。
 
     三个参数必须分清（通讯板 12:48 / 12:49，加上用户后来加的一条）：

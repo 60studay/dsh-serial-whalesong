@@ -280,9 +280,10 @@ def tick(runtime_root, scene=""):
     import threading
     from pathlib import Path
 
-    data = raw(runtime_root)
-    pending = data.get("pending_wake")
     if not active(runtime_root):
+        # active() 自己可能刚把 pending_wake 写进去（界面超时就是它判的），所以重读一次
+        data = raw(runtime_root)
+        pending = data.get("pending_wake")
         if not isinstance(pending, dict):
             return {"did": "idle"}
         data.pop("pending_wake", None)

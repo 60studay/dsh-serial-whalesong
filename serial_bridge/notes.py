@@ -149,6 +149,20 @@ def mark_read(runtime_root, scene, seq=0):
     return payload
 
 
+def last_read_seq(runtime_root):
+    """AI 上次读到哪一条（返回 seq，读不到返回 0）。
+
+    为什么需要（2026-11-15 22:5x 实测 bug）：cmd_wait 原来不给 since 时把
+    "当前最新一条"当起点，于是**轮到我已经写入、但我还没读过的话全被跳过** ——
+    正好是"我干活时你说话，回头 wait 却拿不到"的那种漏。
+    """
+    try:
+        with io.open(_read_path(runtime_root), encoding="utf-8-sig") as handle:
+            return int(json.load(handle).get("seq") or 0)
+    except (OSError, ValueError):
+        return 0
+
+
 def last_read_at(runtime_root):
     try:
         with io.open(_read_path(runtime_root), encoding="utf-8-sig") as handle:
