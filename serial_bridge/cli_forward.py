@@ -191,13 +191,48 @@ def auto_baud_send(paths, scene, cfg, args, actor, resolved_device):
     from . import push as push_mod
     from .errors import BridgeError
 
+    # 13:10 的硬规矩：同一个口最多自动识别 2 次，用完了就停下来问人（不再猜第三次）
+    _root = str((cfg or {}).get("_runtime_root") or "")
+    _used = probe_novel.read_attempts(_root, resolved_device) if _root else 0
+    if _used >= probe_novel.MAX_IDENTIFY_ATTEMPTS:
+        import json as _json
+
+        from pathlib import Path as _Path
+
+        _evidence = []
+        try:
+            _evidence = _json.loads(
+                probe_novel._attempt_path(_root, resolved_device).read_text(encoding="utf-8")
+            ).get("evidence") or []
+        except Exception:
+            _evidence = []
+        raise BridgeError(
+            "ask_human",
+            "already tried auto-identify %d times on %s, stopping (rule: at most %d)."
+            % (_used, resolved_device, probe_novel.MAX_IDENTIFY_ATTEMPTS),
+            hint=["stop guessing: give me the port and baud rate explicitly "
+                  "(e.g. serial_send(com=\"COM10\", baud=38400, command=\"P\"))",
+                  "or tell me the board model and I will use its config"]
+                 + ["attempt %d: %s" % (i + 1, str(item)[:120]) for i, item in enumerate(_evidence)],
+            identify_attempts="%d/%d" % (_used, probe_novel.MAX_IDENTIFY_ATTEMPTS),
+            evidence=_evidence,
+        )
+
     result = probe_novel.probe(cfg, resolved_device, seconds=2.0, i_know_the_risk=True)
     baud = int(result.get("baud_hit") or 0)
     if not baud:
+        if _root:
+            probe_novel.note_attempt(_root, resolved_device, {
+                "tried": result.get("tried") or [],
+                "noise_bauds": result.get("noise_bauds") or [],
+                "verdict": result.get("verdict"),
+            })
+        _used = probe_novel.read_attempts(_root, resolved_device) if _root else 1
         raise BridgeError(
             "no_response",
             "所有波特率都没有回应（噪声档：%s）。"
             % (", ".join(str(b) for b in (result.get("noise_bauds") or [])) or "无"),
+        identify_attempts="%d/%d" % (_used, probe_novel.MAX_IDENTIFY_ATTEMPTS),
             hint=["check the device is powered and TX/RX are not swapped",
                   "some modules need the KEY pressed to enter AT mode",
                   "use serial_probe to identify the device first"])

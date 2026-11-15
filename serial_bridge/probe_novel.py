@@ -124,6 +124,69 @@ def _listen(cfg, device, seconds):
     return {"ok": True, "text": text, "bytes": total}
 
 
+# ── "猜两次不通就停"（用户 13:10 的硬规矩）────────────────────────────────
+# 为什么要有它：自动识别会一直试（换口、换波特率、换探测命令），最后一次"碰巧"通，
+# 人就以为它认对了；认错的时候却没人知道它试过几次。
+# 规矩：同一个口的自动识别最多 2 次，每次都留证据，第 2 次失败后必须停下来问人。
+MAX_IDENTIFY_ATTEMPTS = 2
+
+
+def _attempt_path(runtime_root, device):
+    from pathlib import Path
+
+    safe = "".join(ch if (ch.isalnum() or ch in "-_") else "_" for ch in str(device or "unknown"))
+    return Path(runtime_root) / "state" / ("identify-%s.json" % safe)
+
+
+def read_attempts(runtime_root, device):
+    """已经自动识别过几次（读不到就当 0 次）。"""
+    import json
+
+    if not runtime_root:
+        return 0
+    try:
+        data = json.loads(_attempt_path(runtime_root, device).read_text(encoding="utf-8"))
+        return int(data.get("attempts") or 0)
+    except Exception:
+        return 0
+
+
+def note_attempt(runtime_root, device, evidence=None):
+    """记一次失败的自动识别，返回累计次数。"""
+    import json
+    import time
+
+    if not runtime_root:
+        return 0
+    path = _attempt_path(runtime_root, device)
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        data = {"device": str(device), "attempts": 0, "evidence": []}
+    data["attempts"] = int(data.get("attempts") or 0) + 1
+    data["last_at"] = int(time.time() * 1000)
+    if evidence:
+        rows = list(data.get("evidence") or [])
+        rows.append(evidence)
+        data["evidence"] = rows[-2:]
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        pass
+    return data["attempts"]
+
+
+def clear_attempts(runtime_root, device):
+    """人工指定成功后清掉计数（下次又能认两次）。"""
+    if not runtime_root:
+        return
+    try:
+        _attempt_path(runtime_root, device).unlink()
+    except OSError:
+        pass
+
+
 def probe(cfg, device, seconds=3.0, i_know_the_risk=False, bauds=None, probes=None):
     """探测一块陌生设备。返回结构化结论（见模块文档的四种 verdict）。"""
     device = str(device or "").strip().upper()
