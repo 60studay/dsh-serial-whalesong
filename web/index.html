@@ -31,10 +31,15 @@
     });
     window.addEventListener('unhandledrejection', function (event) {
       try {
+        var reason = event.reason || {};
+        var msg = String(reason.message || reason || '');
+        // 网络层的失败不算"页面异常"：轮询自己会重试并在页头显示「连接中…」。
+        // 以前服务一重启，这里就甩一条红字「Failed to fetch」，用户以为功能坏了。
+        if (/Failed to fetch|NetworkError|Load failed|network/i.test(msg)) return;
         var box = document.getElementById('bootError');
         if (!box) return;
         box.hidden = false;
-        box.textContent = '页面有一个未处理的异常：' + (event.reason && event.reason.message ? event.reason.message : event.reason);
+        box.textContent = '页面有一个未处理的异常：' + msg;
       } catch (_) {}
     });
   </script>
@@ -54,6 +59,9 @@
   <span class="pill" id="portOwner">—</span>
       <span class="pill" id="buildNo" title="页面构建号（服务端注入，刷新即可更新）">—</span>
   <span class="pill" id="modePill">轻模式</span>
+  <!-- 连接状态（2026-11-15 对面）：服务重启/断网时显示「连接中…（重试 n）」，
+       一直连不上才变成可点的「连接断开，点这里重试」。不打断使用，也不需要按 F5。 -->
+  <span class="pill" id="connPill" hidden></span>
   <span class="spacer"></span>
   <!-- 配色：一个图标循环切换（亮 ☀ → 深 ☾ → 自动 ◐）。
        三个按钮太占页头，用户自己定的交互。 -->

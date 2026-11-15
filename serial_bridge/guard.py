@@ -448,6 +448,10 @@ def wake_session(runtime_root, scene="", source="页面按钮入口触发", sess
         from . import wake as wake_mod
         result = wake_mod.send(runtime_root, text, session_id=str(session or ""),
                                scene=scene or "", source=source)
+        # 记成"这个页面归它"：下次页面有人说话就优先叫它，不再回退到"最近调工具的会话"
+        # （对面 18:5x：CLI 开的页面没有 opener session，原来每次都叫错会话）
+        if result.get("ok") and result.get("target"):
+            wake_mod.remember_owner(runtime_root, str(result.get("target")), scene or "")
     except Exception as exc:                     # 叫醒失败不能影响"开值守"本身
         result = {"ok": False, "reason": str(exc)[:120]}
     payload = {

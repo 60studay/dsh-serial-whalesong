@@ -177,6 +177,31 @@ def page_owner(runtime_root, max_age_s=12 * 3600):
     return sid
 
 
+def remember_owner(runtime_root, session_id, scene=""):
+    """把"刚被这个页面叫醒、并且真的回了话"的会话记成页面归属。
+
+    为什么需要（对面 18:5x）：CLI 开的页面没有 opener session，
+    page-owner 是空的 -> 每次叫醒都回退到"最近调工具的会话"（常常是我自己这边）。
+    记下"谁真的在跟这个页面干活"，下一次就优先叫它 —— 这才是"用户正在对话的会话"。
+    """
+    import time
+    from pathlib import Path
+
+    sid = str(session_id or "").strip()
+    if not sid:
+        return
+    try:
+        state = Path(runtime_root) / "state"
+        state.mkdir(parents=True, exist_ok=True)
+        (state / "page-owner.json").write_text(
+            json.dumps({"sessionId": sid, "at": int(time.time() * 1000),
+                        "scene": str(scene or ""), "via": "wake"},
+                       ensure_ascii=False),
+            encoding="utf-8")
+    except OSError:
+        pass
+
+
 def pick_target(runtime_root):
     """叫醒谁：页面归属 > 最近调工具的会话 > last-session.json。
 

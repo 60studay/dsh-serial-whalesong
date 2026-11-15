@@ -443,12 +443,32 @@ var startedOnce = false;
 
   // 把一次 /poll 的结果画出来并推进游标。tick 和「读一次」共用一份，
   // 免得两处各写一遍、后来只改了一处（这类"一半对一半错"最费排查时间）。
+  // 2026-11-15（对面）：轮询失败只记账，不抛给全局 —— 页头显示「连接中…」，
+  // 服务回来自动恢复；一直连不上才变成可点的「连接断开，点这里重试」。
+  var connFails = 0;
+  function connState(failed) {
+    var pill = document.getElementById('connPill');
+    if (!pill) return;
+    if (!failed) {
+      connFails = 0;
+      pill.hidden = true; pill.textContent = ''; pill.onclick = null; pill.style.cursor = '';
+      return;
+    }
+    connFails += 1;
+    if (connFails < 3) return;              // 700ms 一轮，2 秒内自愈的不打扰
+    var down = connFails >= 12;
+    pill.hidden = false;
+    pill.textContent = down ? '连接断开，点这里重试' : '连接中…（重试 ' + connFails + '）';
+    pill.style.cursor = down ? 'pointer' : '';
+    pill.onclick = down ? function () { window.location.reload(); } : null;
+  }
+
   function tick() {
     // startedOnce 之前 frameCursor 是 -1 → 只取从现在起的帧；回来后服务器给 cursor
 
     api('/status').then(function (data) {
-      if (data.ok) renderStatus(data);
-    });
+      if (data && data.ok) { connState(false); renderStatus(data); } else { connState(true); }
+    }, function () { connState(true); });
     api('/poll?since=' + frameCursor).then(function (data) {
       // 游标推进必须留在这里（1.61 把渲染搬进 frames.js 时丢了这段，
       // 于是 frameCursor 永远是 -1、每轮都"只从现在开始"→ 一条都不显示）
@@ -456,7 +476,7 @@ var startedOnce = false;
         frameCursor = data.cursor;
       }
       frames.applyPoll(data);
-    });
+    }, function () { /* 下一轮再试；状态由 /status 那条统一报 */ });
   }
 
   function startPolling() {
