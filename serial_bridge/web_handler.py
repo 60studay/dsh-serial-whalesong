@@ -108,6 +108,16 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 return self._send(200, body, content_type)
             if path == "/status":
                 data = self.ctx["status"]()
+                # 2026-11-15：把"最近一次叫醒的结果"带给页面（对面判据 2：
+                # 没找到会话时页面要看得见，不能无声无息）
+                try:
+                    import json as _json
+                    from pathlib import Path as _Path
+                    wake_file = _Path(self.ctx["runtime_root"]()) / "state" / "last-wake.json"
+                    if wake_file.exists():
+                        data["last_wake"] = _json.loads(wake_file.read_text(encoding="utf-8"))
+                except Exception:
+                    pass
                 # 值守状态（对面 23:20：/status.guard）；页面据此显示"值守中 还剩 N 分"
                 try:
                     from . import guard

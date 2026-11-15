@@ -11,6 +11,7 @@
  */
 import { execFile } from 'node:child_process';
 import { promises as fsp, readFileSync } from 'node:fs';
+import * as fsModule from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -172,10 +173,17 @@ export function apply(ctx, config = {}) {
   // 2026-11-15：可选第二次参数 { timeoutMs } —— serial_wait 要阻塞几十秒，
   // 用默认 25 秒会把等待砍掉（用户实测：wait 180s 直接报“鲸歌调用超时”）。
   async function runCli(argv, options) {
-    // 2026-11-15：记下"最近在跟这个插件干活的会话"——页面叫醒时优先叫它（用户选的方案 A）
+    // 2026-11-15：记下"最近在跟这个插件干活的会话"——页面叫醒时优先叫它（用户选的方案 A）。
+    // 对面 12:40 指出：inject 里没有 agents，直接 ctx.agents?. 永远 undefined（这就是叫醒静默失败的原因），
+    // 必须走 ctx.get('agents') 的可选访问，并且**落盘**，否则后台定时器里拿不到。
     try {
-      const initiator = ctx.agents?.currentInitiator?.();
-      if (initiator?.id) rememberActiveSession(String(initiator.id));
+      const agents = ctx.get ? ctx.get('agents') : undefined;
+      const initiator = agents?.currentInitiator?.();
+      const sid = String(initiator?.sessionId || initiator?.id || '');
+      if (sid) {
+        rememberActiveSession(sid);
+        writeLastSession(sid);
+      }
     } catch (_) { /* 拿不到就算了 */ }
     const timeoutMs = Math.max(1000, Math.min(300000,
       Number((options && options.timeoutMs) || CALL_TIMEOUT_MS)));
@@ -270,6 +278,37 @@ export function apply(ctx, config = {}) {
   function rememberActiveSession(id) { if (id) activeSessionId = id; }
 
   function wakePath() { return path.join(runtimeRoot, 'state', 'wake.json'); }
+  function lastSessionPath() { return path.join(runtimeRoot, 'state', 'last-session.json'); }
+  function lastWakePath() { return path.join(runtimeRoot, 'state', 'last-wake.json'); }
+
+  /** 把"最近跟插件干活的那个会话"落盘 —— 后台定时器里内存变量可能已经没了。 */
+  function writeLastSession(sessionId) {
+    try {
+      fsModule.mkdirSync(path.dirname(lastSessionPath()), { recursive: true });
+      fsModule.writeFileSync(lastSessionPath(),
+        JSON.stringify({ sessionId: String(sessionId), at: Date.now() }), 'utf8');
+    } catch (_) { /* 写不进就算了 */ }
+  }
+
+  function readLastSession() {
+    try {
+      const raw = JSON.parse(readFileSync(lastSessionPath(), 'utf8').replace(/^\uFEFF/, ''));
+      const sid = String(raw?.sessionId || '');
+      // 只认 12 小时内的：太旧的可能早就关掉了
+      if (!sid || Date.now() - Number(raw?.at || 0) > 12 * 3600 * 1000) return '';
+      return sid;
+    } catch (_) {
+      return '';
+    }
+  }
+
+  /** 最近一次叫醒的结果（页面会读它显示"叫醒成功/没找到会话"）。 */
+  function writeLastWake(payload) {
+    try {
+      fsModule.mkdirSync(path.dirname(lastWakePath()), { recursive: true });
+      fsModule.writeFileSync(lastWakePath(), JSON.stringify(payload), 'utf8');
+    } catch (_) { /* 同上 */ }
+  }
 
   function readWake() {
     try {
@@ -293,8 +332,16 @@ export function apply(ctx, config = {}) {
     if (!Number.isFinite(ageMs) || ageMs > 120000) { dropWake(); return; }   // 2 分钟前的请求作废
     waking = true;
     try {
-      const target = String(req.sessionId || activeSessionId || '');
-      if (!target) { dropWake(); return; }
+      // 三级兜底：请求自带 -> 内存记住的 -> 落盘的 -> 环境变量。
+      // 一个都没有时必须留痕（对面 12:40：静默删文件让失败长得像成功）。
+      const target = String(
+        req.sessionId || activeSessionId || readLastSession() || process.env.DSH_SESSION_ID || '',
+      );
+      if (!target) {
+        writeLastWake({ result: 'no_session', at: Date.now(), scene: req.scene || '' });
+        dropWake();
+        return;
+      }
       const where = req.scene ? `（场景 ${req.scene}）` : '';
       const said = String(req.text || `值守已开${where}。先读一下留言/通讯板，再继续工作。`);
       const out = await promptSession({
@@ -303,6 +350,11 @@ export function apply(ctx, config = {}) {
         text: `（来自页面 · 你点了开始值守）${said}`,
       });
       if (!out?.ok) console.warn(`wake failed: ${out?.reason || 'unknown'}`);
+      writeLastWake({
+        result: out?.ok ? 'ok' : 'error',
+        reason: out?.ok ? '' : String(out?.reason || 'unknown'),
+        target, at: Date.now(), scene: req.scene || '',
+      });
       dropWake();
     } catch (exc) {
       console.warn(`wake threw: ${String(exc && exc.message || exc)}`);

@@ -29,7 +29,26 @@ export function initSidebar(opts) {
   // 1.112：只绑**带 data-action 的**按钮。状态开关（#controlstate）现在也是 <button>，
   // 一并绑上会发出 action=undefined 的请求（实测报 "/control 需要一个 action 字段"）。
   document.querySelectorAll('#controlbar button[data-action]').forEach(function (btn) {
-    btn.addEventListener('click', function () {
+    function showWakeResult() {
+    var out = document.getElementById('wakeHint');
+    if (!out) return;
+    setTimeout(function () {
+      fetch('/status').then(function (r) { return r.json(); }).then(function (data) {
+        var w = data && data.last_wake;
+        if (!w) { return; }
+        var text = '';
+        if (w.result === 'ok') { text = '叫醒：已通知会话'; }
+        else if (w.result === 'no_session') { text = '叫醒失败：没找到可叫的会话（先调一次串口工具再点）'; }
+        else if (w.result === 'error') { text = '叫醒失败：' + (w.reason || '未知原因'); }
+        if (!text) { return; }
+        out.textContent = text;
+        out.hidden = false;
+        setTimeout(function () { out.hidden = true; }, 12000);
+      }).catch(function () {});
+    }, 4000);
+  }
+
+  btn.addEventListener('click', function () {
       post('/control', { action: btn.dataset.action }).then(function (data) {
         // 控制权变化本身由 renderStatus → 轨道统一显示，这里不再往数据区写
         if (!data.ok) { pushEvent('bad', errLine(data.error)); return; }
@@ -158,6 +177,7 @@ export function initSidebar(opts) {
 
   btn.addEventListener('click', function () {
     var body = { action: info.active ? 'stop' : 'start', minutes: minutesWanted() };
+    showWakeResult();
     fetch('/guard', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

@@ -136,25 +136,9 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin):
         if action in ("stop", "end"):
             return {"ok": True, "guard": guard.stop(root, "human")}
         info = guard.start(root, int(minutes or 30), "human")
-        # 2026-11-15（用户方案 A）：人点「开始值守」= 可能要开工。
-        # 留一份 wake.json，插件 JS 每 3 秒看一眼：AI 不在就把最近活跃的会话叫起来；
-        # 已经在跑的时候，这条注入只是"又一句用户消息"，不会打断正在做的工具调用。
+        # 人点「开始值守」= 可能要开工：留一份 wake.json 让插件去叫醒会话（实现见 guard.write_wake）
         try:
-            import json as _json
-            import time as _time
-            import uuid as _uuid
-            from pathlib import Path as _Path
-
-            state_dir = _Path(root) / "state"
-            state_dir.mkdir(parents=True, exist_ok=True)
-            payload = {
-                "id": _uuid.uuid4().hex[:12],
-                "at": int(_time.time() * 1000),
-                "scene": getattr(self.scene, "name", "") or "",
-                "text": "值守已开。先读一下留言/通讯板，再继续工作；有串口的事直接做。",
-            }
-            (state_dir / "wake.json").write_text(
-                _json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+            guard.write_wake(root, getattr(self.scene, "name", "") or "")
         except Exception:
             pass
         return {"ok": True, "guard": info}

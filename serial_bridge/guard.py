@@ -212,3 +212,26 @@ def refuse(runtime_root, action="close"):
         should_do=list(SHOULD_DO),
         guard={"minutes_left": info["minutes_left"], "started_by": info["started_by"]},
     )
+
+
+def write_wake(runtime_root, scene="", text=""):
+    """让插件 JS 去"叫醒"会话：写一份 state/wake.json（3 秒内被消费）。
+
+    会话 id 由 JS 侧补（Python 不知道 DSH 的 session id）—— 见 index.js 的 checkWake。
+    """
+    import json
+    import time
+    import uuid
+    from pathlib import Path
+
+    state_dir = Path(runtime_root) / "state"
+    state_dir.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "id": uuid.uuid4().hex[:12],
+        "at": int(time.time() * 1000),
+        "scene": str(scene or ""),
+        "text": str(text or "值守已开。先读一下留言/通讯板，再继续工作；有串口的事直接做。"),
+    }
+    (state_dir / "wake.json").write_text(
+        json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    return payload
