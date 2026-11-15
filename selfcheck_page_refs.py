@@ -69,6 +69,28 @@ known = {"start", "stop", "end", "extend"}
 unknown = sorted(a for a in guard_actions if a in {"stop", "start", "resume", "pause"} - known)
 check("/guard 的动作名合法", not unknown, "后端不认识：%s" % unknown)
 
+# ④ 值守按钮 IIFE 里调用的自定义函数，必须在这个 IIFE 内有定义
+#    （2026-11-15 对面 17:20：showWakeResult 被写到 #controlbar 的闭包里，
+#      值守按钮调用它 -> ReferenceError -> 后面的 fetch('/guard') 根本没执行）
+sidebar = read(WEBDIR / "js" / "sidebar.js")
+guard_start = sidebar.find("getElementById('guardBtn')")
+guard_end = sidebar.find("})();", guard_start) if guard_start >= 0 else -1
+if guard_start < 0 or guard_end < 0:
+    check("值守按钮 IIFE 存在", False, "sidebar.js 里找不到 getElementById('guardBtn') 所在的 IIFE")
+else:
+    block = sidebar[guard_start:guard_end]
+    needed = ("showWakeResult", "minutesWanted", "paint", "apply", "poll")
+    import re as _re2
+    missing_defs = [name for name in needed
+                    if not _re2.search(r"function\s+" + name + r"\s*\(", block)]
+    check("值守 IIFE 内部函数都有定义", not missing_defs,
+          "这个 IIFE 里没有定义：%s（定义跑到别的闭包里了？）" % ", ".join(missing_defs))
+    # 顺带钉住调用顺序：不能先 showWakeResult() 再 fetch('/guard')
+    pre_call = block.find("showWakeResult();")
+    fetch_at = block.find("fetch('/guard'")
+    check("叫醒提示在请求之后才显示", not (0 <= pre_call < fetch_at),
+          "showWakeResult() 出现在 fetch('/guard') 之前 —— 请求会根本不发")
+
 print("=" * 70)
 print("PASS %d / FAIL %d" % (passes, len(fails)))
 if fails:
