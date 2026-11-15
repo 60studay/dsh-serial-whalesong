@@ -108,6 +108,14 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 return self._send(200, body, content_type)
             if path == "/status":
                 data = self.ctx["status"]()
+                # 2026-11-15：让页面看得到"下一次会叫醒谁"（页面归属优先，见 wake.pick_target）
+                try:
+                    from . import wake as _wake
+                    _root = self.ctx["runtime_root"]()
+                    data["wake_target"] = _wake.pick_target(_root)
+                    data["wake_owner"] = _wake.page_owner(_root)
+                except Exception:
+                    pass
                 # 2026-11-15：把"最近一次叫醒的结果"带给页面（对面判据 2：
                 # 没找到会话时页面要看得见，不能无声无息）
                 try:

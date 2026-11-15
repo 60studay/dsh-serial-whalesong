@@ -61,9 +61,14 @@ def cmd_webctl(paths, args):
 
             _state = _Path(paths["runtime_root"]) / "state"
             _state.mkdir(parents=True, exist_ok=True)
+            _payload = {"sessionId": _session, "at": int(_time.time() * 1000),
+                        "scene": scene_name}
             (_state / "last-session.json").write_text(
-                _json.dumps({"sessionId": _session, "at": int(_time.time() * 1000)}),
-                encoding="utf-8")
+                _json.dumps(_payload), encoding="utf-8")
+            # 2026-11-15：单独记一份"页面归属"。它才是叫醒目标的锚 ——
+            # "谁开的页面就通知谁"，不会被别人的工具调用覆盖。
+            (_state / "page-owner.json").write_text(
+                _json.dumps(_payload), encoding="utf-8")
         except Exception:
             pass
 

@@ -160,6 +160,83 @@ def pick_mode(runtime_root, idle_ms=5000):
     return "steer", age
 
 
+def page_owner(runtime_root, max_age_s=12 * 3600):
+    """这个页面是谁开的（谁开的就通知谁）。过期或没记过 -> ""。"""
+    import time
+    from pathlib import Path
+
+    try:
+        data = json.loads((Path(runtime_root) / "state" / "page-owner.json")
+                          .read_text(encoding="utf-8"))
+    except Exception:
+        return ""
+    sid = str(data.get("sessionId") or "")
+    at = float(data.get("at") or 0) / 1000.0
+    if not sid or (time.time() - at) > max_age_s:
+        return ""
+    return sid
+
+
+def pick_target(runtime_root):
+    """叫醒谁：页面归属 > 最近调工具的会话 > last-session.json。
+
+    （显式 sessionId 由 send() 先处理，走到这里说明没人指定。）
+    """
+    owner = page_owner(runtime_root)
+    if owner:
+        return owner
+    return _pick_recent(runtime_root)
+
+
+def _pick_recent(runtime_root):
+    """没有页面归属时：sessions.json 里最近活跃的，再退 last-session.json。"""
+    from pathlib import Path
+
+    state = Path(runtime_root) / "state"
+    try:
+        sessions = json.loads((state / "sessions.json").read_text(encoding="utf-8"))
+    except Exception:
+        sessions = {}
+    best, best_at = "", 0
+    for sid, info in (sessions or {}).items():
+        try:
+            seen = int((info or {}).get("last_seen") or 0)
+        except Exception:
+            seen = 0
+        if seen > best_at:
+            best, best_at = str(sid), seen
+    if best:
+        return best
+    try:
+        last = json.loads((state / "last-session.json").read_text(encoding="utf-8"))
+        return str(last.get("sessionId") or "")
+    except Exception:
+        return ""
+
+
+def known_sessions(runtime_root, limit=10):
+    """给页面显示/以后下拉用：页面归属 + 最近调过工具的会话。"""
+    from pathlib import Path
+
+    rows = []
+    owner = page_owner(runtime_root)
+    if owner:
+        rows.append({"sessionId": owner, "role": "page-owner", "last_seen": 0, "scene": ""})
+    try:
+        sessions = json.loads((Path(runtime_root) / "state" / "sessions.json")
+                              .read_text(encoding="utf-8"))
+    except Exception:
+        sessions = {}
+    for sid, info in (sessions or {}).items():
+        if sid == owner:
+            continue
+        rows.append({"sessionId": str(sid), "role": "recent",
+                     "last_seen": int((info or {}).get("last_seen") or 0),
+                     "scene": str((info or {}).get("scene") or "")})
+    rows.sort(key=lambda r: (r["role"] != "page-owner", -r["last_seen"]))
+    return rows[:limit]
+
+
 def _dedupe_ok(runtime_root, scene, text, window_s=60):
     """60 秒去重（对面 16:50 ③）：同场景 + 同句内容只投一次。"""
     import time
@@ -190,14 +267,7 @@ def send(runtime_root, text, session_id="", origin="", mode="", scene="", source
     secret = session_secret()
     if not secret:
         return {"ok": False, "reason": "no-secret"}
-    target = str(session_id or "")
-    if not target:
-        try:
-            last = json.loads((Path(runtime_root) / "state" / "last-session.json")
-                              .read_text(encoding="utf-8"))
-            target = str(last.get("sessionId") or "")
-        except Exception:
-            target = ""
+    target = str(session_id or "") or pick_target(runtime_root)
     if not target:
         return {"ok": False, "reason": "no-session"}
     base = origin or find_origin(runtime_root)
