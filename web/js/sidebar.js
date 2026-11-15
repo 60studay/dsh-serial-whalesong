@@ -208,7 +208,8 @@ export function initSidebar(opts) {
   }
 
   btn.addEventListener('click', function () {
-    var body = { action: info.active ? 'stop' : 'start', minutes: minutesWanted() };
+    // via=button 只有真人点按钮才有；脚本/curl 打这个接口没这个标记 -> 不注入
+    var body = { action: info.active ? 'stop' : 'start', minutes: minutesWanted(), via: 'button' };
     fetch('/guard', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

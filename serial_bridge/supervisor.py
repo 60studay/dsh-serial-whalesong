@@ -124,7 +124,7 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin):
         return cfg
 
 
-    def guard_action(self, action, minutes=30):
+    def guard_action(self, action, minutes=30, via=""):
         """值守开关（页面按钮走这里）。人点的，一律 by=human。
 
         action: start / extend（续 N 分钟）/ stop
@@ -140,6 +140,11 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin):
         if was_active:
             # 已经开着又点了一次：只续时，不再注入（对面 16:50 ③：连点 3 次只投 1 条）
             return {"ok": True, "guard": info, "wake": {"skipped": "guard already active"}}
+        if str(via or "") != "button":
+            # 不是真人点按钮（脚本 / curl / 工具打这个接口）-> 不注入。
+            # 2026-11-15 用户指出：我的测试脚本 POST /guard 也走这条，却标成"用户点了"，骗人。
+            return {"ok": True, "guard": info,
+                    "wake": {"skipped": "not a button click (via=%r)" % (via,)}}
         # 只有"人在页面点按钮"才注入（AI/CLI 开值守不注入，见 cmd_guard 注释）
         try:
             guard.wake_session(root, getattr(self.scene, "name", "") or "",
