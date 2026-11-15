@@ -131,14 +131,32 @@ export function initSidebar(opts) {
   function paint() {
     var who = info.started_by === 'human' ? '（你开的）'
       : (info.started_by ? '（' + info.started_by + ' 开的）' : '');
-    var extendBtn = document.getElementById('guardExtendBtn');
+    var stopBtn = document.getElementById('guardStopBtn');
+  if (stopBtn) {
+    stopBtn.addEventListener('click', function () {
+      stopBtn.disabled = true;
+      fetch('/guard', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        // via=button：这是人按的 -> 允许它越过值守拦截
+        body: JSON.stringify({ action: 'stop', via: 'button' }),
+      }).then(function (r) { return r.json(); }).then(function (data) {
+        apply(data);
+      }).catch(function () {}).then(function () { stopBtn.disabled = false; });
+    });
+  }
+
+  var extendBtn = document.getElementById('guardExtendBtn');
     if (extendBtn) {
       extendBtn.hidden = !info.active;
       if (info.active) extendBtn.textContent = '续 ' + minutesWanted() + ' 分';
     }
-    // 2026-11-15（用户）：按钮只表示开关，不写倒计时（倒计时单独显示、自己减）
-    btn.textContent = info.active ? '结束值守' : '开始值守';
-    btn.title = info.active ? ('值守中' + who) : '点一下：你跟我说话时自动进入值守模式';
+    // 2026-11-15（用户）：值守中不靠"再点同一个开关"，而是显示一个明确的「立即结束值守」
+    var stopBtn = document.getElementById('guardStopBtn');
+    if (stopBtn) { stopBtn.hidden = !info.active; }
+    btn.hidden = !!info.active;
+    btn.textContent = '开始值守';
+    btn.title = '点一下：你跟我说话时自动进入值守模式';
     btn.classList.toggle('on', !!info.active);
   }
 

@@ -349,3 +349,8 @@ body.has-bg-img::before { display: none; }
   min-width: 42px; text-align: right;
 }
 .hint-rows .guard-countdown.low { color: #e6a23c; }
+
+
+/* 2026-11-15（用户）：明确的"立即结束值守"按钮 */
+.hint-rows .ghost.danger { color: #e05a5a; border-color: color-mix(in srgb, #e05a5a 45%, var(--line)); }
+.hint-rows .ghost.danger:hover { background: color-mix(in srgb, #e05a5a 16%, transparent); }
