@@ -341,3 +341,11 @@ body.has-bg-img::before { display: none; }
 }
 .hint-rows .wake-item:hover { background: color-mix(in srgb, var(--accent) 18%, transparent); }
 .hint-rows .wake-item.on { background: color-mix(in srgb, var(--accent) 28%, transparent); }
+
+
+/* 2026-11-15（用户）：值守倒计时单独显示，自己往下减；有人说话后端会重置 */
+.hint-rows .guard-countdown {
+  font-size: 12px; font-variant-numeric: tabular-nums; color: var(--muted);
+  min-width: 42px; text-align: right;
+}
+.hint-rows .guard-countdown.low { color: #e6a23c; }

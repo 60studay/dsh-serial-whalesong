@@ -190,12 +190,13 @@ def _guard_suggest(paths):
 
 
 def _guard_view(paths):
+    """值守状态（/status.guard）。直接委托 guard.view()，
+    这样页面能拿到 seconds_left 自己每秒减（2026-11-15 用户要求）。"""
     try:
         from . import guard
         return guard.view(paths["runtime_root"])
     except Exception:
-        return {"active": False}
-
+        return {"active": False, "minutes_left": 0, "seconds_left": 0, "started_by": ""}
 
 def _notes_last_read_at(paths):
     try:

@@ -136,21 +136,44 @@ export function initSidebar(opts) {
       extendBtn.hidden = !info.active;
       if (info.active) extendBtn.textContent = '续 ' + minutesWanted() + ' 分';
     }
-    btn.textContent = info.active
-      ? ('结束值守（剩 ' + info.minutes_left + ' 分' + who + '）')
-      : '开始值守';
+    // 2026-11-15（用户）：按钮只表示开关，不写倒计时（倒计时单独显示、自己减）
+    btn.textContent = info.active ? '结束值守' : '开始值守';
+    btn.title = info.active ? ('值守中' + who) : '点一下：你跟我说话时自动进入值守模式';
     btn.classList.toggle('on', !!info.active);
+  }
+
+  var guardUntil = 0;   // 本地的到期时刻（毫秒），每秒自己减
+
+  function paintCountdown() {
+    var el = document.getElementById('guardCountdown');
+    if (!el) return;
+    if (!info.active) { el.hidden = true; el.textContent = ''; return; }
+    var left = Math.max(0, Math.round((guardUntil - Date.now()) / 1000));
+    var m = Math.floor(left / 60);
+    var s = left % 60;
+    el.hidden = false;
+    el.textContent = (m > 0 ? (m + ':' + String(s).padStart(2, '0')) : (left + ' 秒'));
+    el.classList.toggle('low', left <= 30);
+    if (left <= 0) { poll(); }
   }
 
   function apply(data) {
     var g = (data && (data.guard || (data.data && data.data.guard))) || null;
     if (g && typeof g.active === 'boolean') {
+      var wasActive = info.active;
       info.active = g.active;
       info.minutes_left = g.minutes_left || 0;
       info.started_by = g.started_by || '';
+      // 后端给 seconds_left 时用它校准本地倒计时；否则按 minutes_left 推
+      var secs = (typeof g.seconds_left === 'number') ? g.seconds_left : (g.minutes_left || 0) * 60;
+      guardUntil = Date.now() + secs * 1000;
       paint();
+      paintCountdown();
+      if (!wasActive && info.active) { /* 刚开 */ }
     }
   }
+
+  setInterval(paintCountdown, 1000);
 
   var wakeRows = [];
   var selectedSession = '';

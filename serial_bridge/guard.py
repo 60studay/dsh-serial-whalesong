@@ -169,7 +169,8 @@ def view(runtime_root):
         return {"active": False, "minutes_left": 0, "started_by": ""}
     data = raw(runtime_root)
     left = int(round(seconds_left(runtime_root) / 60.0))
-    return {"active": True, "minutes_left": left,
+    return {"active": True, "seconds_left": int(max(0, seconds_left(runtime_root))),
+            "minutes_left": left,
             "started_by": data.get("started_by") or "human",
             "started_via": data.get("started_via") or data.get("started_by") or "human"}
 
