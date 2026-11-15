@@ -332,6 +332,27 @@ def ensure_page(runtime_root, scene="", reopen_window=False):
         return "unknown"
 
 
+def audit(runtime_root, **fields):
+    """把一次值守/叫醒相关的事件追加到 state/wake-log.jsonl（可事后核对）。
+
+    为什么需要它：值守状态只有"当前值"，没有历史。用户做对照实验时
+    （一条值守开着发、一条关着发），事后无法判断当时是哪种状态 —— 这是缺口。
+    """
+    import json
+    import time
+    from pathlib import Path
+
+    try:
+        row = {"at": int(time.time() * 1000), "t": time.strftime("%H:%M:%S")}
+        row.update(fields)
+        path = Path(runtime_root) / "state" / "wake-log.jsonl"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+    except Exception:
+        pass
+
+
 def wake_on_notes_enabled(runtime_root):
     """值守期间"有人说话就叫醒我"的开关。默认开（用户 15:2x 要求照 QQ 那样）。
 
@@ -360,9 +381,13 @@ def maybe_wake_on_note(runtime_root, scene="", text=""):
     from pathlib import Path
 
     try:
-        if not active(runtime_root):
+        is_active = bool(active(runtime_root))
+        is_enabled = bool(wake_on_notes_enabled(runtime_root))
+        audit(runtime_root, kind="note", text=str(text or "")[:60],
+              guard_active=is_active, notes_switch=is_enabled)
+        if not is_active:
             return False
-        if not wake_on_notes_enabled(runtime_root):
+        if not is_enabled:
             return False
         throttle_file = Path(runtime_root) / "state" / "wake-throttle.json"
         now = time.time()
@@ -371,6 +396,7 @@ def maybe_wake_on_note(runtime_root, scene="", text=""):
         except Exception:
             last = 0.0
         if now - last < 3.0:
+            audit(runtime_root, kind="note-skip", reason="throttled", since_s=round(now - last, 1))
             return False
         try:
             throttle_file.parent.mkdir(parents=True, exist_ok=True)
@@ -384,10 +410,13 @@ def maybe_wake_on_note(runtime_root, scene="", text=""):
 
     def _run():
         try:
-            wake_session(runtime_root, scene or "", source="页面·有人在跟你说话",
-                         text=_line)
-        except Exception:
-            pass
+            ok, payload = wake_session(runtime_root, scene or "", source="页面·有人在跟你说话",
+                                       text=_line)
+            audit(runtime_root, kind="note-wake", ok=bool(ok),
+                  result=(payload or {}).get("result"),
+                  reason=(payload or {}).get("reason"), target=(payload or {}).get("target"))
+        except Exception as exc:
+            audit(runtime_root, kind="note-wake", ok=False, reason=str(exc)[:80])
 
     try:
         threading.Thread(target=_run, daemon=True).start()
