@@ -352,5 +352,8 @@ body.has-bg-img::before { display: none; }
 
 
 /* 2026-11-15（用户）：明确的"立即结束值守"按钮 */
-.hint-rows .ghost.danger { color: #e05a5a; }   /* 2026-11-15：底色跟旁边一样，只把字变红（红底红字看不清） */
+.hint-rows .ghost.danger {
+  /* 2026-11-15：app.css 里 button.danger 会铺红底，必须显式覆盖掉，只留红字 */
+  background: transparent; color: #e05a5a; border-color: var(--line);
+}
 .hint-rows .ghost.danger:hover { color: #ff7b7b; }
