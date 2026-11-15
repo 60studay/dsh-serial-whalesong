@@ -306,3 +306,13 @@ body.has-bg-img::before { display: none; }
 .hint-rows .guard-box { flex: 0 0 auto; margin-left: auto; white-space: nowrap; }
 .hint-rows #guardMinutes { width: 46px; }
 .hint-rows .guard-unit { display: none; }
+
+/* 2026-11-15（用户）：叫醒目标下拉 —— 高度固定，别被长标题撑开；滚轮翻选项 */
+.hint-rows #wakeTarget {
+  height: 24px; max-width: 210px; min-width: 120px;
+  padding: 1px 4px; font-size: 12px;
+  border: 1px solid var(--line); border-radius: 4px;
+  background: var(--panel); color: var(--fg);
+  overflow-y: auto;
+}
+.hint-rows #wakeTarget:focus { outline: 1px solid var(--accent); }

@@ -86,6 +86,8 @@ export function initAiChat(deps) {
 
     rows.push({ el: row, hasOptions: Boolean((note.options || []).length) && !old });
     box.appendChild(row);
+    // 2026-11-15（用户）：追加后停在最底部
+    box.scrollTop = box.scrollHeight;
     while (box.children.length > 5) {
       box.removeChild(box.firstChild);
       rows.shift();
