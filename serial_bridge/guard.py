@@ -295,8 +295,21 @@ def ensure_page(runtime_root, scene="", reopen_window=False):
         # live_instance 返回 (info, alive) 元组 —— 2026-11-15 踩过：当成 dict 用会抛异常，
         # 被上层 except 吞掉后表现为"ensure_page 永远 unknown"。
         result = web_service.live_instance(paths, scene or "")
-        info = result[0] if isinstance(result, tuple) else result
-        if info and (info.get("url") if isinstance(info, dict) else False):
+        # live_instance 返回 (info, alive)。**必须看 alive**：
+        # 实例文件残留（url 还在但进程已死）时 info 依然有 url，
+        # 只看 url 会把它当"已经在跑"，页面就永远起不来（2026-11-15 实测踩到）。
+        if isinstance(result, tuple):
+            info, alive = result[0], bool(result[1])
+        else:
+            info, alive = result, bool(result)
+        if alive and info and (info.get("url") if isinstance(info, dict) else False):
+            if reopen_window:
+                try:
+                    if web_service._viewer_idle(info["url"], timeout=1.0):
+                        web_service.open_web(paths, scene or "", mode="light", open_browser=True)
+                        return "reopened"
+                except Exception:
+                    pass
             return "already"
         # 页面服务活着，但浏览器窗口被关了（看客心跳停了）-> 把窗口叫回来（对面 17:05 Q1-b）
         if reopen_window and info and (info.get("url") if isinstance(info, dict) else False):
@@ -306,7 +319,10 @@ def ensure_page(runtime_root, scene="", reopen_window=False):
                     return "reopened"
             except Exception:
                 pass
-        opened = web_service.open_web(paths, scene or "", mode="light", open_browser=False)
-        return "opened" if (opened or {}).get("url") else "failed"
+        opened = web_service.open_web(paths, scene or "", mode="light", open_browser=False) or {}
+        # 探活抖了一下也会走到这里；open_web 自己知道是不是复用了现有实例
+        if opened.get("already_running"):
+            return "already"
+        return "opened" if opened.get("url") else "failed"
     except Exception:
         return "unknown"
