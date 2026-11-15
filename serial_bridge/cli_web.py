@@ -123,6 +123,7 @@ def add_parsers(sub):
                         help="明确不打开浏览器（默认就是这条）")
     webctl.add_argument("--force-browser", dest="force_window", action="store_true",
                         help="页面已经在跑也弹一次——只有用户亲口说要才传")
+    webctl.add_argument("--by", default="", help="谁在操作：human 可越过值守拦截")
     webctl.add_argument("--reopen-if-idle", dest="reopen_if_idle", action="store_true",
                         help="页面在跑但浏览器窗口已关（看客心跳断了）→ 再弹一次；给自动路径用")
 
