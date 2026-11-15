@@ -43,22 +43,60 @@ def read_instance(paths, scene):
     url = str(info.get("url") or "")
     if not url:
         return None
-    status = _get(url, "/status", timeout=1.0)
-    if not status:
-        return None
-    info["status"] = status
-    return info
+    status = _get(url, "/status", timeout=3.0)
+    if status:
+        info["status"] = status
+        return info
+    # /status 探不到、但进程还活着 -> 也算"有实例"（2026-11-15 22:5x 实测）：
+    # COM7 喷噪声时 /status 会超过原来的 1 秒，于是每次调用都判"没有页面"，
+    # 同一场景被一路开出 8898/8900/8905 三个实例，端口越占越多、串口越来越抢。
+    # 宁可复用一个探不到的实例，也不要复制出一堆。
+    if _pid_alive(info.get("pid")):
+        info["status"] = {}
+        return info
+    return None
 
 
-def _instance_alive(info, timeout=1.0):
-    """实例还活着吗：能连上 `/status` 才算。
+def _pid_alive(pid):
+    """进程还在吗（Windows：OpenProcess + GetExitCodeProcess=STILL_ACTIVE）。
 
-    **不信 pid**：pid 会被系统复用，端口/HTTP 才权威。
+    不能用 os.kill(pid, 0)：Windows 上 os.kill 会把 0 当 TerminateProcess —— 会杀进程。
+    """
+    try:
+        pid = int(pid)
+    except (TypeError, ValueError):
+        return False
+    if pid <= 0:
+        return False
+    try:
+        import ctypes
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.OpenProcess(0x1000, False, pid)   # QUERY_LIMITED_INFORMATION
+        if not handle:
+            return False
+        try:
+            code = ctypes.c_ulong()
+            if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
+                return False
+            return code.value == 259                        # STILL_ACTIVE
+        finally:
+            kernel32.CloseHandle(handle)
+    except Exception:
+        return False
+
+
+def _instance_alive(info, timeout=3.0):
+    """实例还活着吗。
+
+    ① 能连上 `/status` -> 活（权威判据）。
+    ② 连不上但**进程还在** -> 也算活（2026-11-15 22:5x：COM7 在喷噪声时 /status
+       会超过 1 秒，原来就判"死了"，于是同一场景被一路开出 8898/8900/8905 三个实例，
+       端口越占越多）。宁可不重开，也不要复制出一堆页面。
     """
     url = str((info or {}).get("url") or "").rstrip("/")
-    if not url:
-        return False
-    return _get(url, "/status", timeout=timeout) is not None
+    if url and _get(url, "/status", timeout=timeout) is not None:
+        return True
+    return _pid_alive((info or {}).get("pid"))
 
 
 def live_instance(paths, scene):
@@ -408,7 +446,6 @@ def _open_web_impl(paths, scene, port=0, mode="light", open_browser=False,
     # 真正的发送反而全报"端口被占用"，然后重试再来一个，成环。
     # 这里是最底层的入口，一律拒绝管理目录名（隐藏目录不是场景）。
     if str(scene or "").strip().startswith("."):
-        from .errors import BridgeError
         raise BridgeError(
             "scene_missing",
             "「%s」是管理目录，不是场景，不能开页面。" % str(scene).strip(),
