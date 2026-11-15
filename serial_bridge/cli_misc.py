@@ -127,7 +127,9 @@ def cmd_wait(paths, args):
     scene = _scene(paths, getattr(args, "scene", "") or "")
     root = paths["runtime_root"]
     timeout_ms = int(getattr(args, "timeout_ms", 0) or 30000)
-    timeout_ms = max(1000, min(20000, timeout_ms))   # 单次≤20 秒：再长会把 DSH 的终止卡住
+    # 单次≤60 秒：够接近 QQ 那种"几分钟同一轮"，又不至于把"终止"卡死
+    # （20 秒太短，一轮要调好几次；300 秒那次用户按终止没反应）
+    timeout_ms = max(1000, min(60000, timeout_ms))
     merge_s = float(getattr(args, "merge_s", 0) or 0.8)
     since = int(getattr(args, "since", 0) or 0)
     if not since:

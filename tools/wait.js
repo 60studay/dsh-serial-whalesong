@@ -52,10 +52,11 @@ export function register({ register, runCli, sceneParam }) {
       const argv = ['wait', '--scene', scene];
       if (Number.isFinite(args?.timeoutMs)) argv.push('--timeout-ms', String(Math.trunc(args.timeoutMs)));
       // 等待要阻塞到 timeoutMs，runCli 的默认 25 秒会把它砍掉（用户实测）
-      // 单次上限 20 秒：再长会把宿主的“终止”卡住（用户实测：300 秒时按了没反应）
+      // 单次上限 60 秒：兼顾"几分钟同一轮"和"终止键能响应"
+      // （20 秒太短要反复调；300 秒时宿主终止按了没反应）
       const budget = Number.isFinite(args?.timeoutMs)
-        ? Math.max(1000, Math.min(20000, Math.trunc(args.timeoutMs)))
-        : 20000;
+        ? Math.max(1000, Math.min(60000, Math.trunc(args.timeoutMs)))
+        : 60000;
       const data = await runCli(argv, { timeoutMs: budget + 15000 });
       const result = { scene, timeout: Boolean(data.timeout), waitedMs: Number(data.waited_ms || 0) };
       if (data.seq !== undefined) result.seq = Number(data.seq);
