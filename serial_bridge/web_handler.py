@@ -115,7 +115,8 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     data["wake_target"] = _wake.pick_target(_root)
                     data["wake_owner"] = _wake.page_owner(_root)
                     # 页面「叫醒目标」下拉的候选（对面 18:00 判据 1）
-                    data["wake_targets"] = _wake.known_sessions(_root, 8)
+                    data["wake_targets"] = _wake.enrich_sessions(
+                        _root, _wake.known_sessions(_root), limit=12)
                 except Exception:
                     pass
                 # 2026-11-15：把"最近一次叫醒的结果"带给页面（对面判据 2：

@@ -240,6 +240,76 @@ def known_sessions(runtime_root, limit=10):
     return rows[:limit]
 
 
+def list_sessions(runtime_root, origin="", limit=20):
+    """列会话（带标题）。失败返回 []，绝不影响叫醒本身。
+
+    对面 18:40：标题在 /api/session/list 的 item.projections.values.title。
+    """
+    secret = session_secret()
+    base = origin or find_origin(runtime_root)
+    if not secret or not base:
+        return []
+    try:
+        raw = _post(base, mint_cookie(base, secret), "session/list", {"_request": {}})
+    except Exception:
+        return []
+    body = raw.get("result") if isinstance(raw, dict) else None
+    value = (body or {}).get("value") if isinstance(body, dict) else None
+    items = (value or {}).get("items") if isinstance(value, dict) else None
+    if not isinstance(items, list):
+        return []
+    rows = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        title = ""
+        try:
+            title = str(((item.get("projections") or {}).get("values") or {}).get("title") or "")
+        except Exception:
+            title = ""
+        rows.append({
+            "sessionId": str(item.get("sessionId") or ""),
+            "title": title or "(无标题)",
+            "updatedAt": int(item.get("updatedAt") or 0),
+            "running": bool(item.get("running")),
+        })
+    rows.sort(key=lambda r: r["updatedAt"], reverse=True)
+    return rows[:limit]
+
+
+def enrich_sessions(runtime_root, rows, limit=12):
+    """把 known_sessions 的结果补上标题/运行状态，按 updatedAt 倒序，限制条数。
+
+    known_sessions 只知道自己见过谁；标题只有 DSH 知道 —— 两张表按 sessionId 合。
+    """
+    listed = list_sessions(runtime_root, limit=60)
+    by_id = {r["sessionId"]: r for r in listed}
+    merged = []
+    for row in rows or []:
+        sid = str(row.get("sessionId") or "")
+        info = by_id.get(sid) or {}
+        merged.append({
+            "sessionId": sid,
+            "role": row.get("role") or "unknown",
+            "scene": row.get("scene") or "",
+            "title": info.get("title") or "(未知会话)",
+            "updatedAt": int(info.get("updatedAt") or row.get("last_seen") or 0),
+            "running": bool(info.get("running")),
+        })
+    # known_sessions 里没有、但 DSH 里有的（比如用户在用的那个），也列出来
+    known = {m["sessionId"] for m in merged}
+    for item in listed:
+        if item["sessionId"] in known:
+            continue
+        merged.append({
+            "sessionId": item["sessionId"], "role": "recent", "scene": "",
+            "title": item["title"], "updatedAt": item["updatedAt"],
+            "running": item["running"],
+        })
+    merged.sort(key=lambda r: r["updatedAt"], reverse=True)
+    return merged[:limit]
+
+
 def _dedupe_ok(runtime_root, scene, text, window_s=60):
     """60 秒去重（对面 16:50 ③）：同场景 + 同句内容只投一次。"""
     import time
@@ -291,8 +361,16 @@ def send(runtime_root, text, session_id="", origin="", mode="", scene="", source
         return {"ok": False, "reason": "http-%s" % exc.code, "target": target, "origin": base}
     except Exception as exc:
         return {"ok": False, "reason": str(exc)[:120], "target": target, "origin": base}
-    out = {"ok": True, "target": target, "origin": base, "mode": chosen_mode,
-           "source": source, "result": result}
+    title = ""
+    try:
+        for row in list_sessions(runtime_root, limit=80):
+            if row["sessionId"] == target:
+                title = row["title"]
+                break
+    except Exception:
+        title = ""
+    out = {"ok": True, "target": target, "target_title": title, "origin": base,
+           "mode": chosen_mode, "source": source, "result": result}
     if age_ms is not None:
         out["idle_ms"] = age_ms
         if chosen_mode == "queue":

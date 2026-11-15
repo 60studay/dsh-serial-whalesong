@@ -270,6 +270,7 @@ def wake_session(runtime_root, scene="", source="页面按钮入口触发", sess
         "result": "ok" if result.get("ok") else "error",
         "reason": "" if result.get("ok") else str(result.get("reason") or "unknown"),
         "target": str(result.get("target") or ""),
+        "target_title": str(result.get("target_title") or ""),
         "origin": str(result.get("origin") or ""),
         "at": int(time.time() * 1000),
         "scene": str(scene or ""),

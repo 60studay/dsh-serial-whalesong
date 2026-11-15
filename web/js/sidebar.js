@@ -164,8 +164,14 @@ export function initSidebar(opts) {
       var opt = document.createElement('option');
       var sid = String(row.sessionId || '');
       opt.value = sid;
-      opt.textContent = (row.role === 'user' ? '我' : (row.role === 'page-owner' ? '开页面的' : '会话'))
-        + ' ' + sid.slice(-6);
+      // 对面 18:40：显示会话标题（用户认得中文标题，不认得 61b2c7）
+      var parts = [String(row.title || sid.slice(-6))];
+      if (row.updatedAt) {
+        var mins = Math.max(0, Math.round((Date.now() - Number(row.updatedAt)) / 60000));
+        parts.push(mins < 1 ? '刚刚' : (mins + ' 分钟前'));
+      }
+      if (row.running) { parts.push('运行中'); }
+      opt.textContent = parts.join(' · ');
       sel.appendChild(opt);
     });
     // 默认：后端说的 wake_target；用户选过就保持他选的
@@ -195,11 +201,12 @@ export function initSidebar(opts) {
         if (!w) { return; }
         var sid = String(w.target || '').slice(-6);
         var text = '';
+        var who = w.target_title || (w.target ? String(w.target).slice(-6) : '会话');
         if (w.result === 'ok') {
           // 对面 16:30：空闲时当轮就办（steer），忙时排队（queue）—— 要让人看得出来
           text = w.mode === 'queue'
-            ? ('AI 正在执行，已排队（会话 ' + sid + '）')
-            : ('已请 AI 回来（会话 ' + sid + '）');
+            ? ('AI 正在执行，已排队（' + who + '）')
+            : ('已请 AI 回来（' + who + '）');
           if (w.page === 'opened') { text += ' · 页面已起来'; }
         } else if (w.result === 'no_session') {
           text = '叫醒失败：没找到可叫的会话（先调一次串口工具再点）';
