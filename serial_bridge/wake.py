@@ -137,16 +137,28 @@ def find_origin(runtime_root=None, cache_minutes=10):
     return ""
 
 
-def pick_mode(runtime_root, idle_ms=5000):
-    """空闲/忙分流（对面 16:30）：
-         · 最近 idle_ms 内没有工具调用 -> steer（当轮就办，不排队）
-         · 刚有过工具调用 -> queue（等这一步的自然间隙）
-         · 判不出来 -> queue（安全侧）
-    返回 (mode, age_ms 或 None)。
+def pick_mode(runtime_root, idle_ms=5000, session_id=""):
+    """挑 prompt 模式。**2026-11-15 23:5x 实测纠正**（这条很关键）：
+
+        session/prompt 的 mode 决定这条消息落在 inbox 的哪个边界：
+          · mode="steer" -> next-step：**在当前这一轮的下一步就交给我**（像工具返回）
+          · mode="queue" -> next-turn：等这一轮结束，开新的一轮（用户最烦的"退出再开一节"）
+
+    所以判据是"目标会话是否正在跑"，不是"最近有没有工具调用"：
+        在跑 -> steer（进当前这轮）
+        没在跑 -> queue（开一轮，steer 没地方落）
+        查不到 -> 退回旧的经验判断（idle_ms 内有过工具调用就 queue）
     """
     import time
     from pathlib import Path
 
+    running = None
+    if session_id:
+        running = session_running(runtime_root, session_id)
+    if running is True:
+        return "steer", None
+    if running is False:
+        return "queue", None
     try:
         data = json.loads((Path(runtime_root) / "state" / "last-session.json")
                           .read_text(encoding="utf-8"))
@@ -392,7 +404,7 @@ def send(runtime_root, text, session_id="", origin="", mode="", scene="", source
         return {"ok": False, "reason": "no-origin", "target": target}
     if dedupe and not _dedupe_ok(runtime_root, scene, text):
         return {"ok": True, "deduped": True, "target": target, "reason": "same message within 60s"}
-    chosen_mode, age_ms = (mode, None) if mode else pick_mode(runtime_root)
+    chosen_mode, age_ms = (mode, None) if mode else pick_mode(runtime_root, session_id=target)
     try:
         result = _post(base, mint_cookie(base, secret), "session/prompt", {
             "request": {

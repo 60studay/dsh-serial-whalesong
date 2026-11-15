@@ -429,7 +429,7 @@ def write_wake(runtime_root, scene="", text=""):
     return payload
 
 
-def wake_session(runtime_root, scene="", source="页面按钮入口触发", session="", text=""):
+def wake_session(runtime_root, scene="", source="页面按钮入口触发", session="", text="", mode=""):
     """人点「开始值守」时叫醒 AI（Python 侧直接调 DSH 会话 RPC，不依赖 JS 定时器）。
 
     结果写 state/last-wake.json，页面读 /status.last_wake 就能显示「叫醒：已通知会话」
@@ -450,7 +450,7 @@ def wake_session(runtime_root, scene="", source="页面按钮入口触发", sess
     try:
         from . import wake as wake_mod
         result = wake_mod.send(runtime_root, text, session_id=str(session or ""),
-                               scene=scene or "", source=source)
+                               scene=scene or "", source=source, mode=str(mode or ""))
         # 记成"这个页面归它"：下次页面有人说话就优先叫它，不再回退到"最近调工具的会话"
         # （对面 18:5x：CLI 开的页面没有 opener session，原来每次都叫错会话）
         if result.get("ok") and result.get("target"):
@@ -569,6 +569,7 @@ def maybe_wake_on_note(runtime_root, scene="", text=""):
     import time
     from pathlib import Path
 
+    mode = ""
     try:
         is_active = bool(active(runtime_root))
         is_enabled = bool(wake_on_notes_enabled(runtime_root))
@@ -579,9 +580,9 @@ def maybe_wake_on_note(runtime_root, scene="", text=""):
             # 我在 wait 里等着，你的话会直接从 wait 的返回值里给我 —— 不要再注入成新一轮
             audit(runtime_root, kind="note-skip", reason="ai_is_waiting")
             return False
-        # 对面 17:35：判据换成"目标会话是否还在跑"（running 是 DSH 的状态，比
-        # "60 秒内有没有工具调用"准）。在跑 = 这一轮里，消息留给它的 wait。
-        # 查不到 running（平台接口失败）时才退回旧的 60 秒判断。
+        # 2026-11-15 23:5x 实测纠正：目标会话**在跑**不是"跳过"，而是"用 steer 送进去"。
+        #   mode="steer" -> inbox 的 next-step：在这**一轮**的下一步就交给我（像工具返回）
+        #   mode="queue" -> inbox 的 next-turn：等这一轮结束再开新的一轮（用户最烦的形态）
         target = ""
         running = None
         try:
@@ -590,13 +591,11 @@ def maybe_wake_on_note(runtime_root, scene="", text=""):
             running = wake_mod.session_running(runtime_root, target)
         except Exception:
             running = None
-        if running:
-            audit(runtime_root, kind="note-skip", reason="session-running", target=target)
-            return False
+        mode = "steer" if running else ""
         if running is None and ai_recently_active(runtime_root):
-            # 刚还在干活（工具调用在 60 秒内）：算同一轮，消息留在 notes 里等下一次 wait 取
-            audit(runtime_root, kind="note-skip", reason="ai_recently_active")
-            return False
+            # 查不到 running 时才用旧的 60 秒经验：刚动过工具 -> 也按"同一轮"送
+            mode = "steer"
+            audit(runtime_root, kind="note-mode", reason="ai_recently_active->steer")
         if not is_active:
             return False
         if not is_enabled:
@@ -623,7 +622,7 @@ def maybe_wake_on_note(runtime_root, scene="", text=""):
     def _run():
         try:
             ok, payload = wake_session(runtime_root, scene or "", source="页面·有人在跟你说话",
-                                       text=_line)
+                                       text=_line, mode=mode)
             audit(runtime_root, kind="note-wake", ok=bool(ok),
                   result=(payload or {}).get("result"),
                   reason=(payload or {}).get("reason"), target=(payload or {}).get("target"))
