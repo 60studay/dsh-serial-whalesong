@@ -1,0 +1,97 @@
+# -*- coding: utf-8 -*-
+"""自检 contract：**CLI / 工具层 / 返回字段** 三层对不对版。
+
+今天六成 bug 是同一类："某一层改名了，另一层还按旧名字找"。
+这条只查"名字是否存在"，不查语义 —— 便宜、误报低、能挡住最常见的崩。
+
+  PASS 级（名字错了就是 bug）
+    ① 工具层用到的 --flag 必须存在于 Python CLI 的 add_argument
+    ② 工具名不重复，且数量在 15~20（改注册面时这里会响）
+  WARN 级（不一定错，但要看得见）
+    ③ output.schema 里有、render 里没出现的字段（"返回了但从不显示"）
+
+页面侧（id / fetch 路由）在 selfcheck_page_refs.py。
+"""
+import io
+import pathlib
+import re
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent
+PYDIR = ROOT / "serial_bridge"
+TOOLDIR = ROOT / "tools"
+
+passes = 0
+fails = []
+warns = []
+
+
+def check(name, ok, detail=""):
+    global passes
+    if ok:
+        passes += 1
+        print("  PASS", name)
+    else:
+        fails.append(name)
+        print("  FAIL", name, "|", str(detail)[:300])
+
+
+def read(path):
+    try:
+        return io.open(path, encoding="utf-8").read()
+    except OSError:
+        return ""
+
+
+# ── ① CLI 支持的 flag ──────────────────────────────────────────────
+cli_flags = set()
+for path in list(PYDIR.glob("cli*.py")) + [PYDIR / "daemon.py"]:
+    for match in re.finditer(r'add_argument\("(--[A-Za-z0-9_-]+)"', read(path)):
+        cli_flags.add(match.group(1))
+
+tool_flags = set()
+tool_sources = {}
+for path in TOOLDIR.glob("*.js"):
+    text = read(path)
+    tool_sources[path.name] = text
+    for match in re.finditer(r"""['"](--[A-Za-z0-9_-]+)['"]""", text):
+        tool_flags.add(match.group(1))
+
+missing_flags = sorted(tool_flags - cli_flags)
+check("工具层用到的 --flag 都存在", not missing_flags,
+      "CLI 里没有这些 flag：%s" % ", ".join(missing_flags))
+
+# ── ② 工具名唯一 + 数量 ────────────────────────────────────────────
+tool_names = []
+for name, text in tool_sources.items():
+    for match in re.finditer(r"name:\s*'(serial_[a-z_]+)'", text):
+        tool_names.append(match.group(1))
+unique_names = sorted(set(tool_names))
+dup = sorted(n for n in unique_names if tool_names.count(n) > 1)
+check("工具名不重复", not dup, "重复：%s" % dup)
+check("工具数量 15~20（改注册面时这里会响）", 15 <= len(unique_names) <= 20,
+      "实际 %d 个：%s" % (len(unique_names), ", ".join(unique_names)))
+
+# ── ③ output 字段是否出现在 render（WARN）─────────────────────────
+for name, text in tool_sources.items():
+    for block in re.finditer(r"output:\s*\{[\s\S]{0,4000}?\n  \},", text):
+        chunk = block.group(0)
+        props = re.search(r"properties:\s*\{([\s\S]*?)\n        \}", chunk)
+        if not props:
+            continue
+        tail = chunk.split("render:", 1)[-1]
+        for field in re.finditer(r"(\w+):\s*\{\s*type:", props.group(1)):
+            key = field.group(1)
+            if key not in tail:
+                warns.append("%s.%s" % (name, key))
+
+if warns:
+    print("  WARN schema 里有、render 里没出现的字段：", ", ".join(warns[:10]))
+
+print("=" * 70)
+print("PASS %d / FAIL %d / WARN %d" % (passes, len(fails), len(warns)))
+if fails:
+    print("失败项：")
+    for name in fails:
+        print("  ·", name)
+sys.exit(1 if fails else 0)
