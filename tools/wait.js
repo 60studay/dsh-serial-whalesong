@@ -18,8 +18,9 @@ export function register({ register, runCli, sceneParam }) {
       're-plug, watch the wheels), then tell you, and you continue. Messages within 2s are merged. ' +
       'Timing out is not an error: it returns timeout=true and you may wait again.\n\n' +
       'WHILE A GUARD IS ACTIVE: call this again after every reply, so the user next message lands in ' +
-      'the same turn instead of waking you again. Stop waiting only when the user ends the guard or ' +
-      'says stop.',
+      'the same turn instead of waking you again. If you cannot afford to wait, read serial_notes ' +
+      'instead — while you are actively running tools the wake is deliberately suppressed, so words ' +
+      'you never read just pile up. Stop waiting only when the user ends the guard or says stop.',
     parameters: {
       scene: { ...sceneParam, required: true },
       timeoutMs: { type: 'number', description: 'How long to wait (1000-300000, default 30000).' },

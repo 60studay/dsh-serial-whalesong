@@ -440,13 +440,15 @@ export function apply(ctx, config = {}) {
             const data = JSON.parse(readFileSync(guardFile, 'utf8').replace(/^\uFEFF/, ''));
             if (!data || data.active !== true) return '';
             const left = Math.max(0, Math.round((Number(data.until || 0) * 1000 - Date.now()) / 1000));
+            // 2026-11-15（对面 18:20 ①）：协议必须写清"每轮结束前要 wait 或读 notes"。
+            // 原因：值守中若我最近 60 秒动过工具，人说的话不会叫醒我（避免打断同一轮），
+            // 那就只剩"我自己去取"这一条路 —— 不写进来就会积压。整段压在 200 字以内。
             return [
-              '【鲸歌值守协议】值守现在是开着的（剩 ' + left + ' 秒）。',
-              '1) 用户在页面发生的后续消息属于**同一轮工作流**，页面试过就不再打断你。',
-              '2) 所以：回复完不要直接结束这一轮，先调 serial_wait(scene, timeoutMs<=60000)',
-              '   等用户下一句；拿到就继续办，办完再等。',
-              '3) 只有下面三种情况才收尾：用户说停 / 用户点了结束值守 / 连续等了两三趟都没人说话。',
-              '4) 等不到不等于失败：消息不会丢，下次被叫醒时 serial_notes 里还在。',
+              '【鲸歌值守协议】值守开着（剩 ' + left + ' 秒）。用户在页面说的话都算**同一轮**。',
+              '· 每轮结束前必须 serial_wait(scene, timeoutMs<=60000) 等下一句；',
+              '  不想干等也要先 serial_notes 读一次 —— 否则人的话不会叫醒你，会积压。',
+              '· 拿到就办完再等；等不到不算失败（消息留在 notes，下次被叫醒还在）。',
+              '· 只有三种收尾：用户说停 / 用户结束值守 / 连等两三趟都没人说话。',
             ].join('\n');
           } catch (_) {
             return '';

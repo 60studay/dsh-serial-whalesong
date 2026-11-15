@@ -19,6 +19,18 @@ import json
 import os
 import time
 
+from .guard_surface import (  # noqa: F401  （re-export：调用方仍然只认 guard）
+    DEGRADED_S,
+    REFUSAL_FILE,
+    RETRY_WINDOW_S,
+    SURFACE_GRACE_S,
+    SURFACE_MISS_KEY,
+    ensure_page,
+    start_guarded,
+    surface_alive,
+    surface_step as _surface_step,
+)
+
 DEFAULT_MINUTES = 5
 NOTE_NAG_S = 60.0          # 超过这么久没读 notes，就催 AI 去看
 IDLE_END_S = 300.0         # 这么久没有人工输入 -> 值守自动结束（用户 00:30）
@@ -107,22 +119,13 @@ def active(runtime_root):
     # 否则刚开值守时，如果上一条人话已经是 6 分钟前，一开就立刻被判空闲结束。
     # 2026-11-15（用户）：值守必须有人能用的界面。界面消失超过宽限期 -> 自动结束。
     try:
-        if not surface_alive(runtime_root, str(data.get("scene") or "")):
-            since = float(data.get(SURFACE_MISS_KEY) or 0)
-            if not since:
-                data[SURFACE_MISS_KEY] = time.time()
-                _write_file(state_path(runtime_root), data)
-            elif time.time() - since > SURFACE_GRACE_S:
-                data["active"] = False
-                data["ended_at"] = time.time()
-                data["ended_by"] = "surface_lost"
-                data["note"] = "值守结束（界面不可用：关了页面就没法跟人配合）"
-                _write_file(state_path(runtime_root), data)
-                audit(runtime_root, kind="surface-lost", scene=str(data.get("scene") or ""))
-                return False
-        else:
-            if data.pop(SURFACE_MISS_KEY, None) is not None:
-                _write_file(state_path(runtime_root), data)
+        surface_ok = bool(surface_alive(runtime_root, str(data.get("scene") or "")))
+    except Exception:
+        surface_ok = True
+
+    try:
+        if _surface_step(runtime_root, data, surface_ok) is False:
+            return False
     except Exception:
         pass
 
@@ -149,13 +152,16 @@ def active(runtime_root):
     return True
 
 
-def start(runtime_root, minutes=None, by="human", scene=""):
+def start(runtime_root, minutes=None, by="human", scene="", degraded=False):
     minutes = int(minutes or DEFAULT_MINUTES)
     who = (by or "human")
     data = {"active": True, "until": time.time() + minutes * 60.0,
             "scene": str(scene or ""),
             "minutes": minutes, "started_by": who, "started_via": who,
             "started_at": time.time()}
+    if degraded:
+        data["degraded"] = True
+        data["degraded_until"] = time.time() + DEGRADED_S
     _write_file(state_path(runtime_root), data)
     return view(runtime_root)
 
@@ -182,6 +188,12 @@ def stop(runtime_root, by="human"):
     data = raw(runtime_root)
     data.update({"active": False, "ended_at": time.time(), "ended_by": by or "human"})
     _write_file(state_path(runtime_root), data)
+    # 结束了就不再算"正在再试一次"（放到 guard_surface 里，这里延迟取）
+    try:
+        from . import guard_surface as _surface
+        _surface._clear_refusal(runtime_root)
+    except Exception:
+        pass
     return view(runtime_root)
 
 
@@ -191,10 +203,19 @@ def view(runtime_root):
         return {"active": False, "minutes_left": 0, "started_by": ""}
     data = raw(runtime_root)
     left = int(round(seconds_left(runtime_root) / 60.0))
-    return {"active": True, "seconds_left": int(max(0, seconds_left(runtime_root))),
+    info = {"active": True, "seconds_left": int(max(0, seconds_left(runtime_root))),
             "minutes_left": left,
             "started_by": data.get("started_by") or "human",
             "started_via": data.get("started_via") or data.get("started_by") or "human"}
+    if data.get("degraded"):
+        # 界面还没起来的降级值守：告诉人"它 90 秒内会自己结束"，别让人以为一切正常
+        info["degraded"] = True
+        try:
+            info["degraded_seconds_left"] = max(
+                0, int(round(float(data.get("degraded_until") or 0) - time.time())))
+        except (TypeError, ValueError):
+            info["degraded_seconds_left"] = 0
+    return info
 
 
 def _notes_stale(runtime_root):
@@ -306,115 +327,6 @@ def wake_session(runtime_root, scene="", source="页面按钮入口触发", sess
     except OSError:
         pass
     return bool(result.get("ok")), payload
-
-
-def ensure_page(runtime_root, scene="", reopen_window=False):
-    """确认页面在跑：没跑就起（用 webctl open 的同一套逻辑），已跑什么都不做。
-
-    返回 "already" / "opened" / "failed" / "unknown"。
-    为什么不新写启动逻辑：页面实例的端口分配、锁、回收都在 web_service 里，重复实现必踩坑。
-    """
-    try:
-        from . import web_service
-
-        paths = {"runtime_root": runtime_root}
-        # live_instance 返回 (info, alive) 元组 —— 2026-11-15 踩过：当成 dict 用会抛异常，
-        # 被上层 except 吞掉后表现为"ensure_page 永远 unknown"。
-        result = web_service.live_instance(paths, scene or "")
-        # live_instance 返回 (info, alive)。**必须看 alive**：
-        # 实例文件残留（url 还在但进程已死）时 info 依然有 url，
-        # 只看 url 会把它当"已经在跑"，页面就永远起不来（2026-11-15 实测踩到）。
-        # 同上：第二值是"清理过没"，不是 alive；活着就是 info is not None
-        info = result[0] if isinstance(result, tuple) else result
-        alive = info is not None
-        if alive and info and (info.get("url") if isinstance(info, dict) else False):
-            if reopen_window:
-                try:
-                    if web_service._viewer_idle(info["url"], timeout=1.0):
-                        web_service.open_web(paths, scene or "", mode="light", open_browser=True)
-                        return "reopened"
-                except Exception:
-                    pass
-            return "already"
-        # 页面服务活着，但浏览器窗口被关了（看客心跳停了）-> 把窗口叫回来（对面 17:05 Q1-b）
-        if reopen_window and info and (info.get("url") if isinstance(info, dict) else False):
-            try:
-                if web_service._viewer_idle(info["url"], timeout=1.0):
-                    web_service.open_web(paths, scene or "", mode="light", open_browser=True)
-                    return "reopened"
-            except Exception:
-                pass
-        opened = web_service.open_web(paths, scene or "", mode="light", open_browser=False) or {}
-        # 探活抖了一下也会走到这里；open_web 自己知道是不是复用了现有实例
-        if opened.get("already_running"):
-            return "already"
-        return "opened" if opened.get("url") else "failed"
-    except Exception:
-        return "unknown"
-
-
-# ══════════════════════════════════════════════════════════════════════════
-# 值守 ↔ 界面：**强绑定**（用户 2026-11-15 定的架构规矩，改之前先读这段）
-#
-# 为什么：值守的唯一目的是"跟人配合"。没有窗口 = 没人能下指令、没人能看见状态，
-#         开着的值守只会挡住 AI 收工，却没人受益。
-#
-# 三条硬规矩：
-#   ① 界面 = 能答 /status 和 /guard 的服务端点（现在=页面实例）
-#      以后做侧边栏 / Windows 浮窗，只要能答这两个端点，就是同一套"界面"，规则自动适用。
-#   ② 开值守前先 ensure_page：起不来 -> 抛 no_surface **拒绝开**（见 start_guarded）
-#      只有"页面按钮"那条路例外——按钮就在界面上，界面必然存在。
-#   ③ 值守中途界面消失超过 SURFACE_GRACE_S（90 秒，宽限防页面重启误判）
-#      -> active 变 false，留痕「值守结束（界面不可用）」，审计 kind=surface-lost
-#
-# 踩过的坑（同一个错踩了两次，别再踩）：
-#   web_service.live_instance(paths, scene) 返回的是 (info, 是否清理过陈旧文件)，
-#   第二个值**不是** alive。活着 = info is not None。按位置猜 tuple 会出大事。
-# ══════════════════════════════════════════════════════════════════════════
-SURFACE_GRACE_S = 90.0
-SURFACE_MISS_KEY = "surface_missing_since"
-
-
-def surface_alive(runtime_root, scene="", probe=True):
-    """界面还活着吗（现在就是那个页面实例）。缓存 10 秒，别把 /status 拖慢。
-
-    以后侧边栏 / Windows 浮窗只要能答 http 的 /status，实现同一个 probe 就能接进来。
-    """
-    import time
-    from pathlib import Path
-
-    cache = Path(runtime_root) / "state" / "surface-cache.json"
-    try:
-        import json
-        data = json.loads(cache.read_text(encoding="utf-8"))
-        if time.time() - float(data.get("at") or 0) < 10:
-            return bool(data.get("alive"))
-    except Exception:
-        pass
-
-    alive = False
-    if probe:
-        try:
-            from . import cli_base, web_service
-            # 必须用完整 paths：只给 runtime_root 时 live_instance 拿不全，会把活着的页面判成 False
-            try:
-                paths = cli_base._paths()
-            except Exception:
-                paths = {"runtime_root": runtime_root}
-            result = web_service.live_instance(paths, scene or "")
-            # live_instance 的第二值是"是否清理过陈旧文件"，不是 alive！
-            # 活着 = info is not None（2026-11-15 第二次踩这个坑）
-            info = result[0] if isinstance(result, tuple) else result
-            alive = info is not None
-        except Exception:
-            alive = False
-    try:
-        import json
-        Path(runtime_root, "state").mkdir(parents=True, exist_ok=True)
-        cache.write_text(json.dumps({"at": time.time(), "alive": alive}), encoding="utf-8")
-    except Exception:
-        pass
-    return alive
 
 
 def audit(runtime_root, **fields):
@@ -557,33 +469,6 @@ def maybe_wake_on_note(runtime_root, scene="", text=""):
     except Exception:
         return False
     return True
-
-
-def start_guarded(runtime_root, minutes=None, by="human", scene="", reopen_window=False):
-    """开值守前先确认界面能不能用；起不来就拒绝（用户 15:4x 拍板）。
-
-    为什么拒绝：值守的唯一目的是跟人配合，没有界面就没人能下指令、没人能看见状态，
-    开着一个"没人能用的值守"比不开更糟（它会挡 AI 收工，却没人受益）。
-    """
-    from .errors import BridgeError
-
-    snapshot = ensure_page(runtime_root, scene or "", reopen_window=reopen_window)
-    if snapshot in ("failed", "unknown"):
-        raise BridgeError(
-            "no_surface",
-            "guard needs a UI surface and none could be provided (page=%s)." % snapshot,
-            hint=["open the page first: webctl open --scene <scene>",
-                  "or run this from the page button, where the surface obviously exists",
-                  "guard was NOT started on purpose: without a window nobody can talk to you"],
-            surface=snapshot,
-        )
-    info = start(runtime_root, minutes, by, scene=scene or "")
-    try:
-        info = dict(info)
-        info["surface"] = snapshot
-    except Exception:
-        pass
-    return info
 
 
 def start_from_page(runtime_root, action, minutes=30, scene="", via="", session=""):
