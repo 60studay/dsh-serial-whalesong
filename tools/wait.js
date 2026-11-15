@@ -13,7 +13,7 @@ export function register({ register, runCli, sceneParam }) {
   register({
     name: 'serial_wait',
     description:
-      'Wait for the human to say something (inside one turn). Use it in a guard session after you ' +
+      'Wait for the human to say something (inside one turn, one call <=20s; call again to keep waiting). Use it in a guard session after you ' +
       'issue a command: they do the physical step (press BOOT, re-plug, watch the wheels), then tell ' +
       'you, and you continue. Messages sent within 2s are merged. Timing out is not an error — it ' +
       'returns timeout=true and you may wait again.',
@@ -52,9 +52,10 @@ export function register({ register, runCli, sceneParam }) {
       const argv = ['wait', '--scene', scene];
       if (Number.isFinite(args?.timeoutMs)) argv.push('--timeout-ms', String(Math.trunc(args.timeoutMs)));
       // 等待要阻塞到 timeoutMs，runCli 的默认 25 秒会把它砍掉（用户实测）
+      // 单次上限 20 秒：再长会把宿主的“终止”卡住（用户实测：300 秒时按了没反应）
       const budget = Number.isFinite(args?.timeoutMs)
-        ? Math.max(1000, Math.min(300000, Math.trunc(args.timeoutMs)))
-        : 30000;
+        ? Math.max(1000, Math.min(20000, Math.trunc(args.timeoutMs)))
+        : 20000;
       const data = await runCli(argv, { timeoutMs: budget + 15000 });
       const result = { scene, timeout: Boolean(data.timeout), waitedMs: Number(data.waited_ms || 0) };
       if (data.seq !== undefined) result.seq = Number(data.seq);

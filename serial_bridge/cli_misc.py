@@ -127,8 +127,8 @@ def cmd_wait(paths, args):
     scene = _scene(paths, getattr(args, "scene", "") or "")
     root = paths["runtime_root"]
     timeout_ms = int(getattr(args, "timeout_ms", 0) or 30000)
-    timeout_ms = max(1000, min(300000, timeout_ms))
-    merge_s = float(getattr(args, "merge_s", 0) or 2.0)
+    timeout_ms = max(1000, min(20000, timeout_ms))   # 单次≤20 秒：再长会把 DSH 的终止卡住
+    merge_s = float(getattr(args, "merge_s", 0) or 0.8)
     since = int(getattr(args, "since", 0) or 0)
     if not since:
         rows = notes_mod.listing(root, scene.name, since=0)
@@ -147,7 +147,7 @@ def cmd_wait(paths, args):
             # 合并窗口：再等 merge_s 秒，把紧跟着的话并进来
             tail = min(deadline, _time.time() + merge_s)
             while _time.time() < tail:
-                _time.sleep(0.15)
+                _time.sleep(0.08)
                 more = [r for r in notes_mod.listing(root, scene.name, since=since)
                         if str(r.get("actor")) == "human" and str(r.get("target")) == "ai"]
                 if more:
@@ -155,7 +155,7 @@ def cmd_wait(paths, args):
                     since = max(int(r.get("seq") or 0) for r in more)
                     tail = min(deadline, _time.time() + merge_s)
             break
-        _time.sleep(0.15)
+        _time.sleep(0.08)
 
     waited = int((_time.time() - started) * 1000)
     if not picked:

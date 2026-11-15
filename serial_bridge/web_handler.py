@@ -105,6 +105,9 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     return self._json({"ok": False, "error": {
                         "kind": "not_found", "message": path}}, 404)
                 body, content_type = asset
+                # 2026-11-15：静态 JS/CSS 一律不缓存 —— 以前改完 frames.js 用户要手动刷新，
+                # 不刷新就出现"我的话进了串口区"这种旧代码现象（实测过两次）。
+                self.send_header("Cache-Control", "no-store, must-revalidate")
                 return self._send(200, body, content_type)
             if path == "/status":
                 data = self.ctx["status"]()
