@@ -368,7 +368,7 @@ def cmd_control(paths, args):
         "human": (STATE_HUMAN, "人类接管", {STATE_AI, STATE_PAUSED}),
     }
     if args.action not in mapping:
-        raise BridgeError("config", "未知的控制动作：%r" % args.action)
+        raise BridgeError("config", "unknown control action: %r" % args.action)
     target, label, sources = mapping[args.action]
 
     # AI 不能在人看着网页时自己把控制权抢回去（见 state.assert_self_grant_allowed）
@@ -408,8 +408,8 @@ def cmd_control(paths, args):
         raise BridgeError(
             "control_blocked",
             "当前是 %s，不能执行[%s]。" % (current_state, label),
-            hint=["human 只能[交给AI]；ai 只能[暂停AI]/[人类接管]；"
-                  "paused 可以[交给AI]/[继续AI]/[人类接管]"],
+            hint=["human can only grant [to AI]; ai can only [pause] / [take over];"
+                  "paused can [to AI] / [resume] / [take over]"],
         )
 
     try:
@@ -426,7 +426,7 @@ def cmd_control(paths, args):
         else:
             current = state.set_state(target, args.by, label)
     except ValueError as exc:
-        raise BridgeError("control_blocked", "状态迁移被拒绝（%s）。" % exc)
+        raise BridgeError("control_blocked", "state transition rejected (%s)." % exc)
     data = {"scene": scene.name, "state": current, "self_granted": self_granted}
     if notes:
         data["note"] = " ".join(notes)

@@ -23,11 +23,11 @@ def _default_scene(paths):
     if len(scenes) == 1:
         return scenes[0]
     if not scenes:
-        raise BridgeError("scene_missing", "一个场景都没有。",
-                          hint=["在 protocols/ 下建一个场景目录"])
-    raise BridgeError("config", "有多个场景，必须指定 scene。",
-                      hint=["可用场景：%s" % "、".join(scenes),
-                            "也可以先调 serial_list 看每个场景现在会落到哪个口"])
+        raise BridgeError("scene_missing", "there are no scenes at all.",
+                          hint=["create a scene directory under protocols/"])
+    raise BridgeError("config", "several scenes exist; scene is required.",
+                      hint=["available scenes: %s" % ", ".join(scenes),
+                            "or call serial_list to see which port each scene resolves to"])
 
 
 def cmd_webctl(paths, args):
@@ -83,8 +83,8 @@ def cmd_prefs(paths, args):
     patch = {}
     for item in sets:
         if "=" not in item:
-            raise BridgeError("config", "--set 要写成 键=值，收到：%s" % item,
-                              hint=["例如 --set auto_open_browser=true"])
+            raise BridgeError("config", "--set expects key=value, got: %s" % item,
+                              hint=["e.g. --set auto_open_browser=true"])
         key, value = item.split("=", 1)
         patch[key.strip()] = _coerce(value.strip())
     return _ok(uiprefs.write_prefs(paths, patch))

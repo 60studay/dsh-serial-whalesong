@@ -61,8 +61,8 @@ def cmd_loopback(paths, args):
     """跨口环回：往 --from 写、从 --to 读（2026-11-10，gcSTM32 反馈第 2 条）。"""
     from .loopback import loopback
     if str(args.from_com).upper() == str(args.to_com).upper():
-        raise BridgeError("config", "--from 和 --to 是同一个口；环回必须一写一读两个口。",
-                          hint=["例：loopback --from COM10 --to COM7 --data PING"])
+        raise BridgeError("config", "--from and --to are the same port; loopback needs one writer and one reader.",
+                          hint=["e.g. loopback --from COM10 --to COM7 --data PING"])
     logger = Logger(paths["log_root"], getattr(args, "scene", "") or "loopback")
     result = loopback(args.from_com, args.to_com, args.data,
                       baud=int(args.baud or 115200), expect=args.expect,
@@ -213,11 +213,11 @@ def cmd_watch(paths, args):
     updates = {}
     for item in args.set or []:
         if "=" not in item:
-            raise BridgeError("config", "--set 需要 key=value 形式：%r" % item)
+            raise BridgeError("config", "--set needs key=value, got: %r" % item)
         key, value = item.split("=", 1)
         updates[key.strip()] = _coerce(value.strip())
     if not updates:
-        raise BridgeError("config", "--set 至少要给一个键，例如 send_enabled=true")
+        raise BridgeError("config", "--set needs at least one key, e.g. send_enabled=true")
     if args.action == "stop":
         updates.setdefault("running", False)
     elif args.action == "start":
@@ -250,10 +250,10 @@ def cmd_scene_create(paths, args):
 
     name = str(args.scene or "").strip()
     if not name:
-        raise BridgeError("config", "场景名不能为空")
+        raise BridgeError("config", "scene name cannot be empty")
     baud = int(getattr(args, "baud", 0) or 0)
     if baud <= 0:
-        raise BridgeError("config", "要给波特率，例如 --baud 115200")
+        raise BridgeError("config", "baud rate is required, e.g. --baud 115200")
 
     primary = _os.path.join(BASE, "protocols")
     target = _os.path.join(primary, name)
@@ -261,7 +261,7 @@ def cmd_scene_create(paths, args):
         raise BridgeError(
             "scene_exists",
             "场景「%s」已经存在，没有覆盖。" % name,
-            hint=["要覆盖请加 --overwrite", "或者换个名字"],
+            hint=["add --overwrite to replace it", "or pick another name"],
         )
     if _os.path.isdir(target) and getattr(args, "overwrite", False):
         # sample 不许被直接覆盖：先改名/复制成自己的
@@ -275,7 +275,7 @@ def cmd_scene_create(paths, args):
             raise BridgeError(
                 "config",
                 "「%s」是随插件带的示例场景，不能直接覆盖。" % name,
-                hint=["换个名字（推荐）", "或加 --force-sample 明确覆盖示例"],
+                hint=["pick another name (recommended)", "or add --force-sample to overwrite the sample"],
             )
 
     _os.makedirs(target, exist_ok=True)
@@ -341,7 +341,7 @@ def cmd_scene_update(paths, args):
         commands_table.append_note(scene_dir, str(args.protocol_append))
         action = (action + "；" if action else "") + "protocol_append：写进「补充说明」"
     if not action:
-        raise BridgeError("config", "要给一个操作：--command-set / --command-upsert / "
+        raise BridgeError("config", "an action is required: --command-set / --command-upsert / "
                                     "--command-delete / --protocol-append")
 
     from . import commands_table as _tables
@@ -359,12 +359,12 @@ def cmd_scene_delete(paths, args):
 
     name = str(args.scene or "").strip()
     if name == DEFAULT_SCENE:
-        raise BridgeError("config", "「%s」是兜底场景，不能删。" % name,
-                          hint=["要清空配置可以直接改它的 config.json"])
+        raise BridgeError("config", "\"%s\" is the fallback scene and cannot be deleted." % name,
+                          hint=["to clear its config, edit its config.json directly"])
     primary = os.path.join(BASE, "protocols")
     target = os.path.join(primary, name)
     if not os.path.isdir(target):
-        raise BridgeError("scene_missing", "场景不存在：%s" % name)
+        raise BridgeError("scene_missing", "no such scene: %s" % name)
     try:
         import json as _json
         with io.open(os.path.join(target, "config.json"), encoding="utf-8-sig") as handle:
@@ -376,8 +376,8 @@ def cmd_scene_delete(paths, args):
         raise BridgeError(
             "config",
             "「%s」是随插件带的示例，不能直接删。" % name,
-            hint=["先「复制成我的」（scene-create 同名不同名皆可），再删那个",
-                  "或加 --force 明确删示例"])
+            hint=["first copy it to your own scene (scene-create), then delete that one",
+                  "or add --force to delete a sample"])
     trash = os.path.join(primary, ".trash")
     os.makedirs(trash, exist_ok=True)
     stamp = time.strftime("%Y%m%d-%H%M%S")

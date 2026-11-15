@@ -114,8 +114,8 @@ def cmd_send(paths, args):
         raise BridgeError(
             "scene_missing",
             "要么给 scene（用 serial_list 看有哪些），要么给 com（直接说哪个口）。",
-            hint=["serial_list 看当前插着哪些口",
-                  "例如 serial_send(com=\"COM10\", text=\"AT\")"],
+            hint=["run serial_list to see which ports are plugged in",
+                  "e.g. serial_send(com=\"COM10\", text=\"AT\")"],
         )
     cli_forward.refuse_if_user_waiting(paths)
     # A4 / 19:45：**场景默认不开放**，用到才开放（workspace 级）。
@@ -202,8 +202,8 @@ def cmd_send(paths, args):
             raise BridgeError(
                 "allowlist_blocked",
                 "自动命令 %r 不在白名单内。" % args.command,
-                hint=["在场景 config.json 的 watch.allowed_auto_commands 里加上它",
-                      "白名单为空时禁止一切自动命令"],
+                hint=["add it to watch.allowed_auto_commands in the scene config.json",
+                      "an empty allowlist blocks every auto command"],
             )
 
     _danger = danger_match(scene.cfg, args.command)
@@ -215,8 +215,8 @@ def cmd_send(paths, args):
             _danger_warning = danger_explain(_danger)
         elif not getattr(args, "yes", False):
             raise BridgeError("dangerous_command", danger_explain(_danger),
-                              hint=["确认要发就加 --yes（工具里是 confirm: true）",
-                                    "这类命令通常有替代做法，见上面的说明与 protocol.md"])
+                              hint=["to send anyway add --yes (confirm: true in the tool)",
+                                    "there is usually a safer alternative; see the note above and protocol.md"])
 
     # 1.71：把"上次成功的口"作为偏好带进去（只在歧义时生效，不覆盖显式 com/match）
     try:
@@ -245,9 +245,9 @@ def cmd_send(paths, args):
         except BridgeError:
             resolved_com = str(cfg.get("com") or "").strip()
         if not resolved_com:
-            raise BridgeError("no_device", "没有可用的串口，无法建立会话。",
-                              hint=["serial_list 看当前插着哪些口",
-                                    "也可以直接给 com：serial_send(com=\"COM10\", hold=true)"])
+            raise BridgeError("no_device", "no usable serial port; cannot open a session.",
+                              hint=["run serial_list to see which ports are plugged in",
+                                    "or pass com directly: serial_send(com=\"COM10\", hold=true)"])
         url = _ensure_session(paths, resolved_com, int(cfg.get("baud") or 115200),
                               float(getattr(args, "idle", 60) or 60),
                               scene_name=scene.name)
@@ -258,7 +258,7 @@ def cmd_send(paths, args):
         if not result.get("ok"):
             err = result.get("error") or {}
             raise BridgeError(err.get("kind") or "internal",
-                              err.get("message") or "会话发送失败", hint=err.get("hint"))
+                              err.get("message") or "session send failed", hint=err.get("hint"))
         data = {
             "scene": scene.name, "command": args.command,
             "port": resolved_com, "port_source": "session",
@@ -416,7 +416,7 @@ def cmd_send(paths, args):
                                  actor="ai", target="human", need="action")
                 raise BridgeError(
                     "need_port_choice", question + " 候选：" + " / ".join(options),
-                    hint=["回一句口号（如 COM7）即可", "也可以点页面那一行的「再等等」"],
+                    hint=["just answer with a port name (e.g. COM7)", "or click \"wait a bit longer\" on that row in the page"],
                     candidates=options)
             except BridgeError:
                 raise
@@ -686,12 +686,12 @@ def main(argv=None):
     except BridgeError as exc:
         return _fail(exc)
     except KeyboardInterrupt:
-        return _fail(BridgeError("internal", "已中断"))
+        return _fail(BridgeError("internal", "interrupted"))
     except Exception as exc:  # 兜底：绝不把堆栈漏给插件层
         return _fail(BridgeError(
             "internal",
             "鲸歌内部错误。",
-            hint=["把这条消息连同下面的 detail 一起反馈"],
+            hint=["report this message together with the detail below"],
             detail="%s: %s" % (type(exc).__name__, exc),
         ))
 
