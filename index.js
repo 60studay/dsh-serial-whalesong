@@ -185,6 +185,14 @@ export function apply(ctx, config = {}) {
         writeLastSession(sid);
       }
     } catch (_) { /* 拿不到就算了 */ }
+
+    // 2026-11-15 ⑤（对面 14:25 确认）：把宿主自己的地址落盘，
+    // Python 侧（wake.py）优先读它 —— 跨平台就不用 tasklist+netstat 了。
+    try {
+      const ws = ctx.get ? ctx.get('webServer') : undefined;
+      const origin = ws?.getOrigin?.() || '';
+      if (origin) writeDshOrigin(origin);
+    } catch (_) { /* 拿不到就算 */ }
     const timeoutMs = Math.max(1000, Math.min(300000,
       Number((options && options.timeoutMs) || CALL_TIMEOUT_MS)));
     const protocolRoot = await resolveProtocolRoot();
@@ -262,6 +270,7 @@ export function apply(ctx, config = {}) {
         .then((py) => maybeAutoOpen({
           argv,
           python: py,
+          sessionId: activeSessionId,
           env: { ...makeEnv({ logRoot, protocolRoot, vendor: VENDOR }), SERIAL_BRIDGE_PYTHON: py.file },
           entry: ENTRY,
           runtimeRoot,
@@ -282,6 +291,14 @@ export function apply(ctx, config = {}) {
   function lastWakePath() { return path.join(runtimeRoot, 'state', 'last-wake.json'); }
 
   /** 把"最近跟插件干活的那个会话"落盘 —— 后台定时器里内存变量可能已经没了。 */
+  function writeDshOrigin(origin) {
+    try {
+      const file = path.join(runtimeRoot, 'state', 'dsh-origin.json');
+      fsModule.mkdirSync(path.dirname(file), { recursive: true });
+      fsModule.writeFileSync(file, JSON.stringify({ origin: String(origin), at: Date.now() }), 'utf8');
+    } catch (_) { /* 写不进就算了 */ }
+  }
+
   function writeLastSession(sessionId) {
     try {
       fsModule.mkdirSync(path.dirname(lastSessionPath()), { recursive: true });

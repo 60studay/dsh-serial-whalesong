@@ -24,7 +24,7 @@ export const AUTO_OPEN_SUBS = ['send', 'read', 'control', 'loopback', 'daemon', 
 
 // 默认 `= {}`：调用点漏传参数时也不能抛。函数体里每句都在 try/catch 内，
 // 唯独"形参解构"发生在 try 之前，对面拿 maybeAutoOpen(undefined) 试出来过。
-export function maybeAutoOpen({ argv, python, env, entry, runtimeRoot } = {}) {
+export function maybeAutoOpen({ argv, python, env, entry, runtimeRoot, sessionId } = {}) {
   try {
     if (!AUTO_OPEN_SUBS.includes(String(argv?.[0] ?? ''))) return;
     if (!readAutoOpen(runtimeRoot)) return;
@@ -35,6 +35,8 @@ export function maybeAutoOpen({ argv, python, env, entry, runtimeRoot } = {}) {
       python.file,
       [...(python.args ?? []), entry, 'webctl',
         '--action', 'open', '--scene', scene,
+        // 2026-11-15 4：把「打开页面」这个动作所属的会话一起带上
+        ...(sessionId ? ['--session', String(sessionId)] : []),
         // --reopen-if-idle：页面在跑但窗口被关了（看客心跳断）→ 把页面送回来。
         // 窗口还开着时它是空操作，所以不会"每条命令弹一个窗口"。
         '--open-browser', '--reopen-if-idle'],

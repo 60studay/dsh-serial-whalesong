@@ -50,6 +50,23 @@ def cmd_webctl(paths, args):
     # 其余动作先顺手扫一遍：死掉的实例文件留着会让人以为"还在跑"。
     # 没有实例文件时这一步是空转（只是 listdir），不给调用方增加可见延迟。
     web_service.reap_dead(paths)
+    # 2026-11-15 4（对面 14:25 定案）：打开页面时记下"这是哪个会话打开的"。
+    # 这样首次使用（还没调过任何工具）也能被叫醒。多标签后开覆盖先开（取最新 + 时间戳）。
+    _session = str(getattr(args, "session", "") or "").strip()
+    if action == "open" and _session:
+        try:
+            import json as _json
+            import time as _time
+            from pathlib import Path as _Path
+
+            _state = _Path(paths["runtime_root"]) / "state"
+            _state.mkdir(parents=True, exist_ok=True)
+            (_state / "last-session.json").write_text(
+                _json.dumps({"sessionId": _session, "at": int(_time.time() * 1000)}),
+                encoding="utf-8")
+        except Exception:
+            pass
+
     if action == "close":
         _guard_refuse(paths, "close the web page", getattr(args, "by", ""))
 
@@ -123,6 +140,7 @@ def add_parsers(sub):
                         help="明确不打开浏览器（默认就是这条）")
     webctl.add_argument("--force-browser", dest="force_window", action="store_true",
                         help="页面已经在跑也弹一次——只有用户亲口说要才传")
+    webctl.add_argument("--session", default="", help="这次打开页面所属的 DSH 会话 id")
     webctl.add_argument("--by", default="", help="谁在操作：human 可越过值守拦截")
     webctl.add_argument("--reopen-if-idle", dest="reopen_if_idle", action="store_true",
                         help="页面在跑但浏览器窗口已关（看客心跳断了）→ 再弹一次；给自动路径用")
