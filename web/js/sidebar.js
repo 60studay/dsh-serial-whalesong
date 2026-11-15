@@ -154,6 +154,7 @@ export function initSidebar(opts) {
 
   var wakeRows = [];
   var selectedSession = '';
+  var filtering = false;   // 用户是否正在用输入框搜索
 
   function wakeLabel(row) {
     var parts = [String(row.title || String(row.sessionId || '').slice(-6))];
@@ -169,11 +170,21 @@ export function initSidebar(opts) {
     var list = document.getElementById('wakeList');
     var search = document.getElementById('wakeSearch');
     if (!list) return;
-    var q = String((search && search.value) || '').trim().toLowerCase();
+    // 只有"正在打字"才当搜索词；否则输入框里是当前会话标题，不能拿来过滤
+    var q = filtering ? String((search && search.value) || '').trim().toLowerCase() : '';
     list.innerHTML = '';
-    wakeRows.filter(function (row) {
+    var shown = wakeRows.filter(function (row) {
       return !q || wakeLabel(row).toLowerCase().indexOf(q) >= 0;
-    }).forEach(function (row) {
+    });
+    if (!shown.length) {
+      var none = document.createElement('div');
+      none.className = 'wake-item';
+      none.style.opacity = '.6';
+      none.textContent = wakeRows.length ? '没有匹配的会话' : '还没有候选会话';
+      list.appendChild(none);
+      return;
+    }
+    shown.forEach(function (row) {
       var btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'wake-item' + (String(row.sessionId) === selectedSession ? ' on' : '');
@@ -181,6 +192,7 @@ export function initSidebar(opts) {
       btn.addEventListener('click', function () {
         selectedSession = String(row.sessionId || '');
         if (search) { search.value = String(row.title || ''); }
+        filtering = false;
         list.hidden = true;
         renderWakeList();
       });
@@ -210,13 +222,18 @@ export function initSidebar(opts) {
     pick.addEventListener('click', function (e) {
       e.stopPropagation();
       list.hidden = !list.hidden;
-      if (!list.hidden) { renderWakeList(); }
+      if (!list.hidden) {
+        filtering = false;          // 展开时先看全部
+        renderWakeList();
+      }
     });
     search.addEventListener('input', function () {
+      filtering = true;             // 开始打字才是搜索
       list.hidden = false;
       renderWakeList();
     });
     search.addEventListener('focus', function () {
+      filtering = false;            // 聚焦不筛，输入框里是标题
       list.hidden = false;
       renderWakeList();
     });
