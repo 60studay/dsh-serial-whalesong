@@ -2,7 +2,7 @@
   "baud": 38400,
   "newline": "\r\n",
   "origin": "user",
-  "match_location": "1-4",
+  "match_location": "1-9",
   "expect": [
     "OK",
     "STATE"
