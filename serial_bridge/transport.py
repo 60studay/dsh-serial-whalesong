@@ -212,7 +212,7 @@ def _classify_open_error(device, exc):
                 holder = {}
             msg, hint = diag.busy_report(device, runtime_root, holder, 0.0)
             if not holder:
-                hint = hint + ["可能是串口助手 / 网页监视模式 / 上一次没退出的 bridge.py"]
+                hint = hint + ["could be a serial tool, watch mode, or a leftover bridge.py"]
             return BridgeError("port_busy", msg, hint=hint, detail=message)
         except BridgeError:
             raise
@@ -231,13 +231,13 @@ def _classify_open_error(device, exc):
         return BridgeError(
             "no_device",
             "%s 打不开：系统里没有这个串口。" % device,
-            hint=["USB 是否被拔掉", "拔插后串口号可能已变化，重新扫描一次"],
+            hint=["is the USB unplugged?", "the COM number changes after replug; rescan"],
             detail=message,
         )
     return BridgeError(
         "internal",
         "打开 %s 失败。" % device,
-        hint=["换一个 USB 口试试", "确认驱动装好"],
+        hint=["try another USB port", "make sure the driver is installed"],
         detail=message,
     )
 
@@ -263,7 +263,7 @@ def create_transport(cfg=None, device=None, baud=None):
         raise BridgeError(
             "config",
             "不支持的传输方式：%r" % kind,
-            hint=["当前可用：%s" % "、".join(sorted(TRANSPORTS)) or "（空）",
+            hint=["available: %s" % ", ".join(sorted(TRANSPORTS)) or "(none)",
                   "场景 config.json 里加 \"transport\": \"serial\" 走默认串口"],
         )
     return cls(cfg, device, baud)

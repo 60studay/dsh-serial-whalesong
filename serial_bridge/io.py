@@ -325,8 +325,8 @@ def _open_with_retry(cfg, device, baud=None, attempts=3, gap_s=0.25,
     for index in range(max(1, attempts)):
         if deadline and time.time() >= deadline:
             from .errors import BridgeError as _BE
-            raise _BE("deadline_exceeded", "打开 %s 超时（总预算用完了）。" % device,
-                      hint=["换一个口试试", "口可能被别的程序长期占着"],
+            raise _BE("deadline_exceeded", "opening %s timed out (send budget exhausted)." % device,
+                      hint=["try another port", "another program may be holding it"],
                       detail="step=open")
         try:
             return open_port(cfg, device, baud)
@@ -453,8 +453,8 @@ def _transact_impl(cfg, device, payload, baud=None, raw_bytes=None):
     except Exception as exc:
         raise BridgeError(
             "internal",
-            "读写 %s 时出错。" % device,
-            hint=["设备可能被拔掉", "换条 USB 线试试"],
+            "error while talking to %s." % device,
+            hint=["the device may be unplugged", "try another USB cable"],
             detail=str(exc),
         )
     finally:
@@ -488,8 +488,8 @@ def _send_only_impl(cfg, device, payload, baud=None, raw_bytes=None):
         submit_ms = int((time.time() - started) * 1000)
         keep_ok = True
     except Exception as exc:
-        raise BridgeError("internal", "向 %s 写入失败。" % device,
-                          hint=["设备可能被拔掉"], detail=str(exc))
+        raise BridgeError("internal", "failed to write to %s." % device,
+                          hint=["the device may be unplugged"], detail=str(exc))
     finally:
         _flush_tx(ser)
         if not (keep_ok and _keep_put(cfg, device, baud, ser)):

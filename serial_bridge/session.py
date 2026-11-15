@@ -158,7 +158,7 @@ class Session(object):
             self.seq += 1
             n = self.seq
             if self.ser is None:
-                raise BridgeError("port_busy", "会话已释放，请重新发起一次 hold 调用。")
+                raise BridgeError("port_busy", "session released; start a new hold call.")
             try:
                 # 让位例外：write 已经开始就把这一条写完再放手（半条命令更糟）
                 with self._write_lock:
@@ -167,7 +167,7 @@ class Session(object):
                 # 拔线/驱动掉：会话必须自己收场（判据 6）
                 self.logger.append("SESSION", "写入失败，会话关闭：%s" % exc)
                 self.stop_event.set()
-                raise BridgeError("port_busy", "会话写入失败（设备可能被拔掉了）：%s" % exc)
+                raise BridgeError("port_busy", "session write failed (the device may be unplugged): %s" % exc)
             self.logger.append("TX", command, self.com)
             if not wait:
                 return {"ok": True, "submitted": True, "seq": n}
