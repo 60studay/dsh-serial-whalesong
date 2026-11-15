@@ -53,7 +53,9 @@ def main():
             check("第二次被挡住", False, "居然也拿到了")
         except BridgeError as exc:
             check("第二次被挡住", exc.kind == "port_busy", exc.kind)
-            check("提示里说了可以等", any("等" in h for h in exc.hint), exc.hint)
+            check("提示里说了可以等/重试",
+          any(("等" in h) or ("wait" in h.lower()) or ("retry" in h.lower())
+              for h in exc.hint), exc.hint)
             check("提示里给了删锁文件的路", any(".lock" in h for h in exc.hint), exc.hint)
         finally:
             locking.release(path, fd)

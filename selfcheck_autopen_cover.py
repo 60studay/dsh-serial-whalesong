@@ -43,7 +43,11 @@ TOUCHES_SERIAL = {
 }
 
 # 明确不需要弹页面（也从不碰串口）
-NO_SERIAL = {"scan", "info", "status", "close", "prefs"}
+NO_SERIAL = {"scan", "info", "status", "close", "prefs",
+             # 2026-11-15：这两个也不开串口
+             #   wait  —— 只读留言（等人类说话）
+             #   guard —— 只读写 state/guard.json
+             "wait", "guard"}
 # 自己就会开页面（不需要"用串口顺手弹一张"）
 SELF_OPENS_PAGE = {"web", "webctl"}
 
