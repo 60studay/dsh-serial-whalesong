@@ -301,3 +301,35 @@ def probe(cfg, device, seconds=3.0, i_know_the_risk=False, bauds=None, probes=No
         "note": "" if i_know_the_risk else "探针未开启（默认安全模式，只静听了 banner）",
         "suggest": suggest,
     }
+
+
+def require_attempts_left(runtime_root, device):
+    """自动识别次数用完了就直接拒绝（"猜两次不通就停"，用户 13:10）。
+
+    失败时抛 BridgeError(ask_human)，带 identify_attempts 和每次尝试的证据。
+    """
+    import json
+
+    from .errors import BridgeError
+
+    used = read_attempts(runtime_root, device)
+    if used < MAX_IDENTIFY_ATTEMPTS:
+        return used
+    evidence = []
+    try:
+        evidence = json.loads(
+            _attempt_path(runtime_root, device).read_text(encoding="utf-8")
+        ).get("evidence") or []
+    except Exception:
+        evidence = []
+    raise BridgeError(
+        "ask_human",
+        "already tried auto-identify %d times on %s, stopping (rule: at most %d)."
+        % (used, device, MAX_IDENTIFY_ATTEMPTS),
+        hint=["stop guessing: give me the port and baud rate explicitly "
+              "(e.g. serial_send(com=\"COM10\", baud=38400, command=\"P\"))",
+              "or tell me the board model and I will use its config"]
+             + ["attempt %d: %s" % (i + 1, str(item)[:120]) for i, item in enumerate(evidence)],
+        identify_attempts="%d/%d" % (used, MAX_IDENTIFY_ATTEMPTS),
+        evidence=evidence,
+    )

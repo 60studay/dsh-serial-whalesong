@@ -159,7 +159,11 @@ def main():
 
     print("\n[7] maybeAutoOpen 漏传参数不抛（P2 回归）")
     auto_js = _read(os.path.join(HERE, "helpers", "autoopen.js"))
-    check("形参有默认值 = {}", "runtimeRoot } = {})" in auto_js)
+    # 断言的是"解构参数带默认值"，不是某个固定的参数列表
+    # （2026-11-15：加了 sessionId 之后原来的字面匹配就误报了）
+    import re as _re
+    check("形参有默认值 = {}",
+          bool(_re.search(r"\}\s*=\s*\{\}\)", auto_js)))
 
     print()
     print("PASS %d / FAIL %d" % (len(PASS), len(FAIL)))
