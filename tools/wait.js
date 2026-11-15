@@ -51,7 +51,11 @@ export function register({ register, runCli, sceneParam }) {
       if (!scene) throw new Error('scene 不能为空，先用 serial_list 看有哪些场景');
       const argv = ['wait', '--scene', scene];
       if (Number.isFinite(args?.timeoutMs)) argv.push('--timeout-ms', String(Math.trunc(args.timeoutMs)));
-      const data = await runCli(argv);
+      // 等待要阻塞到 timeoutMs，runCli 的默认 25 秒会把它砍掉（用户实测）
+      const budget = Number.isFinite(args?.timeoutMs)
+        ? Math.max(1000, Math.min(300000, Math.trunc(args.timeoutMs)))
+        : 30000;
+      const data = await runCli(argv, { timeoutMs: budget + 15000 });
       const result = { scene, timeout: Boolean(data.timeout), waitedMs: Number(data.waited_ms || 0) };
       if (data.seq !== undefined) result.seq = Number(data.seq);
       if (data.merged !== undefined) result.merged = Number(data.merged);

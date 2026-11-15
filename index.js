@@ -168,7 +168,11 @@ export function apply(ctx, config = {}) {
    * 内核总是输出一行 JSON：{ok:true,data} 或 {ok:false,error}。
    * 非零退出码不代表"调用失败"，只代表"业务失败"——两者都解析 JSON。
    */
-  async function runCli(argv) {
+  // 2026-11-15：可选第二次参数 { timeoutMs } —— serial_wait 要阻塞几十秒，
+  // 用默认 25 秒会把等待砍掉（用户实测：wait 180s 直接报“鲸歌调用超时”）。
+  async function runCli(argv, options) {
+    const timeoutMs = Math.max(1000, Math.min(300000,
+      Number((options && options.timeoutMs) || CALL_TIMEOUT_MS)));
     const protocolRoot = await resolveProtocolRoot();
     let env = makeEnv({ logRoot, protocolRoot, vendor: VENDOR });
     const python = await resolvePython(env);
@@ -185,7 +189,7 @@ export function apply(ctx, config = {}) {
     let timedOut = false;
     try {
       const out = await execFileAsync(python.file, [...python.args, ENTRY, ...argv],
-        { env, encoding: 'utf8', timeout: CALL_TIMEOUT_MS, windowsHide: true, maxBuffer: 8 << 20 });
+        { env, encoding: 'utf8', timeout: timeoutMs, windowsHide: true, maxBuffer: 8 << 20 });
       stdout = String(out.stdout ?? '');
       stderr = String(out.stderr ?? '');
     } catch (error) {
@@ -194,7 +198,7 @@ export function apply(ctx, config = {}) {
       timedOut = Boolean(error?.killed);
       if (!stdout.trim()) {
         if (timedOut) {
-          throw new Error(`鲸歌调用超时（${CALL_TIMEOUT_MS} ms）：串口可能被占用，或设备没有回应`);
+          throw new Error(`鲸歌调用超时（${timeoutMs} ms）：串口可能被占用，或设备没有回应`);
         }
         const detail = stderr.trim() || String(error?.message ?? error);
         throw new Error(`鲸歌启动失败：${detail.split(/\r?\n/).slice(-4).join('\n')}`);
