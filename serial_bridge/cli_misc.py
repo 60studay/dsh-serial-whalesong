@@ -134,6 +134,17 @@ def cmd_wait(paths, args):
         rows = notes_mod.listing(root, scene.name, since=0)
         since = max([int(r.get("seq") or 0) for r in rows] or [0])
 
+    # 2026-11-15（照 QQ 机器人）：等待期间写心跳，页面看到就不再注入
+    try:
+        import json as _json
+        from pathlib import Path as _P
+
+        _hb = _P(root) / "state" / "awaiting-ai.json"
+        _hb.parent.mkdir(parents=True, exist_ok=True)
+        _hb.write_text(_json.dumps({"at": _time.time(), "scene": scene.name}), encoding="utf-8")
+    except Exception:
+        pass
+
     started = _time.time()
     deadline = started + timeout_ms / 1000.0
     picked = []

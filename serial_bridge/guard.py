@@ -454,6 +454,25 @@ def wake_on_notes_enabled(runtime_root):
         return True
 
 
+AWAIT_HEARTBEAT_S = 25.0
+
+
+def ai_is_waiting(runtime_root):
+    """AI 是否正在这一轮里"等你说话"（serial_wait 期间会写心跳）。
+
+    作用：避免"我在 wait 里已经能收到你的话"还被页面注入一条，变成新的一轮。
+    """
+    import time
+    from pathlib import Path
+
+    try:
+        data = json.loads((Path(runtime_root) / "state" / "awaiting-ai.json")
+                          .read_text(encoding="utf-8"))
+        return (time.time() - float(data.get("at") or 0)) < AWAIT_HEARTBEAT_S
+    except Exception:
+        return False
+
+
 def maybe_wake_on_note(runtime_root, scene="", text=""):
     """人对 AI 说了一句话 -> 如果值守开着，就叫醒 AI 一次。
 
@@ -468,8 +487,13 @@ def maybe_wake_on_note(runtime_root, scene="", text=""):
     try:
         is_active = bool(active(runtime_root))
         is_enabled = bool(wake_on_notes_enabled(runtime_root))
+        waiting = ai_is_waiting(runtime_root)
         audit(runtime_root, kind="note", text=str(text or "")[:60],
-              guard_active=is_active, notes_switch=is_enabled)
+              guard_active=is_active, notes_switch=is_enabled, ai_waiting=waiting)
+        if waiting:
+            # 我在 wait 里等着，你的话会直接从 wait 的返回值里给我 —— 不要再注入成新一轮
+            audit(runtime_root, kind="note-skip", reason="ai_is_waiting")
+            return False
         if not is_active:
             return False
         if not is_enabled:
