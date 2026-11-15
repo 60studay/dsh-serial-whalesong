@@ -124,7 +124,7 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin):
         return cfg
 
 
-    def guard_action(self, action, minutes=30, via="", session=""):
+    def guard_action(self, action, minutes=5, via="", session=""):
         """值守开关（页面按钮走这里）。人点的，一律 by=human。
 
         实现细节挪到 guard.start_from_page()：这里只剩转发，免得 supervisor 再涨行数。

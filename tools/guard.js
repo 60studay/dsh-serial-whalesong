@@ -21,7 +21,7 @@ export function register({ register, runCli }) {
       'single commands.',
     parameters: {
       action: { type: 'string', required: true, enum: ['start', 'stop', 'status'] },
-      minutes: { type: 'number', description: 'How long the guard lasts (default 1, max 600).' },
+      minutes: { type: 'number', description: 'How long the guard lasts (default 5, max 600).' },
       scene: {
         type: 'string',
         description: 'Scene to keep the page open for (optional; also starts the page if it is not running).',

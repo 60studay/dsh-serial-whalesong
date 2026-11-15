@@ -343,7 +343,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 # action: start / stop / extend；minutes 默认 30。人点的，一律 by=human。
                 return self._json(self.ctx["guard_action"](
                     str(body.get("action") or "start"),
-                    int(body.get("minutes") or 30),
+                    int(body.get("minutes") or 5),
                     via=str(body.get("via") or ""),
                     session=str(body.get("session") or "")))
             if path == "/reconnect":

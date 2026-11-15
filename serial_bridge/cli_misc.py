@@ -187,7 +187,7 @@ def cmd_guard(paths, args):
     action = str(getattr(args, "action", "") or "status").strip().lower()
     by = str(getattr(args, "by", "") or "ai").strip()
     if action == "start":
-        minutes = int(getattr(args, "minutes", 0) or 1)
+        minutes = int(getattr(args, "minutes", 0) or 5)
         scene_name = str(getattr(args, "scene", "") or "").strip()
         # 2026-11-15（用户拍板）：界面起不来就拒绝开值守
         info = guard_mod.start_guarded(root, minutes, by, scene=scene_name)
