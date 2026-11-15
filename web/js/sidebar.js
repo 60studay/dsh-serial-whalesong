@@ -48,6 +48,20 @@ export function initSidebar(opts) {
     }, 4000);
   }
 
+  var extendBtn = document.getElementById('guardExtendBtn');
+  if (extendBtn) {
+    extendBtn.addEventListener('click', function () {
+      extendBtn.disabled = true;
+      fetch('/guard', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'extend', minutes: minutesWanted() }),
+      }).then(function (r) { return r.json(); }).then(function (data) {
+        if (data && data.ok && data.guard) { apply(data.guard); }
+      }).catch(function () {}).then(function () { extendBtn.disabled = false; });
+    });
+  }
+
   btn.addEventListener('click', function () {
       post('/control', { action: btn.dataset.action }).then(function (data) {
         // 控制权变化本身由 renderStatus → 轨道统一显示，这里不再往数据区写
@@ -147,6 +161,11 @@ export function initSidebar(opts) {
   function paint() {
     var who = info.started_by === 'human' ? '（你开的）'
       : (info.started_by ? '（' + info.started_by + ' 开的）' : '');
+    var extendBtn = document.getElementById('guardExtendBtn');
+    if (extendBtn) {
+      extendBtn.hidden = !info.active;
+      if (info.active) extendBtn.textContent = '续 ' + minutesWanted() + ' 分';
+    }
     btn.textContent = info.active
       ? ('结束值守（剩 ' + info.minutes_left + ' 分' + who + '）')
       : '开始值守';
