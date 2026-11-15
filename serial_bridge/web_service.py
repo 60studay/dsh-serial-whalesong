@@ -229,6 +229,9 @@ def remembered_preferred(paths, scene):
     return 0
 
 
+PREFERRED_PORT = 8898   # 2026-11-15：页面端口默认固定用这个（用户书签/窗口不用每次换）
+
+
 def pick_port(preferred=0):
     """从 preferred 开始找一个能绑的端口。返回 (port, tried)。"""
     start = int(preferred or DEFAULT_PORT)
