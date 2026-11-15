@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""场景配置加载：公共 config.json + 场景 config.json 合并。
+"""场景config加载：公共 config.json + 场景 config.json 合并。
 
 合并规则与 v1 一致（场景覆盖公共），但 **watch 块做深合并**：
 场景只想改一个 interval 时，不必把整块重抄一遍。
@@ -24,7 +24,7 @@ def read_json(path, default=None):
     except ValueError as exc:
         raise BridgeError(
             "config",
-            "配置文件不是合法 JSON：%s" % path,
+            "config文件不是合法 JSON：%s" % path,
             hint=["检查逗号、引号、注释（JSON 不支持注释）"],
             detail=str(exc),
         )
@@ -48,12 +48,12 @@ class Scene(object):
         self.name = name
         self.dir = directory
         self.cfg = cfg
-        # 保存来源路径，才能实现"配置改了就地重载"（见 reload_if_changed）
+        # 保存来源路径，才能实现"config改了就地重载"（见 reload_if_changed）
         self.common_path = common_path
         self._stamp = self._file_stamp()
 
     def _file_stamp(self):
-        """两份配置文件的 mtime 指纹。只看 stat，不读内容。"""
+        """两份config文件的 mtime 指纹。只看 stat，不读内容。"""
         parts = []
         for path in (self.common_path, os.path.join(self.dir, "config.json")):
             if not path:
@@ -65,7 +65,7 @@ class Scene(object):
         return tuple(parts)
 
     def reload_if_changed(self, force=False):
-        """配置文件变了就**原地**重载，返回是否真的重载了。
+        """config文件变了就**原地**重载，返回是否真的重载了。
 
         为什么必须原地更新：
           同一个 Scene 对象被 WebServer / WatchLoop / RuleChecker 同时持有。

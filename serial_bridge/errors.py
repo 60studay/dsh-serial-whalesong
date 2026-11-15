@@ -2,7 +2,7 @@
 """结构化错误：任何设备/串口问题都在这一层翻译成可读中文，绝不把 Python 堆栈抛给插件层。
 
 设计原则（v2 交接文档 3.2）：
-- 三类故障分开报：设备未连接 / 端口被占用 / 设备无响应
+- 三类故障分开报：设备未连接 / 端口被占用 / no response from the device
 - 每类都带"下一步怎么办"和当前可用串口清单
 - 插件层（index.js）拿到的永远是干净的中文消息
 """
@@ -18,7 +18,7 @@ class BridgeError(Exception):
 session_timeout    会话进程没起来（起会话超时）
       no_response        打开了、发了，但设备没有回显
       scene_missing      场景不存在
-      config             配置本身有问题
+      config             config本身有问题
       control_blocked    控制权状态不允许这次发送
       allowlist_blocked  自动命令不在白名单内
       internal           其余未归类的内部错误

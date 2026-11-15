@@ -162,7 +162,7 @@ def _coerce_int(key, value):
     """整数偏好：必须是数字且在范围内。
 
     1.49：以前所有键都走 `_coerce_bool`，于是 `--set human_hold_seconds=2`
-    被当成"只能 true/false"拒掉 —— "可配置"是假的。越界要**明确报错**，
+    被当成"只能 true/false"拒掉 —— "可config"是假的。越界要**明确报错**，
     不做静默夹紧：用户填 999 就该看见"允许 5~120"。
     """
     low, high = _INT_RANGES.get(key, (0, 10 ** 6))
@@ -184,7 +184,7 @@ def _coerce_int(key, value):
 
 
 def apply_encoding(paths, cfg):
-    """把偏好里的编码写进场景配置（1.89）。
+    """把偏好里的编码写进场景config（1.89）。
 
     优先级：场景 config.json 里**显式写了** `encoding` 就听它的（设备知识），
     否则用用户在设置里选的（`ui-prefs.json` 的 `text_encoding`，默认 auto）。

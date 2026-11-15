@@ -27,7 +27,7 @@ class WatchLoop(object):
         self.paths = paths
         self.state = state
         self.logger = logger
-        # 配置从哪来。默认场景配置；supervisor 会换成 effective_cfg（含页面 override），
+        # config从哪来。默认场景config；supervisor 会换成 effective_cfg（含页面 override），
         # 否则"页面选的串口"到不了定时/规则这两条路径（对面 1.12）。
         self.cfg_provider = lambda: self.scene.cfg
         self.ser = None
@@ -108,7 +108,7 @@ class WatchLoop(object):
 
         **cfg 从 `self.cfg_provider()` 取，不是 `self.scene.cfg`**：
         用户在页面上选的串口/波特率是"运行期覆盖"（override_com / override_baud），
-        只存在 supervisor 的 effective_cfg() 里。以前这里直接读场景配置，
+        只存在 supervisor 的 effective_cfg() 里。以前这里直接读场景config，
         于是「页面选了 COM7，定时却把命令发给了 config 里写的 COM10」——
         真机上表现为"定时发出去一点回显都没有"（对面 1.12 的决定性实验）。
 
@@ -314,7 +314,7 @@ class WatchLoop(object):
 
         原因：这个循环只活在 WatchLoop 里，而 WatchLoop 只在"监视模式 + 控制权 ai"
         时才启动。于是 light 模式下把 send_enabled 打开，watch_running 永远是 false、
-        一条命令也发不出去（Bug 4）。定时发送属于"用户配置的自动化"，不该依赖
+        一条命令也发不出去（Bug 4）。定时发送属于"用户config的自动化"，不该依赖
         网页是不是在占口，所以搬到 WebServer 层，两种模式都能跑。
         """
         return

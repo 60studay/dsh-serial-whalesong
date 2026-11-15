@@ -10,7 +10,7 @@
 
 - **默认关闭**：必须显式 `--i-know-the-risk`（工具侧 `iKnowTheRisk: true`）才真的发探针；
   不带这个参数时只**静听 banner**（不发任何字节），并明确告诉调用方"没开探针"。
-- **只发只读探针**：`AT` / `V` / `ABCD` / `AA55`。**绝不**发配置类命令
+- **只发只读探针**：`AT` / `V` / `ABCD` / `AA55`。**绝不**发config类命令
   （改波特率、清配对、复位……那些在 `dangers.py` 里，这里一条都不碰）。
 
 ## 结论只有四种（不要编第五种）
@@ -211,7 +211,7 @@ def probe(cfg, device, seconds=3.0, i_know_the_risk=False, bauds=None, probes=No
         # 建议里给**可直接执行的一条调用**，别只给文案（测试方 19:45）
         from . import packs as _packs
         suggest = ["用这个波特率发正式命令：%s" % _packs.direct_call(device, hit_baud, "V"),
-                   "把它写进场景配置的 baud（或直接用上面的 com+baud 发）"]
+                   "把它写进场景config的 baud（或直接用上面的 com+baud 发）"]
     elif not i_know_the_risk:
         verdict = "transparent-silent" if banner.get("bytes") == 0 else "echo-device"
         suggest = ["探针默认关闭：确认风险后加 --i-know-the-risk 才会真的发 AT/V",

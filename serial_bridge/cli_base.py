@@ -53,7 +53,7 @@ def _paths():
     """解析运行目录。
 
     注意：**手动启动网页时没有插件注入的环境变量**，所以不能只靠 env。
-    早期版本这里把 log_root 默认成插件目录下的 logs/，而插件进程用的是配置里的路径，
+    早期版本这里把 log_root 默认成插件目录下的 logs/，而插件进程用的是config里的路径，
     于是两边各写一份 state 文件——网页点了[交给AI]，serial_status 却还显示 human（Bug 3）。
 
     现在统一：env > config.json 的 log_root > 与 index.js 完全相同的默认值。

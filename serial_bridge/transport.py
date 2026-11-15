@@ -252,9 +252,9 @@ def register_transport(kind, cls):
 
 
 def create_transport(cfg=None, device=None, baud=None):
-    """按场景配置的 `transport` 字段创建传输对象。
+    """按场景config的 `transport` 字段创建传输对象。
 
-    没有该字段时默认 "serial" —— 老场景配置不用改。
+    没有该字段时默认 "serial" —— 老场景config不用改。
     """
     cfg = cfg or {}
     kind = str(cfg.get("transport") or "serial").strip().lower()

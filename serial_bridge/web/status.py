@@ -68,7 +68,7 @@ class StatusMixin(object):
 
     # ── 状态 ────────────────────────────────────────────────────────────────
     def effective_watch(self):
-        """网页看到、判定用的 watch 配置：**配置打底、状态覆盖，空值不覆盖**。
+        """网页看到、判定用的 watch config：**config打底、状态覆盖，空值不覆盖**。
 
         以前 status() 只读状态文件，而状态文件里根本不存 rules
         （rules 在场景 config.json）→ 三方打架：
@@ -148,7 +148,7 @@ class StatusMixin(object):
             resolved = self.current_device()
             data["resolved"] = resolved
             data["port"] = resolved["device"]
-            # 这个口是"我选的"还是"配置匹配出来的"——页面上要能看出来（1.18）
+            # 这个口是"我选的"还是"config匹配出来的"——页面上要能看出来（1.18）
             data["port_source"] = "override" if self.override_com else "auto"
             data["port_unresolved"] = False
             # 传输方式描述：网页侧边栏据此显示"串口 COM10 @115200"
@@ -177,7 +177,7 @@ class StatusMixin(object):
             data["resolve_candidates"] = matched or [str(i) for i in (data.get("port_choices") or [])]
             data["transport"] = transport_describe(self.effective_cfg())
             # 手动选的口不见了（拔了/换了 USB 口）：页面要明说"你锁的那个不在了"，
-            # 而不是笼统报"找不到设备"——否则用户会以为整个配置坏了。
+            # 而不是笼统报"找不到设备"——否则用户会以为整个config坏了。
             if self.override_com and exc.kind in ("no_device", "ambiguous_device"):
                 data["override_stale"] = True
             # 解析不出来 + 插着不止一个 → 该问人（用**一次**扫描的结果，别重复扫）
@@ -372,7 +372,7 @@ class StatusMixin(object):
     DEFAULT_PROBE_PORTS = [8898, 8900, 8901, 8902, 8903, 8904, 8905, 8906, 8907]
 
     def probe_ports(self):
-        """失效标签自救时探测的端口表：场景/公共配置里有就用它，否则用默认。"""
+        """失效标签自救时探测的端口表：场景/公共config里有就用它，否则用默认。"""
         raw = (self.scene.cfg.get("probe_ports")
                or (self.state.read().get("probe_ports")))
         ports = []

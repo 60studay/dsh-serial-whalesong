@@ -201,7 +201,7 @@ def release_kept_port():
 
 
 def decode_newline(value, default="\\r\\n"):
-    """把配置里的 "\\r\\n" 这类转义串变成真正的字节。"""
+    """把config里的 "\\r\\n" 这类转义串变成真正的字节。"""
     text = value if isinstance(value, str) else default
     try:
         return text.encode("utf-8").decode("unicode_escape").encode("latin1")
@@ -264,7 +264,7 @@ def _is_idempotent(cfg, payload):
 
 
 def _expect_markers(cfg):
-    """场景配置里的"期望回包"标记（`expect`）。
+    """场景config里的"期望回包"标记（`expect`）。
 
     为什么需要：无线链路会丢包，丢的那一条不是"空回包"，而是**只有 10Hz 上报、
     没有 `STATE`/`OK`**。原来的重发只认"空/乱码"，所以补不回来
@@ -374,7 +374,7 @@ def _transact_impl(cfg, device, payload, baud=None, raw_bytes=None):
       empty        是否没收到任何字节
 
     读不到任何字节不算异常（很多命令本来就不回应），由上层决定是否报
-    "设备无响应"——所以这里只回报事实。
+    "no response from the device"——所以这里只回报事实。
     """
     first_byte_ms = int(cfg.get("wait_first_byte_ms", 1500))
     quiet_ms = int(cfg.get("quiet_ms", 200))
@@ -563,9 +563,9 @@ def open_and_check(cfg, baud=None):
 
 
 def describe_no_response(resolved, cfg, baud=None):
-    """打开了但没回显 → 生成 3.2 要求的"设备无响应"提示。
+    """打开了但没回显 → 生成 3.2 要求的"no response from the device"提示。
 
-    除了通用检查项，还带上场景配置里的 `no_response_hint`：
+    除了通用检查项，还带上场景config里的 `no_response_hint`：
     不同硬件的"没回显"原因千差万别（例如某些透传模块会卡在自己的命令模式里），
     这类知识属于设备，写在 protocols/<场景>/config.json，代码保持通用。
     """
@@ -599,7 +599,7 @@ def describe_no_response(resolved, cfg, baud=None):
                 hints.append(text)
     return BridgeError(
         "no_response",
-        "已连接 %s，但设备无响应。" % resolved["device"],
+        "已连接 %s，但no response from the device。" % resolved["device"],
         hint=hints,
     )
 

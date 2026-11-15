@@ -44,7 +44,7 @@ def explain_port_busy(exc, paths, plugin_root=None):
 def diagnose_moved_device(cfg, device):
     """设备没回话 → 看看它是不是搬到别的 USB 口去了。
 
-    只读探活：对**同型号的其它口**发一次 `V`（不改任何配置、不写日志）。
+    只读探活：对**同型号的其它口**发一次 `V`（不改任何config、不写日志）。
     找到了就抛 `location_changed_maybe`，报出"它现在在哪个口、哪个位置"。
     """
     from .ports import same_model_with_locations
@@ -74,7 +74,7 @@ def diagnose_moved_device(cfg, device):
     loc = str(item.get("location") or "")
     raise BridgeError(
         "location_changed_maybe",
-        "这块设备现在在 %s（USB 位置 %s），配置里写的是 %s —— 看起来是换了个 USB 口。"
+        "这块设备现在在 %s（USB 位置 %s），config里写的是 %s —— 看起来是换了个 USB 口。"
         % (item["device"], loc, wanted_loc),
         hint=[
             "它在那里回了：%r" % reply[:40],

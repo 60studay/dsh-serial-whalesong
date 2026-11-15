@@ -77,7 +77,7 @@ def run_evidence(cmd, timeout=30):
         raise BridgeError(
             "config",
             "一键复验只允许跑 `python bridge.py …`，拒绝执行：%s" % argv[0],
-            hint=["这是网页进程执行命令的安全边界，不是可配置项",
+            hint=["这是网页进程执行命令的安全边界，不是可config项",
                   "要跑别的命令请在本地终端跑，然后把输出贴到 evidence"],
         )
     if len(argv) < 2 or os.path.basename(argv[1]).lower() != VERIFY_SCRIPT:

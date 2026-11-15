@@ -31,6 +31,14 @@ def _default_scene(paths):
 
 
 def cmd_webctl(paths, args):
+    action = str(getattr(args, "action", "") or "")
+    scene_name = str(getattr(args, "scene", "") or "")
+    if action == "open" and scene_name:
+        from .cli_base import _scene
+        try:
+            _scene(paths, scene_name)
+        except Exception:
+            raise BridgeError("scene_missing", "no such scene: %s" % scene_name)
     """网页服务遥控：open / status / close / reap（给 AI 的 serial_web 工具用）。"""
     from . import web_service
     action = args.action

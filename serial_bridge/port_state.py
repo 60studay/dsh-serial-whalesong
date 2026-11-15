@@ -179,7 +179,7 @@ def refresh_scene_map(runtime_root, paths):
     "COM11.json 说是 STC8G测试板，可现场 STC8G 明明解析到 COM10" 这种**状态不一致**。
     场景现在到底落在哪个口，只有 `resolve_port()` 知道 —— 就按它写。
 
-    解析不出来的场景（歧义/没配置）**跳过**，不猜。
+    解析不出来的场景（歧义/没config）**跳过**，不猜。
     """
     from .config import load_scene
     from .ports import resolve_port
@@ -212,7 +212,7 @@ def refresh_scene_map(runtime_root, paths):
             scene = load_scene(paths.get("common_config", ""), protocol_root, name)
             resolved = resolve_port(dict(scene.cfg))
         except Exception:
-            continue                      # 歧义/没配置 → 不写，别猜
+            continue                      # 歧义/没config → 不写，别猜
         device = str(resolved.get("device") or "").strip().upper()
         if not device:
             continue

@@ -103,10 +103,10 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin):
         self._page = _load_page()
 
 
-    # ── 配置与端口 ──────────────────────────────────────────────────────────
+    # ── config与端口 ──────────────────────────────────────────────────────────
     def effective_cfg(self):
         cfg = dict(self.scene.cfg)
-        # 1.105：位置记忆也要进解析（否则 override 校验没有参照）
+        # 1.105：位置memory也要进解析（否则 override 校验没有参照）
         try:
             saved = self.state.read()
             loc = str(saved.get("last_location") or "").strip()
@@ -142,7 +142,7 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin):
 
         以前 status 走这里、send 走自己的 cfg，结果 override 过期时两边各说各话
         （status=COM11、send=COM10），控制权都写错文件。
-        现在：override 若和位置记忆对不上，就**当场作废并记下原因**，
+        现在：override 若和位置memory对不上，就**当场作废并记下原因**，
         下一次 status 就能看到"已作废"的说明。
         """
         cfg = self.effective_cfg()

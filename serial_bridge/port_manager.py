@@ -24,7 +24,7 @@ class PortManager(object):
         state           共享状态（控制权）
         loop            持口的循环（WatchLoop），需要 .running / .start() / .stop()
         current_device  返回解析出的端口 dict，失败抛 BridgeError
-        effective_cfg   返回当前生效配置
+        effective_cfg   返回当前生效config
         mode_getter     返回 "light" / "watch"
         daemon_url      返回管家地址或 None（管家在跑时网页不许再拿口）
         """

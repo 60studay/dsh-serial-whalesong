@@ -4,7 +4,7 @@
 约定：
 - stdout 永远是一行 JSON（``{"ok": true, "data": ...}`` 或 ``{"ok": false, "error": {...}}``）
 - 失败时 **不打印 Python 堆栈**，退出码 1
-- 所有设备知识来自场景配置，这里只有通用逻辑
+- 所有设备知识来自场景config，这里只有通用逻辑
 
 子命令（与 index.js 的工具一一对应）：
     scan                         列出串口 + 场景          → cli_query
@@ -87,7 +87,7 @@ def cmd_port_name(paths, args):
 
 def cmd_send(paths, args):
     # 1.35：**场景可省**。只给 --com 时造一个临时场景，用完就丢 ——
-    # 场景是"长期配置"，不该是"入场券"（对面 14:30 的判据）。
+    # 场景是"长期config"，不该是"入场券"（对面 14:30 的判据）。
     _where_location = cli_forward.resolve_where(paths, getattr(args, "where", ""))
     adhoc_com = str(getattr(args, "com", "") or "").strip()
     adhoc_baud = int(getattr(args, "baud", 0) or 0)
@@ -133,7 +133,7 @@ def cmd_send(paths, args):
     cfg["_keep_ms"] = cli_forward.keep_ms(paths, getattr(args, "keep_ms", 0))
     cfg["_command"] = args.command          # diag 用：判断是不是 AT 类命令
     cfg["_reason"] = "tool" if str(getattr(args, "actor", "") or "").lower() == "ai" else "cli"
-    # 1.38：临时覆盖 com/baud，**不写回配置**
+    # 1.38：临时覆盖 com/baud，**不写回config**
     if _where_location or getattr(args, "location", ""):
         cfg["match_location"] = _where_location or str(args.location).strip()
         cfg.pop("_override_com", None)
@@ -145,7 +145,7 @@ def cmd_send(paths, args):
     if adhoc_baud:
         cfg["baud"] = adhoc_baud
     state = SharedState(paths["runtime_root"], scene.name)
-    # 14:25 ①：**位置记忆只从 port-history 取**（唯一来源）
+    # 14:25 ①：**位置memory只从 port-history 取**（唯一来源）
     try:
         from . import port_history
         _hist = port_history.for_scene(paths["runtime_root"], scene.name)
@@ -180,11 +180,11 @@ def cmd_send(paths, args):
             # 所以文案要说"停在这一步、怎么继续"，不许写成"失败/被占用"。
             raise BridgeError(
                 "control_blocked",
-                "控制权在人类手上（%s）—— AI 已停在这一步，不会重试。"
-                "点控制权那一行的开关（切回「AI 托管」）后，从下一步继续。" % current.get("state"),
+                "control is with the human (%s) - AI stopped at this step and will not retry."
+                " Flip the control switch (back to AI) and continue from the next step." % current.get("state"),
                 hint=[reason,
-                      "人类发任意命令会自动把控制权拉回 human",
-                      "查看当前状态：serial_status"],
+                      "any command from the human pulls control back to human automatically",
+                      "see the current state: serial_status"],
             )
     else:
         # 安全规则 1：人类命令永远优先，AI 托管立即让位。
@@ -390,7 +390,7 @@ def cmd_send(paths, args):
                         loc = str(item.get("location") or "")
                         break
             if loc:
-                # 14:25 ①：位置记忆只写 port-history（唯一来源），state 里不再存
+                # 14:25 ①：位置memory只写 port-history（唯一来源），state 里不再存
                 try:
                     from . import port_history
                     port_history.remember(paths["runtime_root"], resolved["device"],
@@ -534,7 +534,7 @@ def build_parser():
     probe_cmd.add_argument("--seconds", type=float, default=3.0)
     probe_cmd.add_argument("--i-know-the-risk", dest="i_know_the_risk",
                            action="store_true",
-                           help="允许发只读探针（AT/V/ABCD/AA55）；不发配置类命令")
+                           help="允许发只读探针（AT/V/ABCD/AA55）；不发config类命令")
     probe_cmd.set_defaults(func=cli_misc.cmd_probe_novel)
 
     update = sub.add_parser("scene-update", help="改场景：命令表增删改 / 追加说明")
@@ -591,8 +591,8 @@ def build_parser():
     send = sub.add_parser("send")
     send.add_argument("--scene", default="",
                       help="场景名；**可省** —— 只给 --com 也能发（1.35）")
-    send.add_argument("--com", default="", help="临时指定串口，不写回配置（1.38）")
-    send.add_argument("--baud", type=int, default=0, help="临时指定波特率，不写回配置（1.38）")
+    send.add_argument("--com", default="", help="临时指定串口，不写回config（1.38）")
+    send.add_argument("--baud", type=int, default=0, help="临时指定波特率，不写回config（1.38）")
     send.add_argument("--command", required=True)
     send.add_argument("--as", dest="actor", default="human", choices=["human", "ai"])
     send.add_argument("--auto", action="store_true", help="按自动命令处理，强制白名单检查")
@@ -649,7 +649,7 @@ def main(argv=None):
         return 1
     paths = _paths()
     # L1 步骤 2：启动时把"场景 → 口"按**当前解析结果**刷一遍（旧映射会被清掉）。
-    # 只读解析，不改任何配置；失败也不影响命令本身。
+    # 只读解析，不改任何config；失败也不影响命令本身。
     try:
         from . import port_state
         port_state.ensure_fresh(paths["runtime_root"], paths)

@@ -3,7 +3,7 @@
 
 ## 为什么
 
-用户原话："在某轮对话中提到、或用户明确指示要用某个场景配置，才开放这个场景；
+用户原话："在某轮对话中提到、或用户明确指示要用某个场景config，才开放这个场景；
 从未接触过的场景不予开放。"
 
 理由很实在：场景是"设备知识包"，一个 workspace 从没碰过的设备，
@@ -135,7 +135,7 @@ def require(runtime_root, scene):
         return
     raise BridgeError(
         "scene_not_enabled",
-        "场景配置「%s」本轮没开放。" % name,
+        "场景config「%s」本轮没开放。" % name,
         hint=[
             "要用它：说一句「用 %s 场景」（或 serial_send(scene=\"%s\") 前先 scene-enable）" % (name, name),
             "不想用场景也可以直连：serial_send(com=\"COM7\", baud=115200, command=\"AT\")",

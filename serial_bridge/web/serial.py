@@ -163,11 +163,11 @@ class SerialMixin(object):
                                       self._frame_port())
                 raise BridgeError(
                     "control_blocked",
-                    "控制权在人类手上（%s）—— AI 已停在这一步，不会重试。"
-                    "点控制权那一行的开关（切回「AI 托管」）后，从下一步继续。" % current.get("state"),
+                    "control is with the human (%s) - AI stopped at this step and will not retry."
+                    " Flip the control switch (back to AI) and continue from the next step." % current.get("state"),
                     hint=["click [to AI] (or [resume]) in the page",
                           "也可以让 AI 调 serial_control action=ai",
-                          "人类发任意命令会自动把控制权拉回 human"],
+                          "any command from the human pulls control back to human automatically"],
                 )
         else:
             # 安全规则 1：人类命令永远优先，AI 托管立即让位。
@@ -355,7 +355,7 @@ class SerialMixin(object):
         """判定入口。**开关判断不在这里**——交给 RuleChecker 统一做。
 
         以前这里也抄了一份"读状态文件的 check_enabled/check_source"，
-        结果和 RuleChecker 的分支不完全一样：配置里写 check_source="both" 时，
+        结果和 RuleChecker 的分支不完全一样：config里写 check_source="both" 时，
         这里按状态文件的空值判成 watch_only，手动命令永远不判定。
         两份开关逻辑必然走偏，只留一份。
         """

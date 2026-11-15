@@ -18,7 +18,7 @@ from ..rules import CHECK_SOURCES, RULE_TYPES, merge_watch, normalize_check_sour
 
 
 def scene_gate_seen_cfg(paths, name):
-    """按场景名取配置（resolved 端口用）。取不到就返回空 dict。"""
+    """按场景名取config（resolved 端口用）。取不到就返回空 dict。"""
     try:
         from ..config import load_scene
         return load_scene(paths["common_config"], paths["protocol_root"], name).cfg
@@ -32,7 +32,7 @@ class PortMixin(object):
         """把手动选的串口写进内存 **和状态文件**（1.18）。
 
         只写 `state/<场景>.json`，**绝不写 config.json**：
-        用户的原话是"这只是我这次选的，凭什么给我写进配置"。
+        用户的原话是"这只是我这次选的，凭什么给我写进config"。
         config.json 放匹配规则（vid_pid / match_serial / match），state 放"这一次选谁"。
         """
         self.override_com = str(com or "")
@@ -295,7 +295,7 @@ class PortMixin(object):
         """「回到自动识别」：丢掉手动选的口，回到 config 的匹配规则（+ 猜）。
 
         只清 state 里的 override，**不动 config.json** —— 和 `_apply_override` 对称。
-        清掉之后如果配置也找不到口（拔了/换了口），**仍然算成功**：
+        清掉之后如果config也找不到口（拔了/换了口），**仍然算成功**：
         用户要的是"别再用我刚选的那个"，不是"必须马上找到一个"。
         所以返回 `resolved: null` + 错误详情，由页面提示下一步该点哪个按钮。
         """
@@ -326,15 +326,15 @@ class PortMixin(object):
         if error:
             result["resolved"] = None
             result["resolve_error"] = error
-            result["note"] = ("已回到自动识别，但按场景配置暂时找不到串口。"
+            result["note"] = ("已回到自动识别，但按场景config暂时找不到串口。"
                               "插上设备后点「AI 自动选择」重新找一次。")
         return result
 
 
     def autodetect(self):
-        """AI 自动选择：先按配置解析，配不上时**真的去猜**。
+        """AI 自动选择：先按config解析，配不上时**真的去猜**。
 
-        以前它只做"解析"：配置写死 COM7、设备被 Windows 换成 COM10 时直接抛错，
+        以前它只做"解析"：config写死 COM7、设备被 Windows 换成 COM10 时直接抛错，
         把正确的候选列在错误信息里却不去选。按钮叫「AI 自动选择」，
         用户期待的是"你帮我找找"——用户实测踩过（拔插 USB 换了口）。
         """
@@ -343,14 +343,14 @@ class PortMixin(object):
             "match_serial": "按序列号 %r 精确匹配" % cfg.get("match_serial"),
             "match_vid_pid": "按 VID:PID %s 精确匹配" % cfg.get("match_vid_pid"),
             "match": "按描述关键字 %r 匹配" % cfg.get("match"),
-            "com": "配置里指定的串口号可用",
+            "com": "config里指定的串口号可用",
             "only_port": "当前只有一个串口设备",
             "only_usb_port": "当前只有一个真实 USB 串口（已排除蓝牙虚拟口）",
         }
         try:
             resolved = resolve_port(cfg)
         except BridgeError as exc:
-            # 只有"配置解析不出来"才去猜；端口被占用之类不能靠猜解决
+            # 只有"config解析不出来"才去猜；端口被占用之类不能靠猜解决
             if exc.kind not in ("no_device", "ambiguous_device", "config"):
                 raise
             resolved = guess_port(cfg)
@@ -362,7 +362,7 @@ class PortMixin(object):
                 "match": "按描述关键字",
                 "only_usb_port": "按「只有一块真实 USB 串口」",
             }.get(resolved["source"], "按规则")
-            resolved["note"] = ("配置里的串口已经不可用，%s 重新找到了它；"
+            resolved["note"] = ("config里的串口已经不可用，%s 重新找到了它；"
                                 "建议把 config.json 改成 match_vid_pid 或 match_serial，"
                                 "以后换 USB 口就不用管了" % story)
         result = {

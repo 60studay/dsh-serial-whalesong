@@ -68,7 +68,7 @@ class RulesMixin(object):
             if wtype == "hex" and not str(when.get("value") or ""):
                 raise BridgeError("config", "规则「%s」的 hex 需要 value，例如 \"AA 55 FF\"" % name)
             if wtype == "regex":
-                # 写进配置前先编译一次，别把坏正则存盘
+                # 写进config前先编译一次，别把坏正则存盘
                 try:
                     import re as _re
                     _re.compile(str(when.get("pattern") or when.get("value")))
@@ -126,7 +126,7 @@ class RulesMixin(object):
             handle.write("\n")
         os.replace(tmp, config_path)
 
-        # 场景对象缓存的是启动时的配置，改完必须**原地**重读：
+        # 场景对象缓存的是启动时的config，改完必须**原地**重读：
         # WatchLoop / RuleChecker 持有的是同一个 Scene 对象，
         # `self.scene = load_scene(...)` 只换掉了 WebServer 这一份，
         # 判定线程还在用旧的规则 → 用户遇到的"改完规则要重启网页才生效"，

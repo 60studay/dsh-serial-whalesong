@@ -3,17 +3,17 @@
 
 匹配顺序是硬性要求：
   match_vid_pid → match（描述模糊） → com（精确号）
-并且**永远先扫描**：配置里写了 com 也不能跳过扫描，因为 COM 号会变。
+并且**永远先扫描**：config里写了 com 也不能跳过扫描，因为 COM 号会变。
 
 **歧义时 com 是收窄依据**（以前不是，这是个真 bug）：
 以前 com 只在"第 3 步"生效，而同型号多块板子的歧义在第 1 步（VID:PID）就抛错了，
 于是错误提示让用户"把 com 写成具体的串口号"——用户照做了，**还是同样的错**。
 现在每个"多块命中"的分支都会先用 com 收窄一次，再决定报不报歧义。
 
-自动纠正：配置写 COM7，但按 match 找到 CH340 在 COM9 → 用 COM9 并注明。
+自动纠正：config写 COM7，但按 match 找到 CH340 在 COM9 → 用 COM9 并注明。
 
 注意：本模块不认识任何具体设备。CH340 / CP210x 之类只出现在注释里当例子，
-真正的规则来自场景配置的 match / match_vid_pid 字段。
+真正的规则来自场景config的 match / match_vid_pid 字段。
 """
 
 import time
@@ -138,8 +138,8 @@ def _match_by_device(ports, wanted):
 
 def _available_hint(ports):
     if not ports:
-        return ["当前没有检测到任何串口设备"]
-    return ["当前可用串口：" + "、".join(port_label(p)["device"] for p in ports)]
+        return ["no serial device detected"]
+    return ["available ports: " + "、".join(port_label(p)["device"] for p in ports)]
 
 
 def _match_by_serial(ports, wanted):
@@ -181,9 +181,9 @@ def _guess(port, source):
 
 
 def guess_port(cfg, ports=None):
-    """配置解析不出来时**真的去猜**该用哪个口；猜不出来返回 None。
+    """config解析不出来时**真的去猜**该用哪个口；猜不出来返回 None。
 
-    这是按钮叫「AI 自动选择」该有的行为：配置写死 COM7、设备却被 Windows
+    这是按钮叫「AI 自动选择」该有的行为：config写死 COM7、设备却被 Windows
     换成了 COM10 时，用户期待它去找，而不是把候选列在错误信息里然后不动。
 
     顺序：match_serial（芯片唯一）→ match_vid_pid → match → 只剩一个真实 USB 串口。
@@ -228,31 +228,31 @@ def resolve_port(cfg):
     wanted_serial = str(cfg.get("match_serial") or "").strip()
 
     # 0) **页面上明确选的口，优先级最高**（用户 11-09 现场：在页面选了 COM3，
-    #    场景配置写着 match=CH340，结果报"没找到匹配的 CH340" —— 人已经指名道姓了，
+    #    场景config写着 match=CH340，结果报"没找到匹配的 CH340" —— 人已经指名道姓了，
     #    再用匹配规则去否决他，就是"选了没用"）。
     #    仍然先确认这个口号现在真的存在；不存在就走下面的匹配/报错流程。
     if cfg.get("_override_com"):
         pinned_com = str(cfg.get("_override_com")).strip().upper()
         pinned = [item for item in ports
                   if str(item.get("device") or "").strip().upper() == pinned_com]
-        # 1.105：override 也要跟"位置记忆/配置"对一下账。
+        # 1.105：override 也要跟"位置memory/config"对一下账。
         # 换了 USB 口以后，旧 override 会指向一个已经不是那块板子的口 ——
         # 以前它优先级最高、无条件生效，于是 status 认 COM11、send 认 COM10，两边打架。
-        # 组 1（23:20）：**显式给 com 就是最高优先级**，不跟位置记忆对账。
+        # 组 1（23:20）：**显式给 com 就是最高优先级**，不跟位置memory对账。
         # 用户/工具指名道姓说 COM11，就发 COM11 —— 否则"明明回了 OK VER 却被位置诊断拦掉"。
         if cfg.get("_explicit_com"):
             if len(pinned) == 1:
                 return _resolved(pinned[0], "override", "")
         wanted_loc_override = str(cfg.get("match_location") or cfg.get("_last_location") or "").strip()
         if len(pinned) == 1:
-            # 2026-11-14 用户："**我选了就该用它**"。以前这里把"和配置里的 USB 位置不一致"
+            # 2026-11-14 用户："**我选了就该用它**"。以前这里把"和config里的 USB 位置不一致"
             # 判成"过期 override"直接**否掉**，于是下拉框选了 COM10、发送却还回到 COM7 ——
             # 用户的话是"只能识别到一个，我连选的机会都没有了"。
             # 现在：人的显式选择照样生效，只把不一致如实写进 note（不改人的决定）。
             note = ""
             actual_loc = str(pinned[0].get("location") or "").strip()
             if wanted_loc_override and actual_loc and actual_loc != wanted_loc_override:
-                note = ("你选的 %s 在 USB 位置 %s，而场景配置记的是 %s —— 这次就按你选的发"
+                note = ("你选的 %s 在 USB 位置 %s，而场景config记的是 %s —— 这次就按你选的发"
                         % (pinned[0].get("device"), actual_loc, wanted_loc_override))
             resolved = _resolved(pinned[0], "override", "")
             if note:
@@ -260,7 +260,7 @@ def resolve_port(cfg):
             return resolved
 
     # 用户指定的 com（config 里的 com / --com）= **最高优先**（用户 23:34 明确要求）：
-    # 口在就用它，不跟位置记忆对账；口不在才往下降级（位置 → vid_pid → 描述）。
+    # 口在就用它，不跟位置memory对账；口不在才往下降级（位置 → vid_pid → 描述）。
     wanted_com_missing = False
     if wanted_com:
         named = _match_by_device(ports, wanted_com)
@@ -273,7 +273,7 @@ def resolve_port(cfg):
         if cfg.get("_explicit_com"):
             raise BridgeError(
                 "no_device",
-                "现在没有 %s 这个口。" % wanted_com,
+                "there is no %s port right now." % wanted_com,
                 hint=["run serial_list to see which ports are plugged in",
                       "Windows reassigns COM numbers on replug; to match by location use \"AI auto-select\"",
                       "check the cable is plugged in and the driver is present"],
@@ -281,20 +281,20 @@ def resolve_port(cfg):
         wanted_com_missing = True       # 写了这个口但它不在：降级时要如实说
 
     # 0.5) **按 USB 物理位置**（1.102）：CH340 克隆片没序列号，这是唯一稳的身份。
-    #      两种来源：场景配置 `match_location`，或上次成功收发时记住的 `last_location`。
+    #      两种来源：场景config `match_location`，或上次成功收发时记住的 `last_location`。
     wanted_location = str(cfg.get("match_location") or "").strip()
     if not wanted_location:
         wanted_location = str(cfg.get("_last_location") or "").strip()
-        location_from = "记忆"
+        location_from = "memory"
     else:
-        location_from = "配置"
+        location_from = "config"
     if wanted_location:
         hits = _match_by_location(ports, wanted_location)
         if len(hits) == 1:
             resolved = _resolved(hits[0], "match_location", wanted_com)
             if wanted_com_missing:
-                resolved["note"] = ("配置里写的 %s 不在了（拔插后 Windows 会换号），"
-                                    "已按 USB 位置 %s 解析到 %s" % (wanted_com, wanted_location,
+                resolved["note"] = ("config里写的 %s 不在了（拔插后 Windows 会换号），"
+                                    "resolved to %s by USB location %s" % (wanted_com, wanted_location,
                                                               resolved["device"]))
             return resolved
         if not hits and str(cfg.get("_last_location") or "").strip():
@@ -312,7 +312,7 @@ def resolve_port(cfg):
             # 记住的位置**不在了** → 明确说"位置变了"，不许静默错配
             raise BridgeError(
                 "location_changed",
-                "上次这个场景用 USB 位置 %s，现在没有哪个串口在那个位置了。" % wanted_location,
+                "this scene last used USB location %s, but no port is at that location now." % wanted_location,
                 hint=["did you move the cable to another USB port?",
                       "run serial_list to see the current location, then fix or clear match_location in config.json"],
             )
@@ -328,7 +328,7 @@ def resolve_port(cfg):
             narrowed = _match_by_serial(hits, wanted_serial)
             if len(narrowed) == 1:
                 return _resolved(narrowed[0], "match_serial", wanted_com)
-            # 序列号没有/没配对时，再按配置里的 com 收窄（不然"填 com"的建议是空的）
+            # 序列号没有/没配对时，再按config里的 com 收窄（不然"填 com"的建议是空的）
             pinned = _narrow_by_com(hits, wanted_com)
             if len(pinned) == 1:
                 return _resolved(pinned[0], "com", wanted_com)
@@ -348,11 +348,11 @@ def resolve_port(cfg):
         raise _ambiguous(wanted_vid_pid, "match_vid_pid", hits, ports)
         raise BridgeError(
             "no_device",
-            "没找到匹配的串口设备（按 VID:PID 匹配 %s）。" % wanted_vid_pid,
+            "no matching serial port (VID:PID %s)." % wanted_vid_pid,
             hint=[
                 "USB 是否插好",
-                "设备管理器里有没有黄色感叹号",
-                "是否需要装驱动",
+                "any yellow warning in Device Manager?",
+                "does it need a driver?",
             ] + _available_hint(ports),
             candidates=[port_label(p) for p in ports],
         )
@@ -375,7 +375,7 @@ def resolve_port(cfg):
             raise _ambiguous(wanted_serial, "match_serial", hits, ports)
         raise BridgeError(
             "no_device",
-            "没找到序列号为 %s 的串口设备。" % wanted_serial,
+            "no serial port with serial number %s." % wanted_serial,
             hint=["is the USB plugged in?", "check the serial_number field via serial_list"]
                  + _available_hint(ports),
             candidates=[port_label(p) for p in ports],
@@ -399,11 +399,11 @@ def resolve_port(cfg):
             raise _ambiguous(wanted_desc, "match", hits, ports)
         raise BridgeError(
             "no_device",
-            "没找到匹配的串口设备（按描述匹配 %s）。" % wanted_desc,
+            "no matching serial port (description %s)." % wanted_desc,
             hint=[
                 "USB 是否插好",
-                "设备管理器里有没有黄色感叹号",
-                "是否需要装驱动",
+                "any yellow warning in Device Manager?",
+                "does it need a driver?",
             ] + _available_hint(ports),
             candidates=[port_label(p) for p in ports],
         )
@@ -413,26 +413,26 @@ def resolve_port(cfg):
         hits = _match_by_device(ports, wanted_com)
         if hits:
             return _resolved(hits[0], "com", wanted_com)
-        # 配置的号不在了 —— 拔插 USB 后 Windows 换号是常态。
+        # config的号不在了 —— 拔插 USB 后 Windows 换号是常态。
         # 先看"真实 USB 串口"里是不是只剩一个（蓝牙虚拟口不算，否则永远不成立）。
         real = real_ports(ports)
         if len(real) == 1:
             resolved = _resolved(real[0], "only_usb_port", wanted_com)
-            resolved["note"] = "%s 已不在（拔插后 Windows 会换号），当前唯一的 USB 串口是 %s（%s），已自动切换" % (
+            resolved["note"] = "%s is gone (Windows changes COM numbers on replug); the only USB port now is %s (%s), switched automatically" % (
                 wanted_com, real[0]["device"], real[0].get("description") or "无描述")
             return resolved
         if len(ports) == 1:
             resolved = _resolved(ports[0], "only_port", wanted_com)
-            resolved["note"] = "%s 已不在，当前只有 %s（%s），已自动切换" % (
+            resolved["note"] = "%s is gone; only %s (%s) is present now, switched automatically" % (
                 wanted_com, ports[0]["device"], ports[0].get("description") or "无描述")
             return resolved
         raise BridgeError(
             "no_device",
-            "%s 打不开：这个串口号当前不存在。" % wanted_com,
+            "%s cannot open: that COM port does not exist right now." % wanted_com,
             hint=[
                 "USB 是否插好（拔插后 Windows 可能换号）",
-                "点「AI 自动选择」让它按 VID:PID / 序列号重新找",
-                "或者在侧边栏手动选一个串口",
+                "click \"AI auto-select\" to re-find it by VID:PID / serial number",
+                "or pick a port by hand in the sidebar",
             ] + _available_hint(ports),
             candidates=[port_label(p) for p in ports],
         )
@@ -441,17 +441,17 @@ def resolve_port(cfg):
     real = real_ports(ports)
     if len(real) == 1:
         resolved = _resolved(real[0], "only_usb_port", "")
-        resolved["note"] = "场景没配置串口，当前唯一的 USB 串口是 %s，已默认使用" % real[0]["device"]
+        resolved["note"] = "场景没config串口，当前唯一的 USB 串口是 %s，已默认使用" % real[0]["device"]
         return resolved
     if len(ports) == 1:
         resolved = _resolved(ports[0], "only_port", "")
-        resolved["note"] = "场景没配置串口，当前只有 %s，已默认使用" % ports[0]["device"]
+        resolved["note"] = "场景没config串口，当前只有 %s，已默认使用" % ports[0]["device"]
         return resolved
     if wanted_location:
-        # 配了位置但那个位置现在没口：这是"位置对不上"，不是"没配置"
+        # 配了位置但那个位置现在没口：这是"位置对不上"，不是"没config"
         raise BridgeError(
             "no_device",
-            "场景配置要求 USB 位置 %s，但现在没有哪个串口在那个位置。" % wanted_location,
+            "场景config要求 USB 位置 %s，但现在没有哪个串口在那个位置。" % wanted_location,
             hint=["did the port change? (location changes when you move it)",
                   "set match_location in config.json to the current location, or clear it to re-learn",
                   "serial_list shows each port's location"] + _available_hint(ports),
@@ -459,7 +459,7 @@ def resolve_port(cfg):
         )
     raise BridgeError(
         "config",
-        "场景配置里没有指定串口（com / match / match_vid_pid / match_serial 都是空的）。",
+        "场景config里没有指定串口（com / match / match_vid_pid / match_serial 都是空的）。",
         hint=["set \"com\", \"match\" or \"match_serial\" in this scene's config.json",
               "serial_list lists the available ports"] + _available_hint(ports),
         candidates=[port_label(p) for p in ports],
@@ -471,7 +471,7 @@ def _resolved(port, source, wanted_com):
     note = ""
     if source == "match" and wanted_com and wanted_com.lower() != device.lower():
         desc = port.get("description") or "设备"
-        note = "%s 已从 %s 变为 %s，已自动切换" % (desc, wanted_com, device)
+        note = "%s moved from %s to %s, switched automatically" % (desc, wanted_com, device)
     return {
         "device": device,
         "description": port.get("description", ""),
@@ -484,7 +484,7 @@ def _resolved(port, source, wanted_com):
 
 
 def _narrow_by_com(hits, wanted_com):
-    """同型号命中多块时，用配置里写死的 `com` 再收窄一次。
+    """同型号命中多块时，用config里写死的 `com` 再收窄一次。
 
     为什么需要它：错误提示一直让用户"把 com 写成其中一个具体串口号"，
     但 com 以前只在第 3 步查，而歧义在第 1/2 步就抛了 —— 用户照做仍然报同样的错。
@@ -496,7 +496,7 @@ def _narrow_by_com(hits, wanted_com):
 
 
 def _prefer_last_port(cfg, hits):
-    # 1.102：只要配置或记忆里给了 USB 位置，就不再按"上次的口号"猜
+    # 1.102：只要config或memory里给了 USB 位置，就不再按"上次的口号"猜
     if str(cfg.get("_last_location") or "").strip():
         return None
     """歧义时优先"这个场景上次成功的口"（1.71）。
@@ -547,7 +547,7 @@ def _ambiguous(value, field, hits, ports):
     if not hits:
         return BridgeError(
             "no_device",
-            "没找到匹配的串口设备（按 %s=%s）。" % (field, value),
+            "no matching serial port (%s=%s)." % (field, value),
             hint=["check the device is plugged in and the driver installed",
                   "serial_list shows the current ports",
                   "or pass com to pick one port"] + _available_hint(ports),
@@ -556,14 +556,14 @@ def _ambiguous(value, field, hits, ports):
     return BridgeError(
         "ambiguous_device",
         # ②⑥ 别只说"无法确定"：直接把候选点出来，并给一条能照抄的调用
-        "有 %d 个口都符合（%s=%s），请直接用 com 指定：%s"
+        "%d ports match (%s=%s); pass com to pick one: %s"
         % (len(hits), field, value,
            " / ".join(str(item.get("device") or "") for item in hits)),
         hint=[
             "例如：serial_send(com=\"%s\", baud=115200, command=\"AT\")"
             % str((hits[0] if hits else {}).get("device") or "COM7"),
             "或把场景 config.json 的 \"com\" 写成其中一个具体串口号",
-            "也可以用更精确的 match_vid_pid / match_location",
+            "or use a tighter match_vid_pid / match_location",
         ] + _available_hint(ports),
         candidates=[port_label(p) for p in hits],
     )
@@ -627,8 +627,8 @@ def match_candidates(scene, ports=None):
 def same_model_with_locations(device, ports=None):
     """和 `device` 同型号的**其它**口，带 location（1.104 诊断用）。
 
-    为什么需要：换 USB 口后，配置里的位置指向一个空口 —— 用户看到的是
-    "设备无响应"，而真正有板子的口可能就在旁边。要先能列出候选，
+    为什么需要：换 USB 口后，config里的位置指向一个空口 —— 用户看到的是
+    "no response from the device"，而真正有板子的口可能就在旁边。要先能列出候选，
     才知道该探谁。
     """
     listing = ports if ports is not None else scan_ports()

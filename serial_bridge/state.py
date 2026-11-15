@@ -360,7 +360,7 @@ class SharedState(object):
                     pass
 
     def update(self, **fields):
-        """更新端口/波特率/监视配置等附带信息，不动 state 本身。"""
+        """更新端口/波特率/监视config等附带信息，不动 state 本身。"""
         if not self._acquire():
             raise RuntimeError("state file is locked")
         try:
@@ -425,8 +425,8 @@ class SharedState(object):
         if state == STATE_PAUSED:
             return ("AI 当前被暂停（paused）。"
                     "请在网页点[继续AI]，或用 serial_control action=resume 恢复。")
-        return ("控制权在人类手上（human）。"
-                "请在网页点控制权开关（切回「AI 托管」），或用 serial_control action=ai。")
+        return ("control is with the human (human). "
+                "click the control switch in the page (back to AI), or call serial_control action=ai.")
 
     def presence_alive(self):
         """网页/监视进程最近是否在心跳（说明有人正在看着这一局）。
@@ -583,7 +583,7 @@ class SharedState(object):
         return count
 
     def remember_location(self, location):
-        """位置记忆：写进 port-history（14:25 ①：state 不再单独存 last_location）。"""
+        """位置memory：写进 port-history（14:25 ①：state 不再单独存 last_location）。"""
         try:
             from . import port_history
             entry = port_history.for_scene(self.runtime_root, self.scene_name) or {}

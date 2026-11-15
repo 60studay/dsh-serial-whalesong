@@ -7,7 +7,7 @@
     io.py       收发（不常驻、不占口；返回原始 bytes）
     rules.py    判据引擎（四种判据，超时/限流/熔断隔离）
     state.py    跨进程共享状态（控制权 + 告警）
-    config.py   公共+场景配置合并
+    config.py   公共+场景config合并
     cli.py      命令行入口，index.js 调的就是它
     supervisor.py  网页/监视模式进程（轻模式不占口）
 

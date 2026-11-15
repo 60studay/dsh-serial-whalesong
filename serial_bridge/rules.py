@@ -2,7 +2,7 @@
 """判据规则引擎（v2 交接文档 3.6）。
 
 **这个文件里不许出现任何具体设备的命令字或故障字。**
-规则的全部语义来自场景配置：
+规则的全部语义来自场景config：
     when.type ∈ {contains, regex, no_response, equals}   ← 只有这四种
     when.value / when.pattern / when.consecutive
     then.send / then.max_retries
@@ -43,12 +43,12 @@ def normalize_check_source(value):
         return "both"
     return text
 
-# 合并 watch 配置时，这些"空值"不算用户设置过，不许覆盖下层的值。
+# 合并 watch config时，这些"空值"不算用户设置过，不许覆盖下层的值。
 _EMPTY_VALUES = (None, "", [], {}, ())
 
 
 def merge_watch(*layers):
-    """按顺序合并 watch 配置，**后层的空值不覆盖前层**。
+    """按顺序合并 watch config，**后层的空值不覆盖前层**。
 
     为什么不能直接 `{**a, **b}`：
       状态文件里会存 `check_source: ""`（前端没传这个字段就被写成了空串），
@@ -157,7 +157,7 @@ class RuleEngine(object):
         if send:
             if not self.allowed:
                 return RuleResult(name, matched=True, reason=reason,
-                                  error="白名单为空，禁止自动发送（配置 allowed_auto_commands）")
+                                  error="白名单为空，禁止自动发送（config allowed_auto_commands）")
             if not self._is_allowed(send):
                 return RuleResult(name, matched=True, reason=reason,
                                   error="自动命令 %r 不在白名单内" % send)

@@ -2,7 +2,7 @@
 """规则判定的一次执行：开关判断、熔断、告警、自动处置。
 
 抽出来的原因：**网页的 WatchLoop 和管家 Daemon 各写过一份**，逻辑还不太一样
-（一个传了 no_response_streak，一个没传；熔断阈值一个用全局、一个用配置）。
+（一个传了 no_response_streak，一个没传；熔断阈值一个用全局、一个用config）。
 两份并发逻辑放在两个文件里，改一处忘另一处就会"管家能判、网页不能判"。
 
 现在两边都只用这一个入口。差异靠参数表达，不靠复制代码。
@@ -36,14 +36,14 @@ class RuleChecker(object):
 
         raw_bytes 是原始字节，hex / hex_regex 判据要用（文本解码会丢 0xFF 之类）。
         """
-        # 配置改了就重载：否则用户改完规则必须重启网页才生效（真实 bug）。
+        # config改了就重载：否则用户改完规则必须重启网页才生效（真实 bug）。
         # 先比 mtime，没变就不读盘——判定可能每秒跑很多次。
         try:
             self.scene.reload_if_changed()
         except Exception:
             pass
         # 开关也要**合并**看：只看状态文件的话，config 里写的 check_source 被忽略，
-        # 于是"配置写 both、判定却按 watch_only 走"——判定被静默关掉，很难查。
+        # 于是"config写 both、判定却按 watch_only 走"——判定被静默关掉，很难查。
         watch = merge_watch(self.scene.watch_cfg(), self.state.read().get("watch") or {})
         if not watch.get("check_enabled"):
             return
@@ -56,7 +56,7 @@ class RuleChecker(object):
             return
 
         try:
-            # 合并顺序：配置打底、状态覆盖；但状态里的空值不算"设置过"
+            # 合并顺序：config打底、状态覆盖；但状态里的空值不算"设置过"
             # （否则 check_source="" 会把 "all" 盖掉，判定被静默关掉）
             cfg = watch
             if self._worker is None:
