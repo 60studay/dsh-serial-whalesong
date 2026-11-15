@@ -186,7 +186,7 @@ var pendingBox = null;   // 16:45 B1: 待回答问题那一行   // 16:45 B2: �
     var owner = data.port_owner || {};
     refreshWaitButton(data.port_owner);
     var oe = $('portOwner');
-    var OWNER_LABEL = { ours: '被本网页占用', other: '被其他程序占用', free: '可用', unknown: '状态未知' };
+    var OWNER_LABEL = { ours: '被本网页占用', other: '被其他程序占用', free: '可用', unknown: '轻模式（不占口）' };
     var shown = owner;
     if (probeResult && (Date.now() - probeResult.at) < 8000) shown = probeResult;
     oe.dataset.owner = shown.owner || 'unknown';
@@ -331,7 +331,7 @@ var pendingBox = null;   // 16:45 B1: 待回答问题那一行   // 16:45 B2: �
     }
     var ow = owner.owner || 'unknown';
     if (lastStatus.owner !== null && lastStatus.owner !== ow) {
-      var OWNER_TEXT = { ours: '被本网页占用', other: '被其他程序占用', free: '可用', unknown: '状态未知' };
+      var OWNER_TEXT = { ours: '被本网页占用', other: '被其他程序占用', free: '可用', unknown: '轻模式（不占口）' };
       pushEvent(ow === 'other' ? 'bad' : '', '串口' + (OWNER_TEXT[ow] || ow));
     }
     var alertCount = alerts.length;
