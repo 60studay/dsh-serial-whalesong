@@ -18,6 +18,7 @@ import { promisify } from 'node:util';
 import { makeEnv, readJson } from './helpers/env.js';
 import { renderError } from './helpers/errors.js';
 import { maybeAutoOpen } from './helpers/autoopen.js';
+import { promptSession } from './helpers/dshwake.js';
 import { registerPrefsApi } from './helpers/prefs_api.js';
 import { register as registerSerialTools } from './tools/serial.js';
 import { register as registerLoopbackTools } from './tools/loopback.js';
@@ -171,6 +172,11 @@ export function apply(ctx, config = {}) {
   // 2026-11-15：可选第二次参数 { timeoutMs } —— serial_wait 要阻塞几十秒，
   // 用默认 25 秒会把等待砍掉（用户实测：wait 180s 直接报“鲸歌调用超时”）。
   async function runCli(argv, options) {
+    // 2026-11-15：记下"最近在跟这个插件干活的会话"——页面叫醒时优先叫它（用户选的方案 A）
+    try {
+      const initiator = ctx.agents?.currentInitiator?.();
+      if (initiator?.id) rememberActiveSession(String(initiator.id));
+    } catch (_) { /* 拿不到就算了 */ }
     const timeoutMs = Math.max(1000, Math.min(300000,
       Number((options && options.timeoutMs) || CALL_TIMEOUT_MS)));
     const protocolRoot = await resolveProtocolRoot();
@@ -256,6 +262,63 @@ export function apply(ctx, config = {}) {
         .catch(() => {});
     } catch (_) { /* 开网页是锦上添花，绝不冒泡 */ }
   };
+
+  // ── 叫醒（用户 2026-11-15 定的方案 A：叫最近活跃的会话）────────────────────
+  // 页面点「开始值守」时写一份 state/wake.json；这里每 3 秒看一眼，有就注入一条消息。
+  // 注入走的是 DSH 自己的会话 RPC（session/prompt），等于"用户又说了一句"。
+  let activeSessionId = '';
+  function rememberActiveSession(id) { if (id) activeSessionId = id; }
+
+  function wakePath() { return path.join(runtimeRoot, 'state', 'wake.json'); }
+
+  function readWake() {
+    try {
+      const raw = JSON.parse(readFileSync(wakePath(), 'utf8').replace(/^\uFEFF/, ''));
+      return raw && typeof raw === 'object' ? raw : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function dropWake() {
+    try { fsp.unlink(wakePath()).catch(() => {}); } catch (_) { /* 已经没有就算了 */ }
+  }
+
+  let waking = false;
+  async function checkWake() {
+    if (waking) return;
+    const req = readWake();
+    if (!req || !req.id) return;
+    const ageMs = Date.now() - Number(req.at || 0);
+    if (!Number.isFinite(ageMs) || ageMs > 120000) { dropWake(); return; }   // 2 分钟前的请求作废
+    waking = true;
+    try {
+      const target = String(req.sessionId || activeSessionId || '');
+      if (!target) { dropWake(); return; }
+      const where = req.scene ? `（场景 ${req.scene}）` : '';
+      const said = String(req.text || `值守已开${where}。先读一下留言/通讯板，再继续工作。`);
+      const out = await promptSession({
+        baseUrl: process.env.DSH_WEB_URL || '',
+        sessionId: target,
+        text: `（来自页面 · 你点了开始值守）${said}`,
+      });
+      if (!out?.ok) console.warn(`wake failed: ${out?.reason || 'unknown'}`);
+      dropWake();
+    } catch (exc) {
+      console.warn(`wake threw: ${String(exc && exc.message || exc)}`);
+      dropWake();
+    } finally {
+      waking = false;
+    }
+  }
+
+  try {
+    const timer = ctx.setInterval(() => { checkWake().catch(() => {}); }, 3000);
+    if (typeof timer === 'function') ctx.on('dispose', timer);
+  } catch (_) {
+    // 没有 ctx.setInterval 就退化成"每次工具调用时检查一次"（runCli 里已经会调 remember，这里兜底）
+    setInterval(() => { checkWake().catch(() => {}); }, 5000).unref?.();
+  }
 
   const toolCtx = { register, runCli, sceneParam, logRoot, autoOpen };
   registerGuardTools(toolCtx);
