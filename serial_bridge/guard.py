@@ -322,8 +322,10 @@ def tick(runtime_root, scene=""):
         return {"did": "session-running"}
     try:
         from . import notes as notes_mod
-        unread = [r for r in notes_mod.listing(runtime_root, scene_name,
-                                               since=_compensate_seq(runtime_root), target="ai")
+        # 起点取"补偿水位"和"我读到哪"里更靠后的那个：否则补偿会把**我已经读过**的
+        # 老留言再投一遍（2026-11-15 23:3x 实测：补投把两条端到端测试留言又发了一次）
+        floor = max(_compensate_seq(runtime_root), int(notes_mod.last_read_seq(runtime_root) or 0))
+        unread = [r for r in notes_mod.listing(runtime_root, scene_name, since=floor, target="ai")
                   if str(r.get("actor") or "") == "human"]
     except Exception:
         unread = []
