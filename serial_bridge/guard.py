@@ -353,6 +353,24 @@ def ensure_page(runtime_root, scene="", reopen_window=False):
         return "unknown"
 
 
+# ══════════════════════════════════════════════════════════════════════════
+# 值守 ↔ 界面：**强绑定**（用户 2026-11-15 定的架构规矩，改之前先读这段）
+#
+# 为什么：值守的唯一目的是"跟人配合"。没有窗口 = 没人能下指令、没人能看见状态，
+#         开着的值守只会挡住 AI 收工，却没人受益。
+#
+# 三条硬规矩：
+#   ① 界面 = 能答 /status 和 /guard 的服务端点（现在=页面实例）
+#      以后做侧边栏 / Windows 浮窗，只要能答这两个端点，就是同一套"界面"，规则自动适用。
+#   ② 开值守前先 ensure_page：起不来 -> 抛 no_surface **拒绝开**（见 start_guarded）
+#      只有"页面按钮"那条路例外——按钮就在界面上，界面必然存在。
+#   ③ 值守中途界面消失超过 SURFACE_GRACE_S（90 秒，宽限防页面重启误判）
+#      -> active 变 false，留痕「值守结束（界面不可用）」，审计 kind=surface-lost
+#
+# 踩过的坑（同一个错踩了两次，别再踩）：
+#   web_service.live_instance(paths, scene) 返回的是 (info, 是否清理过陈旧文件)，
+#   第二个值**不是** alive。活着 = info is not None。按位置猜 tuple 会出大事。
+# ══════════════════════════════════════════════════════════════════════════
 SURFACE_GRACE_S = 90.0
 SURFACE_MISS_KEY = "surface_missing_since"
 
