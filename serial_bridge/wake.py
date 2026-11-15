@@ -222,6 +222,8 @@ def known_sessions(runtime_root, limit=10):
     owner = page_owner(runtime_root)
     if owner:
         rows.append({"sessionId": owner, "role": "page-owner", "last_seen": 0, "scene": ""})
+    # 默认优先 role=user，其次最近活跃
+    rows.sort(key=lambda r: (r["role"] != "user", -int(r.get("last_seen") or 0)))
     try:
         sessions = json.loads((Path(runtime_root) / "state" / "sessions.json")
                               .read_text(encoding="utf-8"))
@@ -230,7 +232,8 @@ def known_sessions(runtime_root, limit=10):
     for sid, info in (sessions or {}).items():
         if sid == owner:
             continue
-        rows.append({"sessionId": str(sid), "role": "recent",
+        rows.append({"sessionId": str(sid),
+                     "role": str((info or {}).get("role") or "unknown"),
                      "last_seen": int((info or {}).get("last_seen") or 0),
                      "scene": str((info or {}).get("scene") or "")})
     rows.sort(key=lambda r: (r["role"] != "page-owner", -r["last_seen"]))

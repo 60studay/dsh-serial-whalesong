@@ -152,9 +152,30 @@ export function initSidebar(opts) {
     }
   }
 
+  function fillTargets(data) {
+    var sel = document.getElementById('wakeTarget');
+    if (!sel) return;
+    var rows = (data && data.wake_targets) || [];
+    var current = (data && data.wake_target) || '';
+    if (!rows.length && current) { rows = [{ sessionId: current, role: 'unknown' }]; }
+    var keep = sel.value;
+    sel.innerHTML = '';
+    rows.forEach(function (row) {
+      var opt = document.createElement('option');
+      var sid = String(row.sessionId || '');
+      opt.value = sid;
+      opt.textContent = (row.role === 'user' ? '我' : (row.role === 'page-owner' ? '开页面的' : '会话'))
+        + ' ' + sid.slice(-6);
+      sel.appendChild(opt);
+    });
+    // 默认：后端说的 wake_target；用户选过就保持他选的
+    sel.value = keep || current;
+    if (!sel.value && rows.length) sel.value = String(rows[0].sessionId || '');
+  }
+
   function poll() {
     fetch('/status').then(function (r) { return r.json(); })
-      .then(apply).catch(function () {});
+      .then(function (data) { apply(data); fillTargets(data); }).catch(function () {});
   }
 
   function minutesWanted() {
@@ -209,7 +230,9 @@ export function initSidebar(opts) {
 
   btn.addEventListener('click', function () {
     // via=button 只有真人点按钮才有；脚本/curl 打这个接口没这个标记 -> 不注入
+    var pick = document.getElementById('wakeTarget');
     var body = { action: info.active ? 'stop' : 'start', minutes: minutesWanted(), via: 'button' };
+    if (pick && pick.value) { body.session = pick.value; }
     fetch('/guard', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

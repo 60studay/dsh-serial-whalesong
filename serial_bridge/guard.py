@@ -237,7 +237,7 @@ def write_wake(runtime_root, scene="", text=""):
     return payload
 
 
-def wake_session(runtime_root, scene="", source="页面按钮入口触发"):
+def wake_session(runtime_root, scene="", source="页面按钮入口触发", session=""):
     """人点「开始值守」时叫醒 AI（Python 侧直接调 DSH 会话 RPC，不依赖 JS 定时器）。
 
     结果写 state/last-wake.json，页面读 /status.last_wake 就能显示「叫醒：已通知会话」
@@ -256,7 +256,8 @@ def wake_session(runtime_root, scene="", source="页面按钮入口触发"):
 
     try:
         from . import wake as wake_mod
-        result = wake_mod.send(runtime_root, text, scene=scene or "", source=source)
+        result = wake_mod.send(runtime_root, text, session_id=str(session or ""),
+                               scene=scene or "", source=source)
     except Exception as exc:                     # 叫醒失败不能影响"开值守"本身
         result = {"ok": False, "reason": str(exc)[:120]}
     payload = {

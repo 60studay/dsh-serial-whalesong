@@ -183,6 +183,11 @@ export function apply(ctx, config = {}) {
       if (sid) {
         rememberActiveSession(sid);
         writeLastSession(sid);
+        // 2026-11-15（对面 18:00 ③）：登记表 —— 页面下拉从这里列候选
+        let wscene = '';
+        const at = argv.indexOf('--scene');
+        if (at >= 0 && argv[at + 1]) wscene = String(argv[at + 1]);
+        writeSessionRegistry(sid, wscene);
       }
     } catch (_) { /* 拿不到就算了 */ }
 
@@ -296,6 +301,29 @@ export function apply(ctx, config = {}) {
       const file = path.join(runtimeRoot, 'state', 'dsh-origin.json');
       fsModule.mkdirSync(path.dirname(file), { recursive: true });
       fsModule.writeFileSync(file, JSON.stringify({ origin: String(origin), at: Date.now() }), 'utf8');
+    } catch (_) { /* 写不进就算了 */ }
+  }
+
+  function writeSessionRegistry(sessionId, scene) {
+    try {
+      const file = path.join(runtimeRoot, 'state', 'sessions.json');
+      fsModule.mkdirSync(path.dirname(file), { recursive: true });
+      let data = {};
+      try { data = JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, '')) || {}; } catch (_) { data = {}; }
+      const now = Date.now();
+      const old = data[String(sessionId)] || {};
+      data[String(sessionId)] = {
+        last_seen: now,
+        scene: String(scene || old.scene || ''),
+        role: String(old.role || 'unknown'),
+      };
+      const keys = Object.keys(data)
+        .filter((k) => now - Number((data[k] || {}).last_seen || 0) < 24 * 3600 * 1000)
+        .sort((a, b) => Number(data[b].last_seen) - Number(data[a].last_seen))
+        .slice(0, 20);
+      const out = {};
+      for (const k of keys) out[k] = data[k];
+      fsModule.writeFileSync(file, JSON.stringify(out), 'utf8');
     } catch (_) { /* 写不进就算了 */ }
   }
 

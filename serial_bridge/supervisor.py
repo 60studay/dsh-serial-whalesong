@@ -124,7 +124,7 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin):
         return cfg
 
 
-    def guard_action(self, action, minutes=30, via=""):
+    def guard_action(self, action, minutes=30, via="", session=""):
         """值守开关（页面按钮走这里）。人点的，一律 by=human。
 
         action: start / extend（续 N 分钟）/ stop
@@ -148,7 +148,8 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin):
         # 只有"人在页面点按钮"才注入（AI/CLI 开值守不注入，见 cmd_guard 注释）
         try:
             guard.wake_session(root, getattr(self.scene, "name", "") or "",
-                               source="页面按钮入口触发")
+                               source="页面按钮入口触发",
+                               session=str(session or ""))
         except Exception:
             pass
         return {"ok": True, "guard": info}

@@ -114,6 +114,8 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     _root = self.ctx["runtime_root"]()
                     data["wake_target"] = _wake.pick_target(_root)
                     data["wake_owner"] = _wake.page_owner(_root)
+                    # 页面「叫醒目标」下拉的候选（对面 18:00 判据 1）
+                    data["wake_targets"] = _wake.known_sessions(_root, 8)
                 except Exception:
                     pass
                 # 2026-11-15：把"最近一次叫醒的结果"带给页面（对面判据 2：
@@ -341,7 +343,8 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 return self._json(self.ctx["guard_action"](
                     str(body.get("action") or "start"),
                     int(body.get("minutes") or 30),
-                    via=str(body.get("via") or "")))
+                    via=str(body.get("via") or ""),
+                    session=str(body.get("session") or "")))
             if path == "/reconnect":
                 return self._json(self.ctx["reconnect"](
                     str(body.get("com") or ""), int(body.get("baud") or 0)))
