@@ -105,6 +105,27 @@ def active(runtime_root):
         started_at = 0.0
     # 从"开值守"和"最后一次人说话"里取**较晚**的那个算起：
     # 否则刚开值守时，如果上一条人话已经是 6 分钟前，一开就立刻被判空闲结束。
+    # 2026-11-15（用户）：值守必须有人能用的界面。界面消失超过宽限期 -> 自动结束。
+    try:
+        if not surface_alive(runtime_root, str(data.get("scene") or "")):
+            since = float(data.get(SURFACE_MISS_KEY) or 0)
+            if not since:
+                data[SURFACE_MISS_KEY] = time.time()
+                _write_file(state_path(runtime_root), data)
+            elif time.time() - since > SURFACE_GRACE_S:
+                data["active"] = False
+                data["ended_at"] = time.time()
+                data["ended_by"] = "surface_lost"
+                data["note"] = "值守结束（界面不可用：关了页面就没法跟人配合）"
+                _write_file(state_path(runtime_root), data)
+                audit(runtime_root, kind="surface-lost", scene=str(data.get("scene") or ""))
+                return False
+        else:
+            if data.pop(SURFACE_MISS_KEY, None) is not None:
+                _write_file(state_path(runtime_root), data)
+    except Exception:
+        pass
+
     reference = max(started_at, _last_human_at(runtime_root))
     if (time.time() - reference) > IDLE_END_S:
         data["active"] = False
@@ -128,10 +149,11 @@ def active(runtime_root):
     return True
 
 
-def start(runtime_root, minutes=None, by="human"):
+def start(runtime_root, minutes=None, by="human", scene=""):
     minutes = int(minutes or DEFAULT_MINUTES)
     who = (by or "human")
     data = {"active": True, "until": time.time() + minutes * 60.0,
+            "scene": str(scene or ""),
             "minutes": minutes, "started_by": who, "started_via": who,
             "started_at": time.time()}
     _write_file(state_path(runtime_root), data)
@@ -302,10 +324,9 @@ def ensure_page(runtime_root, scene="", reopen_window=False):
         # live_instance 返回 (info, alive)。**必须看 alive**：
         # 实例文件残留（url 还在但进程已死）时 info 依然有 url，
         # 只看 url 会把它当"已经在跑"，页面就永远起不来（2026-11-15 实测踩到）。
-        if isinstance(result, tuple):
-            info, alive = result[0], bool(result[1])
-        else:
-            info, alive = result, bool(result)
+        # 同上：第二值是"清理过没"，不是 alive；活着就是 info is not None
+        info = result[0] if isinstance(result, tuple) else result
+        alive = info is not None
         if alive and info and (info.get("url") if isinstance(info, dict) else False):
             if reopen_window:
                 try:
@@ -330,6 +351,52 @@ def ensure_page(runtime_root, scene="", reopen_window=False):
         return "opened" if opened.get("url") else "failed"
     except Exception:
         return "unknown"
+
+
+SURFACE_GRACE_S = 90.0
+SURFACE_MISS_KEY = "surface_missing_since"
+
+
+def surface_alive(runtime_root, scene="", probe=True):
+    """界面还活着吗（现在就是那个页面实例）。缓存 10 秒，别把 /status 拖慢。
+
+    以后侧边栏 / Windows 浮窗只要能答 http 的 /status，实现同一个 probe 就能接进来。
+    """
+    import time
+    from pathlib import Path
+
+    cache = Path(runtime_root) / "state" / "surface-cache.json"
+    try:
+        import json
+        data = json.loads(cache.read_text(encoding="utf-8"))
+        if time.time() - float(data.get("at") or 0) < 10:
+            return bool(data.get("alive"))
+    except Exception:
+        pass
+
+    alive = False
+    if probe:
+        try:
+            from . import cli_base, web_service
+            # 必须用完整 paths：只给 runtime_root 时 live_instance 拿不全，会把活着的页面判成 False
+            try:
+                paths = cli_base._paths()
+            except Exception:
+                paths = {"runtime_root": runtime_root}
+            result = web_service.live_instance(paths, scene or "")
+            # live_instance 的第二值是"是否清理过陈旧文件"，不是 alive！
+            # 活着 = info is not None（2026-11-15 第二次踩这个坑）
+            info = result[0] if isinstance(result, tuple) else result
+            alive = info is not None
+        except Exception:
+            alive = False
+    try:
+        import json
+        Path(runtime_root, "state").mkdir(parents=True, exist_ok=True)
+        cache.write_text(json.dumps({"at": time.time(), "alive": alive}), encoding="utf-8")
+    except Exception:
+        pass
+    return alive
 
 
 def audit(runtime_root, **fields):
