@@ -274,9 +274,9 @@ def resolve_port(cfg):
             raise BridgeError(
                 "no_device",
                 "现在没有 %s 这个口。" % wanted_com,
-                hint=["serial_list 看当前插着哪些口",
-                      "Windows 拔插后会换口号，按位置找可以点「AI 自动选择」",
-                      "确认这条线插好了、驱动在"],
+                hint=["run serial_list to see which ports are plugged in",
+                      "Windows reassigns COM numbers on replug; to match by location use \"AI auto-select\"",
+                      "check the cable is plugged in and the driver is present"],
             )
         wanted_com_missing = True       # 写了这个口但它不在：降级时要如实说
 
@@ -313,8 +313,8 @@ def resolve_port(cfg):
             raise BridgeError(
                 "location_changed",
                 "上次这个场景用 USB 位置 %s，现在没有哪个串口在那个位置了。" % wanted_location,
-                hint=["是不是把线换到别的 USB 口了？",
-                      "用 serial_list 看现在的 location，再把 config 的 match_location 改掉（或清空，让它重新学）"],
+                hint=["did you move the cable to another USB port?",
+                      "run serial_list to see the current location, then fix or clear match_location in config.json"],
             )
         if len(hits) > 1:
             raise _ambiguous(wanted_location, "match_location", hits, ports)
@@ -376,7 +376,7 @@ def resolve_port(cfg):
         raise BridgeError(
             "no_device",
             "没找到序列号为 %s 的串口设备。" % wanted_serial,
-            hint=["USB 是否插好", "用 serial_list 看 serial_number 字段"]
+            hint=["is the USB plugged in?", "check the serial_number field via serial_list"]
                  + _available_hint(ports),
             candidates=[port_label(p) for p in ports],
         )
@@ -452,16 +452,16 @@ def resolve_port(cfg):
         raise BridgeError(
             "no_device",
             "场景配置要求 USB 位置 %s，但现在没有哪个串口在那个位置。" % wanted_location,
-            hint=["是不是换了 USB 口？（换口后 location 会变）",
-                  "把 config.json 的 match_location 改成现在的位置，或清空让它重新学",
-                  "用 serial_list 看当前每个口的位置"] + _available_hint(ports),
+            hint=["did the port change? (location changes when you move it)",
+                  "set match_location in config.json to the current location, or clear it to re-learn",
+                  "serial_list shows each port's location"] + _available_hint(ports),
             candidates=[port_label(p) for p in ports],
         )
     raise BridgeError(
         "config",
         "场景配置里没有指定串口（com / match / match_vid_pid / match_serial 都是空的）。",
-        hint=["在该场景的 config.json 里填 \"com\" 或 \"match\" 或 \"match_serial\"",
-              "用 serial_list 查看当前可用串口"] + _available_hint(ports),
+        hint=["set \"com\", \"match\" or \"match_serial\" in this scene's config.json",
+              "serial_list lists the available ports"] + _available_hint(ports),
         candidates=[port_label(p) for p in ports],
     )
 
@@ -548,9 +548,9 @@ def _ambiguous(value, field, hits, ports):
         return BridgeError(
             "no_device",
             "没找到匹配的串口设备（按 %s=%s）。" % (field, value),
-            hint=["确认设备插好、驱动装好",
-                  "用 serial_list 看当前有哪些口",
-                  "或直接用 com 指定一个口"] + _available_hint(ports),
+            hint=["check the device is plugged in and the driver installed",
+                  "serial_list shows the current ports",
+                  "or pass com to pick one port"] + _available_hint(ports),
             candidates=[port_label(p) for p in ports],
         )
     return BridgeError(

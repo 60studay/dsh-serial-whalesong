@@ -171,11 +171,11 @@ def acquire(device, runtime_root=None, timeout_s=None, stale_s=None):
                     from . import diag
                     message, hint = diag.busy_report(device, runtime_root, holder, timeout_s,
                                                 extra_hints=[
-                                                    "如果是崩溃残留，删掉 %s 再试" % path])
+                                                    "if it is a crash leftover, delete %s and retry" % path])
                 except Exception:
                     message = "%s 正被另一个调用占用（已等 %.1f 秒）" % (device, timeout_s)
-                    hint = ["等几秒再试，或者让另一头先用完",
-                            "如果是崩溃残留，删掉 %s 再试" % path]
+                    hint = ["retry in a few seconds, or let the other side finish",
+                            "if it is a crash leftover, delete %s and retry" % path]
                 raise BridgeError("port_busy", message, hint=hint)
             time.sleep(POLL_S)
 

@@ -148,9 +148,9 @@ def _ensure_session(paths, com, baud, idle=60.0, scene_name=""):
     raise BridgeError(
         "session_timeout",
         "会话没起来（等了 10 秒）：%s 可能被占，或设备在复位。" % com,
-        hint=["先 serial_status 看谁占着",
-              "先不加 --hold 单发试试",
-              "确认设备上电、线没松"])
+        hint=["run serial_status to see who holds it",
+              "try a single send without --hold first",
+              "check the device is powered and the cable is snug"])
 
 
 def send_with_release_wait(cfg, device, command, retry_busy=False):
@@ -198,9 +198,9 @@ def auto_baud_send(paths, scene, cfg, args, actor, resolved_device):
             "no_response",
             "所有波特率都没有回应（噪声档：%s）。"
             % (", ".join(str(b) for b in (result.get("noise_bauds") or [])) or "无"),
-            hint=["确认设备已上电、TX/RX 没接反",
-                  "有些模块要求先按 KEY 进 AT 模式",
-                  "可以先用 serial_probe 认一下是什么设备"])
+            hint=["check the device is powered and TX/RX are not swapped",
+                  "some modules need the KEY pressed to enter AT mode",
+                  "use serial_probe to identify the device first"])
 
     cfg_try = dict(cfg)
     cfg_try["baud"] = baud
@@ -329,9 +329,9 @@ def send_with_budget(cfg, device, command, budget_s=None, retry_once=False,
         return BridgeError(
             "deadline_exceeded",
             "发送超时（%.1f 秒预算用完）：卡在 %s。" % (budget, step),
-            hint=["口可能被别的程序长期占着",
-                  "或设备没上电/接线不对",
-                  "可以直接 serial_status 看占用者是谁"],
+            hint=["another program may be holding the port",
+                  "or the device is unpowered / wired wrong",
+                  "serial_status shows the current holder"],
             detail=(str(exc) if exc else "") + " step=%s" % step,
         )
 
@@ -390,8 +390,8 @@ def resolve_where(paths, where):
         raise BridgeError(
             "config",
             "where=%s 不是已登记的别名。" % wanted,
-            hint=["别名在 state/port-names.json：先起名 port-name --location 1-9 --name 车底盘线",
-                  "要按口号发请用 --com COM7"])
+            hint=["aliases live in state/port-names.json: name one with port-name --location 1-9 --name chassis",
+                  "to send by COM number use --com COM7"])
     return location
 
 
@@ -495,8 +495,8 @@ def refuse_if_user_waiting(paths):
     raise BridgeError(
         "user_waiting",
         "用户在等（还剩 %d 秒）—— 我这边什么都不做。" % waiting["seconds_left"],
-        hint=["等倒计时结束，或等用户在页面上点一下结束等待",
-              "用户在等的时候不要反复试命令"])
+        hint=["wait for the countdown, or let the user end the wait in the page",
+              "do not retry commands while the user is waiting"])
 
 
 def resolve_or_ask(paths, scene, cfg):
@@ -547,9 +547,9 @@ def resolve_or_ask(paths, scene, cfg):
         raise BridgeError(
             "need_port_choice",
             "需要你选一个口（这次不猜）：%s" % (", ".join(options) or "看 serial_list"),
-            hint=["回一句口号（如 COM7）即可",
-                  "或点页面那一行的「再等等」",
-                  "也可以直接 serial_send(com=\"COM7\", ...)"],
+            hint=["just answer with a port name (e.g. COM7)",
+                  "or click \"wait a bit longer\" on that row in the page",
+                  "or call serial_send(com=\"COM7\", ...)"],
             candidates=options)
 
 def reuse_session(paths, com, baud=0):
