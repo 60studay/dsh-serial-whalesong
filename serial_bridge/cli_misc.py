@@ -217,7 +217,24 @@ def cmd_guard(paths, args):
         return _ok({"action": "start", "guard": info})
     if action in ("stop", "end"):
         return _ok({"action": "stop", "guard": guard_mod.stop(root, by)})
-    return _ok({"action": "status", "guard": guard_mod.view(root)})
+    if action == "defer":
+        # 值守中"暂停往后步骤"的账本：结束时会带在收尾消息里（用户 20:1x）
+        items = guard_mod.add_deferred(root, getattr(args, "note", "") or "",
+                                       scene=str(getattr(args, "scene", "") or ""))
+        return _ok({"action": "defer", "deferred": items, "count": len(items)})
+    if action == "deferred":
+        items = guard_mod.list_deferred(root)
+        return _ok({"action": "deferred", "deferred": items, "count": len(items)})
+    if action == "clear-deferred":
+        guard_mod.clear_deferred(root)
+        return _ok({"action": "clear-deferred", "deferred": []})
+    info = guard_mod.view(root)
+    try:
+        info = dict(info)
+        info["deferred"] = len(guard_mod.list_deferred(root))
+    except Exception:
+        pass
+    return _ok({"action": "status", "guard": info})
 
 
 def cmd_watch(paths, args):

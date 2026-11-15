@@ -113,7 +113,7 @@ def main():
         # "静默"（没发命令，所以什么都没有）和"无响应"（发了命令，但没回）
         # 是两件事。前者正常，后者是故障，必须报出来——这正是本节的主题。
         print("\n[5] 「静默」和「无响应」是两件事")
-        from serial_bridge.cli import _require_reply
+        from serial_bridge.cli_forward import _require_reply
         probe_cfg = {
             "baud": 115200,
             "newline": "\\r\\n",

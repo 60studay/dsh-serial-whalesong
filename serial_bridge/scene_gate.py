@@ -110,6 +110,10 @@ def enable(runtime_root, scene, on=True, reason="user"):
     name = str(scene or "").strip()
     if not name:
         return False
+    # `.trash` 这类管理目录不是场景（2026-11-15 现场事故：它被"开放"过一次，
+    # 之后每次叫醒都去 ensure_page(".trash")，一个接一个地弹页面、把 COM7 占满）
+    if name.startswith("."):
+        return False
     data = _load(runtime_root)
     _migrate(runtime_root)
     data = _load(runtime_root)
@@ -144,8 +148,13 @@ def require(runtime_root, scene):
 
 
 def set_enabled(runtime_root, names):
-    """页面多选一次提交：整份替换（并记成用户显式选择）。"""
-    keep = [str(n).strip() for n in (names or []) if str(n).strip()]
+    """页面多选一次提交：整份替换（并记成用户显式选择）。
+
+    管理目录（`.trash` 之类）一律过滤掉：它们不是场景，放进来会引发
+    "每次叫醒都去开一个 .trash 页面"的连锁（2026-11-15 现场事故）。
+    """
+    keep = [str(n).strip() for n in (names or [])
+            if str(n).strip() and not str(n).strip().startswith(".")]
     data = _load(runtime_root)
     data.pop("seeded", None)
     data.pop("explicit", None)

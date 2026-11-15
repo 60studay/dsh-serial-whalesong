@@ -26,12 +26,17 @@ export function register({ register, runCli }) {
       'second call within 3 minutes starts a degraded guard that ends itself after 90s if no ' +
       'window ever shows up.',
     parameters: {
-      action: { type: 'string', required: true, enum: ['start', 'stop', 'status'] },
+      action: {
+        type: 'string', required: true,
+        enum: ['start', 'stop', 'status', 'defer', 'deferred'],
+        description: 'defer = 值守中把"现在不该做的活"记一笔（结束时会提醒你）；deferred = 看账本',
+      },
       minutes: { type: 'number', description: 'How long the guard lasts (default 5, max 600).' },
       scene: {
         type: 'string',
         description: 'Scene to keep the page open for (optional; also starts the page if it is not running).',
       },
+      note: { type: 'string', description: 'action=defer 时：值守结束后要办的那件事（一句话）' },
     },
     output: {
       schema: {
@@ -47,6 +52,8 @@ export function register({ register, runCli }) {
           note: { type: 'string' },
           degraded: { type: 'boolean' },
           degradedSeconds: { type: 'number' },
+          deferred: { type: 'array', items: { type: 'string' } },
+          deferredCount: { type: 'number' },
         },
       },
       render: (_args, value) => [{
@@ -66,14 +73,17 @@ export function register({ register, runCli }) {
     isConcurrencySafe: () => true,
     async execute(args) {
       const action = String(args?.action ?? '').trim();
-      if (!['start', 'stop', 'status'].includes(action)) {
-        throw new Error(`action 只能是 start / stop / status，收到 ${action}`);
+      if (!['start', 'stop', 'status', 'defer', 'deferred'].includes(action)) {
+        throw new Error(`action 只能是 start / stop / status / defer / deferred，收到 ${action}`);
       }
       const argv = ['guard', '--action', action, '--by', 'ai'];
       if (Number.isFinite(args?.minutes)) argv.push('--minutes', String(Math.trunc(args.minutes)));
       // 对面 17:05 Q1-a：给了 scene 就顺手确保页面在跑（没跑就起）
       const scene = String(args?.scene ?? '').trim();
       if (scene) argv.push('--scene', scene);
+      const note = String(args?.note ?? '').trim();
+      if (note) argv.push('--note', note);
+      if (action === 'defer' && !note) throw new Error('defer 需要 note：要记下的那件事');
       const data = await runCli(argv);
       const info = data.guard || {};
       const result = { action, active: Boolean(info.active) };
@@ -88,6 +98,14 @@ export function register({ register, runCli }) {
         result.note = result.degraded
           ? '值守开了，但是**降级**的（页面没起来）：跟用户说清"页面起不来，这个值守 90 秒后自己结束"。'
           : '值守已开：保持端口、别收工；跟用户说一句"我开了 N 分钟值守，说停我就停"';
+      }
+      if (action === 'defer' || action === 'deferred') {
+        const items = Array.isArray(data.deferred) ? data.deferred : [];
+        result.deferredCount = items.length;
+        result.deferred = items.map((i) => String(i?.text || '').slice(0, 80));
+        result.note = action === 'defer'
+          ? '记下了；值守结束时会把这条一起提醒你（不用现在做）'
+          : (items.length ? '账本里还有 ' + items.length + ' 件' : '账本是空的');
       }
       return result;
     },

@@ -607,24 +607,23 @@ def build_parser():
                       help="回包为空/污染时重发一次（默认关；危险命令永不重发）")
     send.add_argument("--auto-baud", action="store_true",
                       help="依次试 BAUD_CHOICES，用第一条有回显的档位发这条命令")
-    send.add_argument("--yes", action="store_true",
-                      help="确认发送场景里标记为 dangerous_commands 的命令")
+    send.add_argument("--yes", action="store_true", help="确认发送场景里标记为 dangerous_commands 的命令")
     send.add_argument("--keep-ms", dest="keep_ms", type=int, default=0,
                       help="发完保持会话多少毫秒（默认取偏好 session_keep_ms=3000）")
     send.add_argument("--hold", action="store_true",
                       help="保持串口打开，供后续调用复用（会话）；空闲 60 秒自动释放")
     send.add_argument("--idle", type=float, default=60.0, help="会话空闲多少秒释放（默认 60）")
-    send.add_argument("--no-wait", action="store_true",
-                      help="发完立刻返回，不等回显（批量下命令用，回显之后用 read 取）")
+    send.add_argument("--no-wait", action="store_true", help="发完立刻返回，不等回显（批量下命令用）")
 
     wait = sub.add_parser("wait")
     wait.add_argument("--scene", default="")
     wait.add_argument("--timeout-ms", type=int, default=30000)
     guard = sub.add_parser("guard")
-    guard.add_argument("--action", default="status", choices=["start", "stop", "status"])
+    guard.add_argument("--action", default="status", choices=["start", "stop", "status", "defer", "deferred", "clear-deferred"])
     guard.add_argument("--minutes", type=int, default=0)
     guard.add_argument("--scene", default="", help="留空 = 唯一的场景")
     guard.add_argument("--by", default="ai")
+    guard.add_argument("--note", default="", help="defer：值守结束后要办的活")
     watch = sub.add_parser("watch")
     watch.add_argument("--scene", required=True)
     watch.add_argument("--action", default="status", choices=["start", "stop", "status"])

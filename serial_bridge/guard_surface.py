@@ -50,6 +50,7 @@ def surface_step(runtime_root, data, surface_ok):
             data.update({"active": False, "ended_at": time.time(),
                          "ended_by": "surface_lost",
                          "note": "值守结束（降级值守：界面始终没起来）"})
+            _guard()._mark_finish(data, "surface_lost")
             _guard()._write_file(_guard().state_path(runtime_root), data)
             _guard().audit(runtime_root, kind="guard-degraded-end", scene=scene)
             return False
@@ -67,6 +68,8 @@ def surface_step(runtime_root, data, surface_ok):
         data.update({"active": False, "ended_at": time.time(),
                      "ended_by": "surface_lost",
                      "note": "值守结束（界面不可用：关了页面就没法跟人配合）"})
+        # 界面没了也要在收尾时叫醒一次：不然"释放后进入正常工作流"没人触发
+        _guard()._mark_finish(data, "surface_lost")
         _guard()._write_file(_guard().state_path(runtime_root), data)
         _guard().audit(runtime_root, kind="surface-lost", scene=scene)
         return False
@@ -80,6 +83,10 @@ def ensure_page(runtime_root, scene="", reopen_window=False):
     返回 "already" / "opened" / "failed" / "unknown"。
     为什么不新写启动逻辑：页面实例的端口分配、锁、回收都在 web_service 里，重复实现必踩坑。
     """
+    # 管理目录不是场景（2026-11-15 事故：某次叫醒带着 scene=".trash" 进来，
+    # 于是每叫醒一次就新开一个 .trash 页面，端口和 COM7 被占满）
+    if str(scene or "").strip().startswith("."):
+        return "failed"
     try:
         from . import web_service
 

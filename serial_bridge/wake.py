@@ -277,6 +277,25 @@ def list_sessions(runtime_root, origin="", limit=20):
     return rows[:limit]
 
 
+def session_running(runtime_root, session_id):
+    """目标会话现在是不是还"在一轮里"（对面 2026-11-15 17:35 的判据）。
+
+    为什么用它：值守中的消息不该再被注入成新一轮 —— 如果它正跑着一轮，
+    消息留给它正在跑的 wait 取走就行。`running` 只有 DSH 知道（session/list）。
+    查不到返回 None：调用方自己决定保守（当成在跑）还是激进。
+    """
+    sid = str(session_id or "")
+    if not sid:
+        return None
+    try:
+        for row in list_sessions(runtime_root, limit=60):
+            if row.get("sessionId") == sid:
+                return bool(row.get("running"))
+    except Exception:
+        return None
+    return None
+
+
 def enrich_sessions(runtime_root, rows, limit=12):
     """把 known_sessions 的结果补上标题/运行状态，按 updatedAt 倒序，限制条数。
 

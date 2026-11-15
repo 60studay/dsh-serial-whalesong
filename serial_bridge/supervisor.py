@@ -392,12 +392,25 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin):
 
 
     def _heartbeat_loop(self):
-        """每 2 秒声明一次"有人在看着这一局"，AI 的门禁据此切严格/宽松。"""
+        """每 2 秒声明一次"有人在看着这一局"，AI 的门禁据此切严格/宽松。
+
+        顺手每 ~6 秒跑一次 guard.tick()：值守结束的收尾叫醒 + 未读留言的补投注入
+        （对面 2026-11-15 17:35：running 就不注入，但那一步必须有人事后补）。
+        放这里的原因：页面是值守期间唯一确定活着的进程，而且它本来就有这个循环。
+        """
+        tick_n = 0
         while not self.shutdown_event.is_set():
             try:
                 self.state.heartbeat("web")
             except Exception:
                 pass
+            tick_n += 1
+            if tick_n % 3 == 0:
+                try:
+                    from . import guard as guard_mod
+                    guard_mod.tick(self.paths["runtime_root"], self.scene.name)
+                except Exception:
+                    pass
             self.shutdown_event.wait(2.0)
 
 

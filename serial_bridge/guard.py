@@ -135,6 +135,7 @@ def active(runtime_root):
         data["ended_at"] = time.time()
         data["ended_by"] = "idle"
         data["note"] = "值守结束（5 分钟无人工输入）"
+        _mark_finish(data, "idle")
         try:
             _write_file(state_path(runtime_root), data)
         except OSError:
@@ -144,12 +145,23 @@ def active(runtime_root):
         data["active"] = False
         data["ended_at"] = time.time()
         data["ended_by"] = "expired"
+        _mark_finish(data, "expired")
         try:
             _write_file(state_path(runtime_root), data)
         except OSError:
             pass
         return False
     return True
+
+
+def _mark_finish(data, reason):
+    """值守结束时留一个"该收尾了"的标记：谁也别在状态查询里叫醒，交给 tick()。
+
+    为什么不在 active() 里直接叫醒：/status 每秒都被页面轮询，在这里叫会疯狂注入。
+    """
+    if not isinstance(data, dict):
+        return
+    data["pending_wake"] = {"reason": str(reason or "end"), "at": time.time()}
 
 
 def start(runtime_root, minutes=None, by="human", scene="", degraded=False):
@@ -187,6 +199,7 @@ def touch(runtime_root, by="human"):
 def stop(runtime_root, by="human"):
     data = raw(runtime_root)
     data.update({"active": False, "ended_at": time.time(), "ended_by": by or "human"})
+    _mark_finish(data, "stop")
     _write_file(state_path(runtime_root), data)
     # 结束了就不再算"正在再试一次"（放到 guard_surface 里，这里延迟取）
     try:
@@ -195,6 +208,138 @@ def stop(runtime_root, by="human"):
     except Exception:
         pass
     return view(runtime_root)
+
+
+# ── deferred：值守中"暂停往后步骤"的账本（用户 2026-11-15 20:1x）────────────
+# 值守里我不做深想/改代码/写报告，但不能忘：记在这里，值守结束的收尾消息带上它。
+DEFERRED_MAX = 8
+
+
+def list_deferred(runtime_root):
+    items = raw(runtime_root).get("deferred")
+    return [i for i in items if isinstance(i, dict)] if isinstance(items, list) else []
+
+
+def add_deferred(runtime_root, text, scene=""):
+    """记一笔"值守结束后要办的活"（空文本 = 只看不写）。"""
+    text = str(text or "").strip()
+    if not text:
+        return list_deferred(runtime_root)
+    data = raw(runtime_root)
+    items = data.get("deferred")
+    if not isinstance(items, list):
+        items = []
+    items.append({"text": text[:120], "at": round(time.time(), 3),
+                  "scene": str(scene or data.get("scene") or "")})
+    data["deferred"] = items[-DEFERRED_MAX:]
+    try:
+        _write_file(state_path(runtime_root), data)
+    except OSError:
+        pass
+    audit(runtime_root, kind="deferred-add", text=text[:60])
+    return list_deferred(runtime_root)
+
+
+def clear_deferred(runtime_root):
+    data = raw(runtime_root)
+    if data.pop("deferred", None) is not None:
+        try:
+            _write_file(state_path(runtime_root), data)
+        except OSError:
+            pass
+
+
+# ── tick：页面每 ~5 秒调一次（对面 17:35 ①② 的落地）────────────────────────
+def _compensate_path(runtime_root):
+    return os.path.join(str(runtime_root), "state", "compensate.json")
+
+
+def _compensate_seq(runtime_root):
+    try:
+        return int(_read_file(_compensate_path(runtime_root)).get("seq") or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _set_compensate_seq(runtime_root, seq):
+    try:
+        _write_file(_compensate_path(runtime_root), {"seq": int(seq), "at": time.time()})
+    except OSError:
+        pass
+
+
+def tick(runtime_root, scene=""):
+    """值守的两个"后台该做的事"，都放在这里，由页面心跳线程每 ~5 秒调一次。
+
+    ① 值守刚结束 -> **叫醒 AI 一次**，把 deferred 账本带给它（否则"释放后进入
+       正常工作流"这件事没人触发：我一轮结束就放空了）。
+    ② 值守中 -> **补投未读**：目标会话不在跑（running=false）却有没读过的
+       human->ai 留言 -> 注入一次。没有这一步，"running 就不注入"必漏消息。
+    """
+    import json
+    import threading
+    from pathlib import Path
+
+    data = raw(runtime_root)
+    pending = data.get("pending_wake")
+    if not active(runtime_root):
+        if not isinstance(pending, dict):
+            return {"did": "idle"}
+        data.pop("pending_wake", None)
+        try:
+            _write_file(state_path(runtime_root), data)
+        except OSError:
+            pass
+        scene_name = str(scene or data.get("scene") or "")
+        items = list_deferred(runtime_root)
+        reason = str(pending.get("reason") or "end")
+        text = "值守结束了（%s）。现在可以做深度分析 / 改代码 / 写结论了。" % reason
+        if items:
+            text += " 你这段时间记下欠着的：" + "；".join(str(i.get("text") or "") for i in items[:5])
+        audit(runtime_root, kind="finish-wake", reason=reason, deferred=len(items))
+        try:
+            threading.Thread(target=wake_session,
+                             args=(runtime_root, scene_name, "值守结束叫醒", "", text),
+                             daemon=True).start()
+        except Exception:
+            pass
+        return {"did": "finish-wake", "deferred": len(items)}
+
+    # ── ② 值守中：补偿注入 ──────────────────────────────────────────────
+    if not wake_on_notes_enabled(runtime_root):
+        return {"did": "switch-off"}
+    scene_name = str(scene or data.get("scene") or "")
+    target = ""
+    running = None
+    try:
+        from . import wake as wake_mod
+        target = wake_mod.pick_target(runtime_root)
+        running = wake_mod.session_running(runtime_root, target)
+    except Exception:
+        running = None
+    if running:
+        return {"did": "session-running"}
+    try:
+        from . import notes as notes_mod
+        unread = [r for r in notes_mod.listing(runtime_root, scene_name,
+                                               since=_compensate_seq(runtime_root), target="ai")
+                  if str(r.get("actor") or "") == "human"]
+    except Exception:
+        unread = []
+    if not unread:
+        return {"did": "no-unread"}
+    seq = max(int(r.get("seq") or 0) for r in unread)
+    said = "；".join(str(r.get("text") or "")[:40] for r in unread[-3:])
+    text = "（补投）值守中你说过、但我这一轮没读到的话：%s" % said
+    _set_compensate_seq(runtime_root, seq)
+    audit(runtime_root, kind="note-compensate", seq=seq, count=len(unread), target=target)
+    try:
+        threading.Thread(target=wake_session,
+                         args=(runtime_root, scene_name, "页面·补投未读", "", text),
+                         daemon=True).start()
+    except Exception:
+        pass
+    return {"did": "compensate", "seq": seq, "count": len(unread)}
 
 
 def view(runtime_root):
@@ -427,7 +572,21 @@ def maybe_wake_on_note(runtime_root, scene="", text=""):
             # 我在 wait 里等着，你的话会直接从 wait 的返回值里给我 —— 不要再注入成新一轮
             audit(runtime_root, kind="note-skip", reason="ai_is_waiting")
             return False
-        if ai_recently_active(runtime_root):
+        # 对面 17:35：判据换成"目标会话是否还在跑"（running 是 DSH 的状态，比
+        # "60 秒内有没有工具调用"准）。在跑 = 这一轮里，消息留给它的 wait。
+        # 查不到 running（平台接口失败）时才退回旧的 60 秒判断。
+        target = ""
+        running = None
+        try:
+            from . import wake as wake_mod
+            target = wake_mod.pick_target(runtime_root)
+            running = wake_mod.session_running(runtime_root, target)
+        except Exception:
+            running = None
+        if running:
+            audit(runtime_root, kind="note-skip", reason="session-running", target=target)
+            return False
+        if running is None and ai_recently_active(runtime_root):
             # 刚还在干活（工具调用在 60 秒内）：算同一轮，消息留在 notes 里等下一次 wait 取
             audit(runtime_root, kind="note-skip", reason="ai_recently_active")
             return False
