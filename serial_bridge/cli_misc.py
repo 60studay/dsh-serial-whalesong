@@ -112,6 +112,60 @@ def cmd_close(paths, args):
     return _ok({"com": com, "closed": True,
                 "note": "会话已释放" if info else "这个口本来就没有会话"})
 
+def cmd_wait(paths, args):
+    """等人类的下一条留言（值守里用：我这一轮等他操作完回话）。
+
+    取舍写在这里，免得以后猜：
+      · 只认**本场景**的 notes、actor=human、target=ai（另一个 AI 的话不混进来）
+      · 2 秒内的多句合并成一条（用户连打三句别炸三次）
+      · 超时不算失败：返回 {timeout:true, waited_ms}，调用方可以决定再等一轮
+    """
+    import time as _time
+
+    from . import notes as notes_mod
+
+    scene = _scene(paths, getattr(args, "scene", "") or "")
+    root = paths["runtime_root"]
+    timeout_ms = int(getattr(args, "timeout_ms", 0) or 30000)
+    timeout_ms = max(1000, min(300000, timeout_ms))
+    merge_s = float(getattr(args, "merge_s", 0) or 2.0)
+    since = int(getattr(args, "since", 0) or 0)
+    if not since:
+        rows = notes_mod.listing(root, scene.name, since=0)
+        since = max([int(r.get("seq") or 0) for r in rows] or [0])
+
+    started = _time.time()
+    deadline = started + timeout_ms / 1000.0
+    picked = []
+    while _time.time() < deadline:
+        rows = notes_mod.listing(root, scene.name, since=since)
+        fresh = [r for r in rows
+                 if str(r.get("actor")) == "human" and str(r.get("target")) == "ai"]
+        if fresh:
+            picked.extend(fresh)
+            since = max(int(r.get("seq") or 0) for r in fresh)
+            # 合并窗口：再等 merge_s 秒，把紧跟着的话并进来
+            tail = min(deadline, _time.time() + merge_s)
+            while _time.time() < tail:
+                _time.sleep(0.15)
+                more = [r for r in notes_mod.listing(root, scene.name, since=since)
+                        if str(r.get("actor")) == "human" and str(r.get("target")) == "ai"]
+                if more:
+                    picked.extend(more)
+                    since = max(int(r.get("seq") or 0) for r in more)
+                    tail = min(deadline, _time.time() + merge_s)
+            break
+        _time.sleep(0.15)
+
+    waited = int((_time.time() - started) * 1000)
+    if not picked:
+        return _ok({"timeout": True, "waited_ms": waited, "scene": scene.name,
+                    "hint": "他还没说话；可以再等一轮，或先做别的"})
+    text = "\n".join(str(r.get("text") or "") for r in picked)
+    return _ok({"timeout": False, "waited_ms": waited, "scene": scene.name,
+                "seq": picked[-1].get("seq"), "merged": len(picked), "text": text})
+
+
 def cmd_guard(paths, args):
     """值守的开关与状态（AI 也用它：serial_guard -> bridge.py guard）。"""
     from . import guard as guard_mod

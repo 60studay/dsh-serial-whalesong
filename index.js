@@ -26,6 +26,7 @@ import { register as registerProbeTools } from './tools/probe.js';
 import { register as registerControlTools } from './tools/control.js';
 import { register as registerDaemonTools } from './tools/daemon.js';
 import { register as registerGuardTools } from './tools/guard.js';
+import { register as registerWaitTools } from './tools/wait.js';
 import { register as registerWebTools } from './tools/web.js';
 import { register as registerSceneTools } from './tools/scene.js';
 
@@ -235,6 +236,7 @@ export function apply(ctx, config = {}) {
   // 互相之间不共享任何状态（每个 execute 独立跑一次 CLI）。
   const toolCtx = { register, runCli, sceneParam, logRoot };
   registerGuardTools(toolCtx);
+  registerWaitTools(toolCtx);
   registerSerialTools(toolCtx);
   registerLoopbackTools(toolCtx);
   registerNoteTools(toolCtx);

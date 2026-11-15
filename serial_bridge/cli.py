@@ -618,6 +618,9 @@ def build_parser():
     send.add_argument("--no-wait", action="store_true",
                       help="发完立刻返回，不等回显（批量下命令用，回显之后用 read 取）")
 
+    wait = sub.add_parser("wait")
+    wait.add_argument("--scene", default="")
+    wait.add_argument("--timeout-ms", type=int, default=30000)
     guard = sub.add_parser("guard")
     guard.add_argument("--action", default="status", choices=["start", "stop", "status"])
     guard.add_argument("--minutes", type=int, default=0)
@@ -661,6 +664,7 @@ def main(argv=None):
         "read": cli_query.cmd_read,
         "status": cli_query.cmd_status,
         "control": cli_query.cmd_control,
+        "wait": cli_misc.cmd_wait,
         "guard": cli_misc.cmd_guard,
         "watch": cli_misc.cmd_watch,
         "web": cli_web.cmd_web,
