@@ -423,6 +423,39 @@ export function apply(ctx, config = {}) {
     setInterval(() => { checkWake().catch(() => {}); }, 5000).unref?.();
   }
 
+  // ── 值守协议进系统提示（2026-11-15，用户："约定不行，别人用也要自动生效"）──
+  // 值守开着时才出现，关着不占上下文。规则来自用户实测出来的需求：
+  //   · 值守里后续消息属于同一轮，不要让它重开一轮
+  //   · 所以回复完要接着 serial_wait，直到用户结束值守或说停
+  try {
+    const sp = ctx.get ? ctx.get('systemPrompt') : undefined;
+    if (sp && typeof sp.context === 'function') {
+      ctx.effect(() => sp.context({
+        name: 'whalesong-guard-protocol',
+        order: 900,
+        required: false,
+        text: () => {
+          try {
+            const guardFile = path.join(runtimeRoot, 'state', 'guard.json');
+            const data = JSON.parse(readFileSync(guardFile, 'utf8').replace(/^\uFEFF/, ''));
+            if (!data || data.active !== true) return '';
+            const left = Math.max(0, Math.round((Number(data.until || 0) * 1000 - Date.now()) / 1000));
+            return [
+              '【鲸歌值守协议】值守现在是开着的（剩 ' + left + ' 秒）。',
+              '1) 用户在页面发生的后续消息属于**同一轮工作流**，页面试过就不再打断你。',
+              '2) 所以：回复完不要直接结束这一轮，先调 serial_wait(scene, timeoutMs<=60000)',
+              '   等用户下一句；拿到就继续办，办完再等。',
+              '3) 只有下面三种情况才收尾：用户说停 / 用户点了结束值守 / 连续等了两三趟都没人说话。',
+              '4) 等不到不等于失败：消息不会丢，下次被叫醒时 serial_notes 里还在。',
+            ].join('\n');
+          } catch (_) {
+            return '';
+          }
+        },
+      }));
+    }
+  } catch (_) { /* 没有 systemPrompt 服务就跳过 */ }
+
   const toolCtx = { register, runCli, sceneParam, logRoot, autoOpen };
   registerGuardTools(toolCtx);
   registerWaitTools(toolCtx);

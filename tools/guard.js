@@ -18,7 +18,9 @@ export function register({ register, runCli }) {
       'something in the real world (power-cycling the board, re-plugging cables, holding BOOT, ' +
       'watching wheels/LEDs) and they are with you right now: while a guard is active you must keep ' +
       'the port open and must not wrap up until the user ends it. Do not use it for one-off reads or ' +
-      'single commands.',
+      'single commands. WHILE A GUARD IS ACTIVE the user keeps talking in the page and those ' +
+      'messages belong to the same turn: after replying, call serial_wait again instead of ' +
+      'ending the turn. Stop only when the user ends the guard or says stop.',
     parameters: {
       action: { type: 'string', required: true, enum: ['start', 'stop', 'status'] },
       minutes: { type: 'number', description: 'How long the guard lasts (default 5, max 600).' },
