@@ -22,6 +22,10 @@ export function register({ register, runCli }) {
     parameters: {
       action: { type: 'string', required: true, enum: ['start', 'stop', 'status'] },
       minutes: { type: 'number', description: 'How long the guard lasts (default 1, max 600).' },
+      scene: {
+        type: 'string',
+        description: 'Scene to keep the page open for (optional; also starts the page if it is not running).',
+      },
     },
     output: {
       schema: {
@@ -56,6 +60,9 @@ export function register({ register, runCli }) {
       }
       const argv = ['guard', '--action', action, '--by', 'ai'];
       if (Number.isFinite(args?.minutes)) argv.push('--minutes', String(Math.trunc(args.minutes)));
+      // 对面 17:05 Q1-a：给了 scene 就顺手确保页面在跑（没跑就起）
+      const scene = String(args?.scene ?? '').trim();
+      if (scene) argv.push('--scene', scene);
       const data = await runCli(argv);
       const info = data.guard || {};
       const result = { action, active: Boolean(info.active) };

@@ -137,7 +137,7 @@ def find_origin(runtime_root=None, cache_minutes=10):
     return ""
 
 
-def pick_mode(runtime_root, idle_ms=3000):
+def pick_mode(runtime_root, idle_ms=5000):
     """空闲/忙分流（对面 16:30）：
          · 最近 idle_ms 内没有工具调用 -> steer（当轮就办，不排队）
          · 刚有过工具调用 -> queue（等这一步的自然间隙）
@@ -155,10 +155,37 @@ def pick_mode(runtime_root, idle_ms=3000):
         return "queue", None
     if age < 0:
         return "queue", None
-    return ("steer" if age >= idle_ms else "queue"), age
+    if age < idle_ms:
+        return "queue", age
+    return "steer", age
 
 
-def send(runtime_root, text, session_id="", origin="", mode=""):
+def _dedupe_ok(runtime_root, scene, text, window_s=60):
+    """60 秒去重（对面 16:50 ③）：同场景 + 同句内容只投一次。"""
+    import time
+    from pathlib import Path
+
+    key = ("%s|%s" % (scene or "", text or ""))[:300]
+    path = Path(runtime_root) / "state" / "wake-dedupe.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        data = {}
+    now = time.time()
+    last = float(data.get(key) or 0)
+    if now - last < window_s:
+        return False
+    data = {k: v for k, v in data.items() if now - float(v or 0) < window_s}
+    data[key] = now
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        pass
+    return True
+
+
+def send(runtime_root, text, session_id="", origin="", mode="", scene="", source="页面", dedupe=True):
     """往会话里注入一条消息。返回 {ok, reason, target, origin}，不抛异常。"""
     secret = session_secret()
     if not secret:
@@ -176,12 +203,14 @@ def send(runtime_root, text, session_id="", origin="", mode=""):
     base = origin or find_origin(runtime_root)
     if not base:
         return {"ok": False, "reason": "no-origin", "target": target}
+    if dedupe and not _dedupe_ok(runtime_root, scene, text):
+        return {"ok": True, "deduped": True, "target": target, "reason": "same message within 60s"}
     chosen_mode, age_ms = (mode, None) if mode else pick_mode(runtime_root)
     try:
         result = _post(base, mint_cookie(base, secret), "session/prompt", {
             "request": {
                 "sessionId": target, "mode": chosen_mode,
-                "content": [{"type": "text", "text": str(text)}],
+                "content": [{"type": "text", "text": "（%s）%s" % (source, text)}],
                 "requestId": str(uuid.uuid4()),
             },
         })
@@ -189,7 +218,11 @@ def send(runtime_root, text, session_id="", origin="", mode=""):
         return {"ok": False, "reason": "http-%s" % exc.code, "target": target, "origin": base}
     except Exception as exc:
         return {"ok": False, "reason": str(exc)[:120], "target": target, "origin": base}
-    out = {"ok": True, "target": target, "origin": base, "mode": chosen_mode, "result": result}
+    out = {"ok": True, "target": target, "origin": base, "mode": chosen_mode,
+           "source": source, "result": result}
     if age_ms is not None:
         out["idle_ms"] = age_ms
+        if chosen_mode == "queue":
+            # 忙时给个"约 N 秒"的估计：剩下的等待 + 一条命令的余量
+            out["eta_s"] = max(1, int(round((5000 - age_ms) / 1000.0)) + 2)
     return out

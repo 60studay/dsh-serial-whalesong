@@ -237,7 +237,7 @@ def write_wake(runtime_root, scene="", text=""):
     return payload
 
 
-def wake_session(runtime_root, scene=""):
+def wake_session(runtime_root, scene="", source="页面·用户点了开始值守"):
     """人点「开始值守」时叫醒 AI（Python 侧直接调 DSH 会话 RPC，不依赖 JS 定时器）。
 
     结果写 state/last-wake.json，页面读 /status.last_wake 就能显示「叫醒：已通知会话」
@@ -252,15 +252,18 @@ def wake_session(runtime_root, scene=""):
     # ①（对面 16:30）先把页面确认起来：没跑就起，已在跑什么都不做，起不来也不影响叫醒。
     # 实现只有一份：guard.ensure_page()（早期这里内联过一版，把 live_instance 的返回值
     # 当 dict 用，导致永远 "failed" —— 2026-11-15 复测时发现，已合并）。
-    page_state = ensure_page(runtime_root, scene or "")
+    page_state = ensure_page(runtime_root, scene or "", reopen_window=True)
 
     try:
         from . import wake as wake_mod
-        result = wake_mod.send(runtime_root, text)
+        result = wake_mod.send(runtime_root, text, scene=scene or "", source=source)
     except Exception as exc:                     # 叫醒失败不能影响"开值守"本身
         result = {"ok": False, "reason": str(exc)[:120]}
     payload = {
         "page": page_state,
+        "source": source,
+        "deduped": bool(result.get("deduped")),
+        "eta_s": result.get("eta_s"),
         "mode": str(result.get("mode") or ""),
         "idle_ms": result.get("idle_ms"),
         "result": "ok" if result.get("ok") else "error",
@@ -279,7 +282,7 @@ def wake_session(runtime_root, scene=""):
     return bool(result.get("ok")), payload
 
 
-def ensure_page(runtime_root, scene=""):
+def ensure_page(runtime_root, scene="", reopen_window=False):
     """确认页面在跑：没跑就起（用 webctl open 的同一套逻辑），已跑什么都不做。
 
     返回 "already" / "opened" / "failed" / "unknown"。
@@ -295,6 +298,14 @@ def ensure_page(runtime_root, scene=""):
         info = result[0] if isinstance(result, tuple) else result
         if info and (info.get("url") if isinstance(info, dict) else False):
             return "already"
+        # 页面服务活着，但浏览器窗口被关了（看客心跳停了）-> 把窗口叫回来（对面 17:05 Q1-b）
+        if reopen_window and info and (info.get("url") if isinstance(info, dict) else False):
+            try:
+                if web_service._viewer_idle(info["url"], timeout=1.0):
+                    web_service.open_web(paths, scene or "", mode="light", open_browser=True)
+                    return "reopened"
+            except Exception:
+                pass
         opened = web_service.open_web(paths, scene or "", mode="light", open_browser=False)
         return "opened" if (opened or {}).get("url") else "failed"
     except Exception:

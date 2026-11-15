@@ -135,10 +135,15 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin):
         action = str(action or "start").strip().lower()
         if action in ("stop", "end"):
             return {"ok": True, "guard": guard.stop(root, "human")}
+        was_active = bool(guard.active(root))
         info = guard.start(root, int(minutes or 30), "human")
-        # 人点「开始值守」= 可能要开工：直接叫醒 AI（Python 侧调 DSH 会话 RPC，见 guard.wake_session）
+        if was_active:
+            # 已经开着又点了一次：只续时，不再注入（对面 16:50 ③：连点 3 次只投 1 条）
+            return {"ok": True, "guard": info, "wake": {"skipped": "guard already active"}}
+        # 只有"人在页面点按钮"才注入（AI/CLI 开值守不注入，见 cmd_guard 注释）
         try:
-            guard.wake_session(root, getattr(self.scene, "name", "") or "")
+            guard.wake_session(root, getattr(self.scene, "name", "") or "",
+                               source="页面·用户点了开始值守")
         except Exception:
             pass
         return {"ok": True, "guard": info}
