@@ -237,7 +237,7 @@ def write_wake(runtime_root, scene="", text=""):
     return payload
 
 
-def wake_session(runtime_root, scene="", source="页面按钮入口触发", session=""):
+def wake_session(runtime_root, scene="", source="页面按钮入口触发", session="", text=""):
     """人点「开始值守」时叫醒 AI（Python 侧直接调 DSH 会话 RPC，不依赖 JS 定时器）。
 
     结果写 state/last-wake.json，页面读 /status.last_wake 就能显示「叫醒：已通知会话」
@@ -247,7 +247,8 @@ def wake_session(runtime_root, scene="", source="页面按钮入口触发", sess
     import time
     from pathlib import Path
 
-    text = "值守已开。先读一下留言/通讯板，再继续工作；有串口的事直接做。"
+    if not text:
+        text = "值守已开。先读一下留言/通讯板，再继续工作；有串口的事直接做。"
 
     # ①（对面 16:30）先把页面确认起来：没跑就起，已在跑什么都不做，起不来也不影响叫醒。
     # 实现只有一份：guard.ensure_page()（早期这里内联过一版，把 live_instance 的返回值
@@ -328,3 +329,67 @@ def ensure_page(runtime_root, scene="", reopen_window=False):
         return "opened" if opened.get("url") else "failed"
     except Exception:
         return "unknown"
+
+
+def wake_on_notes_enabled(runtime_root):
+    """值守期间"有人说话就叫醒我"的开关。默认开（用户 15:2x 要求照 QQ 那样）。
+
+    想关的话：state/wake-on-notes.json 写 {"enabled": false}。
+    """
+    import json
+    from pathlib import Path
+
+    try:
+        data = json.loads((Path(runtime_root) / "state" / "wake-on-notes.json")
+                          .read_text(encoding="utf-8"))
+        return bool(data.get("enabled", True))
+    except Exception:
+        return True
+
+
+def maybe_wake_on_note(runtime_root, scene="", text=""):
+    """人对 AI 说了一句话 -> 如果值守开着，就叫醒 AI 一次。
+
+    节流：state/wake-throttle.json 记上次时间，默认 3 秒内只叫一次（连打几句合并）。
+    实现成后台线程：写留言不能因为叫醒而变慢或失败。
+    """
+    import json
+    import threading
+    import time
+    from pathlib import Path
+
+    try:
+        if not active(runtime_root):
+            return False
+        if not wake_on_notes_enabled(runtime_root):
+            return False
+        throttle_file = Path(runtime_root) / "state" / "wake-throttle.json"
+        now = time.time()
+        try:
+            last = float(json.loads(throttle_file.read_text(encoding="utf-8")).get("last_at") or 0)
+        except Exception:
+            last = 0.0
+        if now - last < 3.0:
+            return False
+        try:
+            throttle_file.parent.mkdir(parents=True, exist_ok=True)
+            throttle_file.write_text(json.dumps({"last_at": now}), encoding="utf-8")
+        except OSError:
+            pass
+    except Exception:
+        return False
+
+    _line = "有人在跟你说话：%s（读留言后回他）" % (str(text or "")[:60] or "（见留言）")
+
+    def _run():
+        try:
+            wake_session(runtime_root, scene or "", source="页面·有人在跟你说话",
+                         text=_line)
+        except Exception:
+            pass
+
+    try:
+        threading.Thread(target=_run, daemon=True).start()
+    except Exception:
+        return False
+    return True
