@@ -238,7 +238,26 @@ export function apply(ctx, config = {}) {
 
   // 各工具组的注册都走同一个 ctx：它们只拿到 runCli / register / sceneParam / logRoot，
   // 互相之间不共享任何状态（每个 execute 独立跑一次 CLI）。
-  const toolCtx = { register, runCli, sceneParam, logRoot };
+  // 2026-11-15：直连（helpers/direct.js）成功后不走 runCli，
+  // 于是挂在那里的「自动开网页」钩子会漏掉。这里给工具层单独暴露一个入口。
+  const autoOpen = (scene) => {
+    try {
+      // maybeAutoOpen 从 argv 里取 --scene，所以这里必须带上场景
+      const argv = ['send', '--scene', String(scene || '')];
+      resolvePython(makeEnv({ logRoot, protocolRoot, vendor: VENDOR }))
+        .then((py) => maybeAutoOpen({
+          argv,
+          python: py,
+          env: { ...makeEnv({ logRoot, protocolRoot, vendor: VENDOR }), SERIAL_BRIDGE_PYTHON: py.file },
+          entry: ENTRY,
+          runtimeRoot,
+          scene,
+        }))
+        .catch(() => {});
+    } catch (_) { /* 开网页是锦上添花，绝不冒泡 */ }
+  };
+
+  const toolCtx = { register, runCli, sceneParam, logRoot, autoOpen };
   registerGuardTools(toolCtx);
   registerWaitTools(toolCtx);
   registerSerialTools(toolCtx);

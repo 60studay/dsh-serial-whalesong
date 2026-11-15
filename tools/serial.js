@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-export function register({ register, runCli, sceneParam, logRoot }) {
+export function register({ register, runCli, sceneParam, logRoot, autoOpen }) {
 // ── serial_list ────────────────────────────────────────────────────────────
 register({
   name: 'serial_list',
@@ -270,6 +270,8 @@ register({
         scene, com, baud, command, wait, pluginRoot: path.resolve(__dirname, '..'),
       });
       if (direct) {
+        // 直连没走 runCli，钩子会漏：这里补一次（不 await、异常吞掉）
+        try { autoOpen && autoOpen(scene); } catch (_) { /* ignore */ }
         return {
           scene: direct.scene, command: direct.command, port: direct.port,
           portSource: direct.port_source, note: direct.note || '',
