@@ -3,6 +3,10 @@
  */
 
 import { renderError } from '../helpers/errors.js';
+import { sendDirect } from '../helpers/direct.js';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export function register({ register, runCli, sceneParam, logRoot }) {
 // ── serial_list ────────────────────────────────────────────────────────────
@@ -257,6 +261,28 @@ register({
     if (command.trim() === '') throw new Error('command 不能为空');
 
     const wait = args?.wait !== false;      // 默认 true
+
+    // 方案 A（对面 11:05）：daemon -> 页面 -> spawn。直连成功就不 spawn（省 ~0.9 秒）。
+    // 只在"最普通的那条路"上直连：带 --hold / --auto-baud / --confirm / --no-wait 的
+    // 走 CLI，避免把特殊语义复制成两份。
+    if (scene && wait && !args?.hold && !args?.autoBaud && !args?.confirm) {
+      const direct = await sendDirect({
+        scene, com, baud, command, wait, pluginRoot: path.resolve(__dirname, '..'),
+      });
+      if (direct) {
+        return {
+          scene: direct.scene, command: direct.command, port: direct.port,
+          portSource: direct.port_source, note: direct.note || '',
+          response: direct.response, responseHex: direct.response_hex,
+          bytes: direct.bytes, empty: direct.empty, hints: direct.hints || [],
+          ...(direct.baud ? { baud: direct.baud } : {}),
+          ...(direct.submitted ? { submitted: true } : {}),
+          ...(Number.isFinite(direct.session_seq) ? { sessionSeq: direct.session_seq } : {}),
+          ...(direct.warning ? { warning: direct.warning } : {}),
+        };
+      }
+    }
+
     const argv = ['send', '--command', command, '--as', 'ai'];
     if (scene) argv.push('--scene', scene);
     if (com) argv.push('--com', com);

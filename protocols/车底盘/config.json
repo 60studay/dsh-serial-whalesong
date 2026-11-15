@@ -14,5 +14,8 @@
     "S",
     "V",
     "G"
-  ]
+  ],
+  "wait_first_byte_ms": 500,
+  "quiet_ms": 120,
+  "timeout_read_ms": 200
 }
