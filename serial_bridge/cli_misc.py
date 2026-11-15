@@ -153,8 +153,23 @@ def cmd_wait(paths, args):
 
     started = _time.time()
     deadline = started + timeout_ms / 1000.0
+    # 开始时是不是在值守里：在值守里等，"值守一结束"就要立刻返回。
+    # 为什么（用户 23:2x）：终止/停止这类操作从**外面**发是排队进不来的
+    # （我一轮没结束，注入的消息只能等我这一轮收尾才落地）；
+    # 只有"工具返回"才能真正进到这一轮里 —— wait 就是那个入口。
+    try:
+        from . import guard as _guard_mod
+        guarding = bool(_guard_mod.active(root))
+    except Exception:
+        _guard_mod = None
+        guarding = False
     picked = []
     while _time.time() < deadline:
+        if guarding and _guard_mod is not None and not _guard_mod.active(root):
+            return _ok({"timeout": True, "guard_ended": True,
+                        "waited_ms": int((_time.time() - started) * 1000),
+                        "scene": scene.name,
+                        "hint": "值守已结束（用户结束 / 到点 / 界面没了），可以收尾了"})
         rows = notes_mod.listing(root, scene.name, since=since)
         fresh = [r for r in rows
                  if str(r.get("actor")) == "human" and str(r.get("target")) == "ai"]
