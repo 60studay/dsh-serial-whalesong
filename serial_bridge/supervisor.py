@@ -148,7 +148,7 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin):
         # 只有"人在页面点按钮"才注入（AI/CLI 开值守不注入，见 cmd_guard 注释）
         try:
             guard.wake_session(root, getattr(self.scene, "name", "") or "",
-                               source="页面·用户点了开始值守")
+                               source="页面按钮入口触发")
         except Exception:
             pass
         return {"ok": True, "guard": info}
