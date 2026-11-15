@@ -235,3 +235,36 @@ def write_wake(runtime_root, scene="", text=""):
     (state_dir / "wake.json").write_text(
         json.dumps(payload, ensure_ascii=False), encoding="utf-8")
     return payload
+
+
+def wake_session(runtime_root, scene=""):
+    """人点「开始值守」时叫醒 AI（Python 侧直接调 DSH 会话 RPC，不依赖 JS 定时器）。
+
+    结果写 state/last-wake.json，页面读 /status.last_wake 就能显示「叫醒：已通知会话」
+    或「叫醒失败：<原因>」。返回 (ok, payload)。
+    """
+    import json
+    import time
+    from pathlib import Path
+
+    text = "值守已开。先读一下留言/通讯板，再继续工作；有串口的事直接做。"
+    try:
+        from . import wake as wake_mod
+        result = wake_mod.send(runtime_root, text)
+    except Exception as exc:                     # 叫醒失败不能影响"开值守"本身
+        result = {"ok": False, "reason": str(exc)[:120]}
+    payload = {
+        "result": "ok" if result.get("ok") else "error",
+        "reason": "" if result.get("ok") else str(result.get("reason") or "unknown"),
+        "target": str(result.get("target") or ""),
+        "origin": str(result.get("origin") or ""),
+        "at": int(time.time() * 1000),
+        "scene": str(scene or ""),
+    }
+    try:
+        state = Path(runtime_root) / "state"
+        state.mkdir(parents=True, exist_ok=True)
+        (state / "last-wake.json").write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        pass
+    return bool(result.get("ok")), payload

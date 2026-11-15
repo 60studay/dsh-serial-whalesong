@@ -136,9 +136,9 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin):
         if action in ("stop", "end"):
             return {"ok": True, "guard": guard.stop(root, "human")}
         info = guard.start(root, int(minutes or 30), "human")
-        # 人点「开始值守」= 可能要开工：留一份 wake.json 让插件去叫醒会话（实现见 guard.write_wake）
+        # 人点「开始值守」= 可能要开工：直接叫醒 AI（Python 侧调 DSH 会话 RPC，见 guard.wake_session）
         try:
-            guard.write_wake(root, getattr(self.scene, "name", "") or "")
+            guard.wake_session(root, getattr(self.scene, "name", "") or "")
         except Exception:
             pass
         return {"ok": True, "guard": info}

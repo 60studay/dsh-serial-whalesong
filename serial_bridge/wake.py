@@ -1,0 +1,170 @@
+# -*- coding: utf-8 -*-
+"""叫醒（Python 侧版）：页面直接往 DSH 会话里注入一条消息。
+
+为什么不用 JS 定时器：桌面版每次启动换端口（8899 → 14829 → 5065），
+而且"轮询 → 写结果"那条链在多进程下不好观察。Python 侧直接做，同步、可验证、失败立刻能报。
+
+机制仍然是 DSH 自己的会话 RPC（从对面 qq-bridge 的 dsh-client.js 确认）：
+  Cookie: dsh-auth-<base64url(sha256(authority))> = v1.<base64url(json)>.<base64url(hmac)>
+  POST /api/session/prompt
+  {type:'client-request', rpcId, method, payload:{args:{request:{sessionId,mode,content,requestId}}}}
+"""
+import base64
+import hashlib
+import hmac
+import json
+import os
+import subprocess
+import time
+import urllib.error
+import urllib.request
+import uuid
+from pathlib import Path
+
+RECORD_KEY = "client-connection/browser-session"
+
+
+def _b64url(raw):
+    return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
+
+
+def _dsh_home():
+    return Path(os.environ.get("DSH_HOME") or (Path.home() / ".dsh"))
+
+
+def session_secret():
+    """~/.dsh/.credentials.yaml 里那条 32 字节密钥。"""
+    try:
+        lines = (_dsh_home() / ".credentials.yaml").read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return None
+    start = next((i for i, line in enumerate(lines)
+                  if line.strip().startswith(RECORD_KEY + ":")), -1)
+    if start < 0:
+        return None
+    indent = len(lines[start]) - len(lines[start].lstrip())
+    block = []
+    for line in lines[start + 1:]:
+        if not line.strip():
+            continue
+        if len(line) - len(line.lstrip()) <= indent:
+            break
+        block.append(line)
+    import re
+    match = re.search(r"secret:\s*[\"']?([A-Za-z0-9_-]{20,})[\"']?", "\n".join(block))
+    if not match:
+        return None
+    raw = base64.urlsafe_b64decode(match.group(1) + "=" * (-len(match.group(1)) % 4))
+    return raw if len(raw) == 32 else None
+
+
+def mint_cookie(base_url, secret):
+    authority = base_url.split("://", 1)[-1].split("/")[0]
+    now = int(time.time() * 1000)
+    body = _b64url(json.dumps({
+        "version": 1, "authority": authority, "issuedAt": now, "expiresAt": now + 3600_000,
+    }, separators=(",", ":")).encode("utf-8"))
+    signature = _b64url(hmac.new(secret, body.encode("ascii"), hashlib.sha256).digest())
+    name = "dsh-auth-" + _b64url(hashlib.sha256(authority.encode("utf-8")).digest())
+    return "%s=v1.%s.%s" % (name, body, signature)
+
+
+def _listening_ports():
+    """本机 127.0.0.1 上由 DSH 进程监听的端口（桌面版每次启动会变，写死没用）。"""
+    pids = set()
+    try:
+        out = subprocess.run(["tasklist", "/FO", "CSV", "/NH"], capture_output=True,
+                             text=True, timeout=15, encoding="utf-8", errors="replace").stdout
+        for row in out.splitlines():
+            parts = [p.strip('"') for p in row.split('","')]
+            if len(parts) >= 2 and "DeepSeek" in parts[0]:
+                pids.add(parts[1])
+    except Exception:
+        return []
+    ports = []
+    try:
+        out = subprocess.run(["netstat", "-ano", "-p", "TCP"], capture_output=True,
+                             text=True, timeout=20, encoding="utf-8", errors="replace").stdout
+        for line in out.splitlines():
+            parts = line.split()
+            if len(parts) < 5 or parts[3] != "LISTENING":
+                continue
+            local, pid = parts[1], parts[4]
+            if pid in pids and local.startswith("127.0.0.1:"):
+                ports.append(int(local.rsplit(":", 1)[1]))
+    except Exception:
+        return []
+    return sorted(set(ports))
+
+
+def _post(base_url, cookie, method, args, timeout=8):
+    body = json.dumps({
+        "type": "client-request", "rpcId": str(uuid.uuid4()), "method": method,
+        "payload": {"args": args},
+    }).encode("utf-8")
+    req = urllib.request.Request(base_url.rstrip("/") + "/api/" + method, data=body, method="POST",
+                                 headers={"Content-Type": "application/json", "cookie": cookie})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def find_origin(runtime_root=None, cache_minutes=10):
+    """找到当前 DSH 的地址：缓存文件 -> 扫描 DSH 进程的监听端口（用 session/list 验一下）。"""
+    cache = Path(runtime_root) / "state" / "dsh-origin.json" if runtime_root else None
+    if cache and cache.exists():
+        try:
+            data = json.loads(cache.read_text(encoding="utf-8"))
+            if time.time() - float(data.get("at") or 0) < cache_minutes * 60:
+                return data.get("origin") or ""
+        except Exception:
+            pass
+    secret = session_secret()
+    if not secret:
+        return ""
+    for port in _listening_ports():
+        base = "http://127.0.0.1:%d" % port
+        try:
+            _post(base, mint_cookie(base, secret), "session/list", {"_request": {}}, timeout=3)
+        except Exception:
+            continue
+        if cache:
+            try:
+                cache.parent.mkdir(parents=True, exist_ok=True)
+                cache.write_text(json.dumps({"origin": base, "at": time.time()}), encoding="utf-8")
+            except OSError:
+                pass
+        return base
+    return ""
+
+
+def send(runtime_root, text, session_id="", origin=""):
+    """往会话里注入一条消息。返回 {ok, reason, target, origin}，不抛异常。"""
+    secret = session_secret()
+    if not secret:
+        return {"ok": False, "reason": "no-secret"}
+    target = str(session_id or "")
+    if not target:
+        try:
+            last = json.loads((Path(runtime_root) / "state" / "last-session.json")
+                              .read_text(encoding="utf-8"))
+            target = str(last.get("sessionId") or "")
+        except Exception:
+            target = ""
+    if not target:
+        return {"ok": False, "reason": "no-session"}
+    base = origin or find_origin(runtime_root)
+    if not base:
+        return {"ok": False, "reason": "no-origin", "target": target}
+    try:
+        result = _post(base, mint_cookie(base, secret), "session/prompt", {
+            "request": {
+                "sessionId": target, "mode": "queue",
+                "content": [{"type": "text", "text": str(text)}],
+                "requestId": str(uuid.uuid4()),
+            },
+        })
+    except urllib.error.HTTPError as exc:
+        return {"ok": False, "reason": "http-%s" % exc.code, "target": target, "origin": base}
+    except Exception as exc:
+        return {"ok": False, "reason": str(exc)[:120], "target": target, "origin": base}
+    return {"ok": True, "target": target, "origin": base, "result": result}
