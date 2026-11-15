@@ -128,23 +128,28 @@ export function initSidebar(opts) {
   if (!btn) return;
   var info = { active: false, minutes_left: 0 };
 
-  function paint() {
-    var who = info.started_by === 'human' ? '（你开的）'
-      : (info.started_by ? '（' + info.started_by + ' 开的）' : '');
-    var stopBtn = document.getElementById('guardStopBtn');
-  if (stopBtn) {
-    stopBtn.addEventListener('click', function () {
-      stopBtn.disabled = true;
+  // 2026-11-15（用户）：明确的「立即结束值守」——只绑一次，别放进 paint()
+  var guardStopBtn = document.getElementById('guardStopBtn');
+  if (guardStopBtn) {
+    guardStopBtn.addEventListener('click', function () {
+      guardStopBtn.disabled = true;
       fetch('/guard', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        // via=button：这是人按的 -> 允许它越过值守拦截
         body: JSON.stringify({ action: 'stop', via: 'button' }),
-      }).then(function (r) { return r.json(); }).then(function (data) {
-        apply(data);
-      }).catch(function () {}).then(function () { stopBtn.disabled = false; });
+      }).then(function (r) { return r.json(); })
+        .then(function (data) { apply(data); })
+        .catch(function () {})
+        .then(function () { guardStopBtn.disabled = false; });
     });
   }
+
+  function paint() {
+    var who = info.started_by === 'human' ? '（你开的）'
+      : (info.started_by ? '（' + info.started_by + ' 开的）' : '');
+    // 显隐：值守中显示「立即结束」，未值守显示「开始值守」
+    var stopBtn = document.getElementById('guardStopBtn');
+    if (stopBtn) { stopBtn.hidden = !info.active; }
 
   var extendBtn = document.getElementById('guardExtendBtn');
     if (extendBtn) {
