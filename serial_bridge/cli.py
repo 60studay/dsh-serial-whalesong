@@ -48,7 +48,7 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 from . import cli_forward
 from . import diag
 from . import cli_misc
-from .cli_base import (BASE, Logger, _coerce, _emit, _fail, _guard_refuse, _ok, _paths,
+from .cli_base import (BASE, Logger, _coerce, _emit, _fail, _guard_refuse, _guard_stop, _ok, _paths,
                        _scene, default_log_root)
 # `_default_scene` 是 webctl 的老入口，外部（selfcheck_webctl.py）还在从 cli 导入它
 from .cli_web import _default_scene
