@@ -74,7 +74,22 @@ check("/guard 的动作名合法", not unknown, "后端不认识：%s" % unknown
 #      值守按钮调用它 -> ReferenceError -> 后面的 fetch('/guard') 根本没执行）
 sidebar = read(WEBDIR / "js" / "sidebar.js")
 guard_start = sidebar.find("getElementById('guardBtn')")
-guard_end = sidebar.find("})();", guard_start) if guard_start >= 0 else -1
+# 从 guardBtn 往前找到所在 IIFE 的起点，再按大括号配对找终点
+# （2026-11-15 实测：直接找第一个 "})();" 会被嵌套 IIFE 截断 -> 误报）
+guard_end = -1
+if guard_start >= 0:
+    head = sidebar.rfind("(function () {", 0, guard_start)
+    if head >= 0:
+        depth = 0
+        for idx in range(head, len(sidebar)):
+            if sidebar[idx] == "{":
+                depth += 1
+            elif sidebar[idx] == "}":
+                depth -= 1
+                if depth == 0:
+                    guard_end = idx
+                    break
+        guard_start = head
 if guard_start < 0 or guard_end < 0:
     check("值守按钮 IIFE 存在", False, "sidebar.js 里找不到 getElementById('guardBtn') 所在的 IIFE")
 else:

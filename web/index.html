@@ -117,7 +117,11 @@
 · 期间每次调用它都会看到一句“你现在该干什么”（催它先看你的留言）
 · 只有你点「结束值守」或到点才会结束；5 分钟没人说话也会自动结束
 · 上面的分钟数就是这次值守多久，中途说话不会重置总时长">i</span>
-        <select id="wakeTarget" title="点值守时叫醒哪个会话"></select>
+        <span class="wake-pick">
+          <input id="wakeSearch" type="text" placeholder="叫醒谁" autocomplete="off" />
+          <button id="wakePickBtn" class="ghost" type="button" title="选择要叫醒的会话">▾</button>
+          <div id="wakeList" class="wake-list" hidden></div>
+        </span>
         <input id="guardMinutes" type="number" min="1" max="600" step="1" value="30"
                title="值守多少分钟（中途有人说话不会重置总时长）" />
         <span class="guard-unit">分钟</span>

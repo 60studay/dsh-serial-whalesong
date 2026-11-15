@@ -152,32 +152,78 @@ export function initSidebar(opts) {
     }
   }
 
+  var wakeRows = [];
+  var selectedSession = '';
+
+  function wakeLabel(row) {
+    var parts = [String(row.title || String(row.sessionId || '').slice(-6))];
+    if (row.updatedAt) {
+      var mins = Math.max(0, Math.round((Date.now() - Number(row.updatedAt)) / 60000));
+      parts.push(mins < 1 ? '刚刚' : (mins + ' 分钟前'));
+    }
+    if (row.running) { parts.push('运行中'); }
+    return parts.join(' · ');
+  }
+
+  function renderWakeList() {
+    var list = document.getElementById('wakeList');
+    var search = document.getElementById('wakeSearch');
+    if (!list) return;
+    var q = String((search && search.value) || '').trim().toLowerCase();
+    list.innerHTML = '';
+    wakeRows.filter(function (row) {
+      return !q || wakeLabel(row).toLowerCase().indexOf(q) >= 0;
+    }).forEach(function (row) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'wake-item' + (String(row.sessionId) === selectedSession ? ' on' : '');
+      btn.textContent = wakeLabel(row);
+      btn.addEventListener('click', function () {
+        selectedSession = String(row.sessionId || '');
+        if (search) { search.value = String(row.title || ''); }
+        list.hidden = true;
+        renderWakeList();
+      });
+      list.appendChild(btn);
+    });
+  }
+
   function fillTargets(data) {
-    var sel = document.getElementById('wakeTarget');
-    if (!sel) return;
     var rows = (data && data.wake_targets) || [];
     var current = (data && data.wake_target) || '';
-    if (!rows.length && current) { rows = [{ sessionId: current, role: 'unknown' }]; }
-    var keep = sel.value;
-    sel.innerHTML = '';
-    rows.forEach(function (row) {
-      var opt = document.createElement('option');
-      var sid = String(row.sessionId || '');
-      opt.value = sid;
-      // 对面 18:40：显示会话标题（用户认得中文标题，不认得 61b2c7）
-      var parts = [String(row.title || sid.slice(-6))];
-      if (row.updatedAt) {
-        var mins = Math.max(0, Math.round((Date.now() - Number(row.updatedAt)) / 60000));
-        parts.push(mins < 1 ? '刚刚' : (mins + ' 分钟前'));
-      }
-      if (row.running) { parts.push('运行中'); }
-      opt.textContent = parts.join(' · ');
-      sel.appendChild(opt);
-    });
-    // 默认：后端说的 wake_target；用户选过就保持他选的
-    sel.value = keep || current;
-    if (!sel.value && rows.length) sel.value = String(rows[0].sessionId || '');
+    if (rows.length) { wakeRows = rows; }
+    else if (current) { wakeRows = [{ sessionId: current, title: '(未知会话)' }]; }
+    if (!selectedSession || !wakeRows.some(function (r) { return String(r.sessionId) === selectedSession; })) {
+      selectedSession = current || String((wakeRows[0] || {}).sessionId || '');
+    }
+    var search = document.getElementById('wakeSearch');
+    var hit = wakeRows.filter(function (r) { return String(r.sessionId) === selectedSession; })[0];
+    if (search && hit && !search.value) { search.value = String(hit.title || ''); }
+    renderWakeList();
   }
+
+  (function bindWakePick() {
+    var search = document.getElementById('wakeSearch');
+    var pick = document.getElementById('wakePickBtn');
+    var list = document.getElementById('wakeList');
+    if (!search || !pick || !list) return;
+    pick.addEventListener('click', function (e) {
+      e.stopPropagation();
+      list.hidden = !list.hidden;
+      if (!list.hidden) { renderWakeList(); }
+    });
+    search.addEventListener('input', function () {
+      list.hidden = false;
+      renderWakeList();
+    });
+    search.addEventListener('focus', function () {
+      list.hidden = false;
+      renderWakeList();
+    });
+    document.addEventListener('click', function (e) {
+      if (!list.hidden && !e.target.closest('.wake-pick')) { list.hidden = true; }
+    });
+  })();
 
   function poll() {
     fetch('/status').then(function (r) { return r.json(); })
@@ -237,9 +283,8 @@ export function initSidebar(opts) {
 
   btn.addEventListener('click', function () {
     // via=button 只有真人点按钮才有；脚本/curl 打这个接口没这个标记 -> 不注入
-    var pick = document.getElementById('wakeTarget');
     var body = { action: info.active ? 'stop' : 'start', minutes: minutesWanted(), via: 'button' };
-    if (pick && pick.value) { body.session = pick.value; }
+    if (selectedSession) { body.session = selectedSession; }
     fetch('/guard', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
