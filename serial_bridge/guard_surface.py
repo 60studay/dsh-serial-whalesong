@@ -172,10 +172,47 @@ DEGRADED_S = 90.0
 REFUSAL_FILE = "guard-surface-refusal.json"
 
 
+SURFACE_PROBE_GAP_S = 3.0    # 判死之前隔这么久再探一次（用户 23:4x：别一次探不到就判死）
+
+
+def _probe_once(runtime_root, scene):
+    """探一次：返回 (alive, evidence)。evidence 写进日志当证据。"""
+    evidence = {}
+    try:
+        from . import cli_base, web_service
+        try:
+            paths = cli_base._paths()
+        except Exception:
+            paths = {"runtime_root": runtime_root}
+        inst = None
+        try:
+            inst = web_service.read_instance(paths, scene or "")
+        except Exception:
+            inst = None
+        evidence["instance"] = bool(inst)
+        if inst:
+            evidence["url"] = inst.get("url")
+            evidence["pid"] = inst.get("pid")
+        # read_instance 已经做了"探 /status + pid 兜底"，但这里再确认一次 pid，
+        # 因为页面进程活着 / 只是 /status 慢，属于"界面还在"。
+        if inst:
+            return True, evidence
+        result = web_service.live_instance(paths, scene or "")
+        info = result[0] if isinstance(result, tuple) else result
+        evidence["live_instance"] = info is not None
+        return bool(info is not None), evidence
+    except Exception as exc:
+        evidence["error"] = str(exc)[:120]
+        return False, evidence
+
+
 def surface_alive(runtime_root, scene="", probe=True):
     """界面还活着吗（现在就是那个页面实例）。缓存 10 秒，别把 /status 拖慢。
 
-    以后侧边栏 / Windows 浮窗只要能答 http 的 /status，实现同一个 probe 就能接进来。
+    2026-11-15 23:4x（用户的怀疑）：原来"一次探不到就判死"，浏览器后台节流、
+    机器短暂卡顿、页面刚重启都可能让 /status 慢一拍，于是值守被误判结束。
+    现在：**间隔 3 秒探两次，两次都不通才算死**，并把证据写进 wake-log，
+    下次再"莫名结束"能直接看是误判还是真死。
     """
     import time
     from pathlib import Path
@@ -190,21 +227,20 @@ def surface_alive(runtime_root, scene="", probe=True):
         pass
 
     alive = False
+    evidence = {}
     if probe:
-        try:
-            from . import cli_base, web_service
-            # 必须用完整 paths：只给 runtime_root 时 live_instance 拿不全，会把活着的页面判成 False
-            try:
-                paths = cli_base._paths()
-            except Exception:
-                paths = {"runtime_root": runtime_root}
-            result = web_service.live_instance(paths, scene or "")
-            # live_instance 的第二值是"是否清理过陈旧文件"，不是 alive！
-            # 活着 = info is not None（2026-11-15 第二次踩这个坑）
-            info = result[0] if isinstance(result, tuple) else result
-            alive = info is not None
-        except Exception:
-            alive = False
+        alive, evidence = _probe_once(runtime_root, scene)
+        if not alive:
+            time.sleep(SURFACE_PROBE_GAP_S)
+            alive, evidence2 = _probe_once(runtime_root, scene)
+            evidence = {"first": evidence, "second": evidence2}
+            if not alive:
+                try:
+                    from . import guard as _g
+                    _g.audit(runtime_root, kind="surface-probe-dead",
+                             scene=str(scene or ""), evidence=evidence)
+                except Exception:
+                    pass
     try:
         import json
         Path(runtime_root, "state").mkdir(parents=True, exist_ok=True)

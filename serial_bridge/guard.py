@@ -33,7 +33,6 @@ from .guard_surface import (  # noqa: F401  （re-export：调用方仍然只认
 
 DEFAULT_MINUTES = 5
 NOTE_NAG_S = 60.0          # 超过这么久没读 notes，就催 AI 去看
-IDLE_END_S = 300.0         # 这么久没有人工输入 -> 值守自动结束（用户 00:30）
 
 YOUR_JOB = ("Guard is active: listen to the user, put their command on the serial port, "
             "report the result back to them. Do not wrap up on your own.")
@@ -129,18 +128,10 @@ def active(runtime_root):
     except Exception:
         pass
 
-    reference = max(started_at, _last_human_at(runtime_root))
-    if (time.time() - reference) > IDLE_END_S:
-        data["active"] = False
-        data["ended_at"] = time.time()
-        data["ended_by"] = "idle"
-        data["note"] = "值守结束（5 分钟无人工输入）"
-        _mark_finish(data, "idle")
-        try:
-            _write_file(state_path(runtime_root), data)
-        except OSError:
-            pass
-        return False
+    # 2026-11-15 23:5x（用户定的规矩）：值守只该有三种结束方式 ——
+    #   ① 倒计时到点  ② 用户点结束  ③ 页面根本起不来（启动时就说明过的降级)
+    # "5 分钟没人说话就结束"（IDLE_END_S）删掉了：它和"到点"重复，而且设 30 分钟值守时
+    # 会在第 5 分钟就把值守偷偷杀掉 —— 用户明确说这属于"不该出现的退出机制"。
     if left <= 0:
         data["active"] = False
         data["ended_at"] = time.time()
