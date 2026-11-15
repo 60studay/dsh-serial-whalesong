@@ -54,10 +54,9 @@ export function createFrameView(opts) {
       // 2026-11-15 00:50（对面抓的）：note 帧是"人/AI 说的话"，也带 rx 字段，
       // 以前被当成串口回显渲染 -> 用户看到"我说的话出现在串口内容里"。
       // system 帧同理：它属于状态轨道，不该进回显区。
-      if (f.kind === 'note') {
-        appendNote((f.source === 'human' ? '💬 ' : '💬 AI ') + (f.rx || f.tx || ''));
-        return;
-      }
+      // 2026-11-15：note 帧是「人/AI 的话」，只属于对话区（aichat.js 从 /notes 渲染）。
+      // 串口回显区的 appendNote 是另一种东西（对回显的淡色说明），不能拿来装对话。
+      if (f.kind === 'note') return;
       if (f.kind === 'system') return;
       appendTx(f.source || 'auto', f.tx, f.ts);
       if (dispMode() === 'hex') {
@@ -106,7 +105,7 @@ export function createFrameView(opts) {
     frames.forEach(function (f) {
       if (frameSeen(f)) return;
       // 2026-11-15：note / system 帧不进串口回显区（历史重放也一样）
-      if (f.kind === 'note') { appendNote('💬 ' + (f.rx || f.tx || '')); return; }
+      if (f.kind === 'note') return;   // 对话内容不进串口区
       if (f.kind === 'system') return;
       // 自动补的那一段先打一条分隔线，明确"以下是页面打开前发生的"
       if (auto && f.from_log && !firstLogRow) {
@@ -136,7 +135,7 @@ export function createFrameView(opts) {
       frames.forEach(function (f) {
         if (frameSeen(f)) return;
         // 2026-11-15：note / system 帧不进串口回显区（历史重放也一样）
-        if (f.kind === 'note') { appendNote('💬 ' + (f.rx || f.tx || '')); return; }
+        if (f.kind === 'note') return;   // 对话内容不进串口区
         if (f.kind === 'system') return;
         added += 1;
         appendTx(f.source || 'auto', f.tx, f.ts);
