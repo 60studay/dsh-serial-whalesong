@@ -35,7 +35,7 @@ def explain_port_busy(exc, paths, plugin_root=None):
         said = selfclean.describe_holders(
             selfclean.inspect(root, paths["runtime_root"]))
         if said:
-            exc.hint = list(exc.hint or []) + [said + "。关掉那个页面/会话，或等它释放。"]
+            exc.hint = list(exc.hint or []) + [said + ". Close that page/session, or wait for it to release."]
     except Exception:
         pass
     return exc
@@ -158,14 +158,14 @@ def explain_garbage(text, resolved, cfg, scene_name=""):
         return []
     device = str((resolved or {}).get("device") or "")
     current = int((cfg or {}).get("baud") or 0)
-    hints = ["收到的是乱码/二进制（前几个字节不像文本），**很可能是波特率不对**（现在 %d）" % current]
+    hints = ["the reply looks like garbage/binary (first bytes are not text) - **the baud rate is probably wrong** (now %d)" % current]
     try:
         from . import packs
         values, note = packs.baud_candidates(scene_name or "", device)
         others = [v for v in values if v and v != current]
         if others:
-            hints.append("这台设备常见 %s：%s" % ("/".join(str(v) for v in others), note or "见 packs"))
-        hints.append("不确定就先探一次：serial_probe(com=\"%s\", iKnowTheRisk=true)" % device)
+            hints.append("this device usually runs at %s: %s" % ("/".join(str(v) for v in others), note or "see packs"))
+        hints.append("if unsure, probe once: serial_probe(com=\"%s\", iKnowTheRisk=true)" % device)
     except Exception:
         pass
     return hints
@@ -265,14 +265,14 @@ def busy_report(device, runtime_root, holder=None, elapsed=0.0, extra_hints=None
 
     hints = []
     if reason in ("watch", "web", "forward"):
-        hints.append("等它结束（页面上的定时发送约 0.5 秒/次）")
-        hints.append("或先关掉那个页面的「定时发送 / 监视」")
+        hints.append("wait for it to finish (a timed send in the page takes ~0.5s per round)")
+        hints.append("or turn off that page's timed send / watch mode")
     elif reason in ("hold", "cli", "tool"):
-        hints.append("等它结束（一次发送通常几百毫秒）")
-        hints.append("或关掉那个会话：serial_close 释放 --hold 会话")
+        hints.append("wait for it to finish (one send takes a few hundred ms)")
+        hints.append("or close that session: serial_close releases a --hold session")
     else:
-        hints.append("等它结束，或先关掉正在用这个口的程序")
-        hints.append("如果是崩溃残留，可以清理锁文件后重试")
+        hints.append("wait for it to finish, or close the program using this port")
+        hints.append("if it is a crash leftover, clear the lock file and retry")
 
     for extra in (extra_hints or []):
         if extra and extra not in hints:
@@ -280,7 +280,7 @@ def busy_report(device, runtime_root, holder=None, elapsed=0.0, extra_hints=None
 
     other = _free_usb_port(device, runtime_root)
     if other:
-        hints.append("或改用 %s（现在是空的）" % other)
+        hints.append("or switch to %s (currently free)" % other)
     else:
-        hints.append("本机暂时没有别的空闲 USB 口，只能等它释放")
+        hints.append("no other free USB port on this machine right now; wait for it to be released")
     return message, hints

@@ -146,7 +146,7 @@ class Daemon(object):
         """
         mode = str(mode or "").strip().lower()
         if mode not in ("light", "watch"):
-            raise BridgeError("config", "mode 只能是 light 或 watch，收到 %r" % mode)
+            raise BridgeError("config", "mode must be light or watch, got %r" % mode)
         self.mode = mode
         self.mode_changed_at = time.time()
         self.touch()
@@ -206,8 +206,8 @@ class Daemon(object):
         current = self.state.read()
         control = current.get("state") or "ai"
         if control == STATE_PAUSED:
-            raise BridgeError("control_blocked", "控制权是 paused（已暂停），现在不能发命令。",
-                              hint=["在网页点[继续AI]，或 human 接管后由人操作"])
+            raise BridgeError("control_blocked", "control is paused; commands are blocked right now.",
+                              hint=["click [resume] in the page, or let the human take over"])
         if actor != "ai":
             # 1.44：人类发命令 = 临时接管（带倒计时）。管家这条路径以前**完全没管控制权**，
             # 于是"人从 CLI/工具发一条"不会让 AI 让位 —— 和网页行为不一致。
@@ -225,13 +225,13 @@ class Daemon(object):
             if not allowed:
                 raise BridgeError("control_blocked",
                                   "控制权是 %s，AI 不能发命令。" % control,
-                                  hint=["在网页点控制权开关（切回「AI 托管」）", "或调用 serial_control action=ai"])
+                                  hint=["flip the control switch in the page (back to AI)", "or call serial_control action=ai"])
 
         newline = _decode_newline(self.scene.cfg.get("newline"))
         if mode == "hex":
             payload = _parse_hex(text)
             if payload is None:
-                raise BridgeError("config", "十六进制格式不对，示例：AA 55 01 00")
+                raise BridgeError("config", "bad hex format, e.g. AA 55 01 00")
             frame = payload                      # 原始字节不补换行
         else:
             frame = str(text).encode("utf-8") + newline
@@ -567,8 +567,8 @@ def ensure_started(paths, scene_name, port=None, idle_s=DEFAULT_IDLE_S, wait_s=6
         current = running(paths, scene_name)
         if current:
             return current
-    raise BridgeError("no_device", "管家没起来。",
-                      hint=["确认串口没被别的程序占用", "手工跑一次看错误：python -m serial_bridge.daemon --scene %s" % scene_name])
+    raise BridgeError("no_device", "the daemon did not start.",
+                      hint=["check the port is not held by another program", "run it by hand to see the error: python -m serial_bridge.daemon --scene %s" % scene_name])
 
 
 def stop(paths, scene_name):

@@ -37,8 +37,8 @@ def _open(device, baud, logger=None):
             pass
     except Exception as exc:            # noqa: BLE001  统一翻成 kind
         kind = "port_busy" if "拒绝访问" in str(exc) or "Access is denied" in str(exc) else "no_device"
-        raise BridgeError(kind, "打不开 %s：%s" % (device, exc),
-                          hint=["确认口没被串口助手 / 别的脚本占着", "确认口号没写错（serial_list 可查）"])
+        raise BridgeError(kind, "cannot open %s: %s" % (device, exc),
+                          hint=["check the port is not held by another tool or script", "check the name is right (serial_list shows them)"])
     return handle
 
 
@@ -93,8 +93,8 @@ def loopback(from_device, to_device, data, baud=115200, expect=None,
     except BridgeError:
         raise
     except Exception as exc:            # noqa: BLE001
-        raise BridgeError("internal", "环回失败：%s" % exc,
-                          hint=["确认两个口都插着且没被占用"])
+        raise BridgeError("internal", "loopback failed: %s" % exc,
+                          hint=["check both ports are plugged in and free"])
     finally:
         for handle in (tx_handle, rx_handle):
             if handle is not None:

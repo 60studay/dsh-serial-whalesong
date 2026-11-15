@@ -80,7 +80,7 @@ class SerialMixin(object):
         """
         command = str(text or "").strip()
         if not command:
-            raise BridgeError("config", "命令不能为空")
+            raise BridgeError("config", "command cannot be empty")
 
         # 1.77：**页面这条路径也要过一遍危险命令闸门**。
         # 以前只有 CLI / 工具会拦，人从页面点发送就绕过去了（而且页面是"人按的"，
@@ -135,7 +135,7 @@ class SerialMixin(object):
                 # 要走这条路请用 CLI / 工具，显式 --yes / confirm: true。
                 raise BridgeError(
                     "dangerous_command", danger_explain(rule),
-                    hint=["页面上没有“确认后照发”这一步；要走这条路请用 CLI：send --command ... --yes",
+                    hint=["the page has no \"send anyway\" step; use the CLI: send --command ... --yes",
                           "或工具 serial_send({... confirm: true})"])
 
         try:
@@ -165,7 +165,7 @@ class SerialMixin(object):
                     "control_blocked",
                     "控制权在人类手上（%s）—— AI 已停在这一步，不会重试。"
                     "点控制权那一行的开关（切回「AI 托管」）后，从下一步继续。" % current.get("state"),
-                    hint=["点网页上的[交给AI]（或 [继续AI]）",
+                    hint=["click [to AI] (or [resume]) in the page",
                           "也可以让 AI 调 serial_control action=ai",
                           "人类发任意命令会自动把控制权拉回 human"],
                 )
@@ -181,7 +181,7 @@ class SerialMixin(object):
         if mode == "hex":
             payload_bytes = _parse_hex(command)
             if payload_bytes is None:
-                raise BridgeError("config", "十六进制格式不对，示例：AA 55 01 00")
+                raise BridgeError("config", "bad hex format, e.g. AA 55 01 00")
         else:
             payload_bytes = command.encode("utf-8")
 
@@ -278,7 +278,7 @@ class SerialMixin(object):
             raise BridgeError(
                 "port_busy",
                 "上一个命令还没结束（超过 15 秒），这条没发出去。",
-                hint=["等一下再试", "如果串口换了/拔了，点[回到自动识别]重新找口",
+                hint=["retry in a moment", "if the port was moved/unplugged, click [auto-detect] to find it again",
                       "实在卡住就点[暂停并释放串口]让它放开"],
             )
         # 1.89：页面可以按次指定编码；hex 模式完全绕过编码层（下面 raw_bytes 优先）
@@ -431,7 +431,7 @@ class SerialMixin(object):
             "renew": (STATE_HUMAN, "续期", {STATE_HUMAN}),
         }
         if action not in mapping:
-            raise BridgeError("config", "未知的控制动作：%r" % action)
+            raise BridgeError("config", "unknown control action: %r" % action)
         target, label, sources = mapping[action]
         # AI 不能在人看着网页时自己把控制权抢回去
         # "自授权"= 调用方是 AI 且当前没人在看网页；这一步必须留痕（见 cli.cmd_control）
@@ -478,7 +478,7 @@ class SerialMixin(object):
             raise BridgeError(
                 "control_blocked",
                 "当前是 %s，不能执行[%s]。" % (current_state, label),
-                hint=["human 只能[交给AI]；ai 只能[暂停AI]/[人类接管]；"
+                hint=["human can only grant [to AI]; ai can only [pause] / [take over];"
                       "paused 可以[交给AI]/[继续AI]/[人类接管]"],
             )
         try:
@@ -495,7 +495,7 @@ class SerialMixin(object):
             else:
                 current = self.state.set_state(target, changed_by, label)
         except ValueError as exc:
-            raise BridgeError("control_blocked", "状态迁移被拒绝（%s）。" % exc)
+            raise BridgeError("control_blocked", "state transition rejected (%s)." % exc)
 
         # 控制权一变，串口占用跟着变。走统一的收敛点，
         # 和看门狗、CLI、serial_control 工具用的是同一段逻辑。
@@ -536,7 +536,7 @@ class SerialMixin(object):
                 if normalized not in CHECK_SOURCES:
                     raise BridgeError(
                         "config", "check_source 只能是 watch_only / manual_only / both",
-                        hint=["watch_only=只判定时轮询；manual_only=只判手动命令；both=都判",
+                        hint=["watch_only=judge timed polls only; manual_only=judge manual commands only; both=judge both",
                               "（历史写法 all 等同于 both）"])
                 merged[key] = normalized
                 continue
