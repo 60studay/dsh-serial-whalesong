@@ -473,6 +473,27 @@ def ai_is_waiting(runtime_root):
         return False
 
 
+ACTIVE_GRACE_S = 60.0
+
+
+def ai_recently_active(runtime_root, window_s=ACTIVE_GRACE_S):
+    """最近 window_s 秒内有没有工具调用（= AI 还在这一轮里干活）。
+
+    用途：AI 刚回复完、还没重新 wait 的那段空隙里，人来消息不该注入成新一轮；
+    消息会留在 notes 里，AI 下一次 wait 会按 seq 游标取回来（不会丢）。
+    """
+    import time
+    from pathlib import Path
+
+    try:
+        data = json.loads((Path(runtime_root) / "state" / "last-session.json")
+                          .read_text(encoding="utf-8"))
+        at = float(data.get("at") or 0) / 1000.0
+        return (time.time() - at) < window_s
+    except Exception:
+        return False
+
+
 def maybe_wake_on_note(runtime_root, scene="", text=""):
     """人对 AI 说了一句话 -> 如果值守开着，就叫醒 AI 一次。
 
@@ -493,6 +514,10 @@ def maybe_wake_on_note(runtime_root, scene="", text=""):
         if waiting:
             # 我在 wait 里等着，你的话会直接从 wait 的返回值里给我 —— 不要再注入成新一轮
             audit(runtime_root, kind="note-skip", reason="ai_is_waiting")
+            return False
+        if ai_recently_active(runtime_root):
+            # 刚还在干活（工具调用在 60 秒内）：算同一轮，消息留在 notes 里等下一次 wait 取
+            audit(runtime_root, kind="note-skip", reason="ai_recently_active")
             return False
         if not is_active:
             return False
