@@ -176,6 +176,23 @@ def cmd_guard(paths, args):
     if action == "start":
         minutes = int(getattr(args, "minutes", 0) or 1)
         info = guard_mod.start(root, minutes, by)
+        # 对面 16:30 ①：开值守时确认页面在跑（人得有地方看/操作）。
+        # 不叫醒自己：AI 侧开值守那一轮本来就在跑。
+        try:
+            scene_name = str(getattr(args, "scene", "") or "").strip()
+            if not scene_name:
+                # 没给场景就先看"是不是只有唯一场景"；多场景时 _default_scene 会抛错，
+                # 那种情况直接跳过起页面（叫醒不依赖页面，别让值守因此失败）
+                from .cli_web import _default_scene
+                try:
+                    scene_name = _default_scene(paths) or ""
+                except Exception:
+                    scene_name = ""
+            page = guard_mod.ensure_page(root, scene_name) if scene_name else "skipped"
+            info = dict(info)
+            info["page"] = page
+        except Exception:
+            pass
         try:
             from . import notes as notes_mod
             notes_mod.append(root, "", "AI 开了值守（%d 分钟）—— 我会保持端口、等你配合；说“别守了”我就停" % minutes,

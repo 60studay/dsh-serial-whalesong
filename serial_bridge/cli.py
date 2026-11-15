@@ -218,7 +218,6 @@ def cmd_send(paths, args):
                               hint=["to send anyway add --yes (confirm: true in the tool)",
                                     "there is usually a safer alternative; see the note above and protocol.md"])
 
-    # 1.71：把"上次成功的口"作为偏好带进去（只在歧义时生效，不覆盖显式 com/match）
     try:
         cfg["_last_port"] = str(state.read().get("last_port") or "")
     except Exception:
@@ -624,6 +623,7 @@ def build_parser():
     guard = sub.add_parser("guard")
     guard.add_argument("--action", default="status", choices=["start", "stop", "status"])
     guard.add_argument("--minutes", type=int, default=0)
+    guard.add_argument("--scene", default="", help="留空 = 唯一的场景")
     guard.add_argument("--by", default="ai")
     watch = sub.add_parser("watch")
     watch.add_argument("--scene", required=True)

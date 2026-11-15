@@ -36,10 +36,19 @@ export function initSidebar(opts) {
       fetch('/status').then(function (r) { return r.json(); }).then(function (data) {
         var w = data && data.last_wake;
         if (!w) { return; }
+        var sid = String(w.target || '').slice(-6);
         var text = '';
-        if (w.result === 'ok') { text = '叫醒：已通知会话'; }
-        else if (w.result === 'no_session') { text = '叫醒失败：没找到可叫的会话（先调一次串口工具再点）'; }
-        else if (w.result === 'error') { text = '叫醒失败：' + (w.reason || '未知原因'); }
+        if (w.result === 'ok') {
+          // 对面 16:30：空闲时当轮就办（steer），忙时排队（queue）—— 要让人看得出来
+          text = w.mode === 'queue'
+            ? ('AI 正在执行，已排队（会话 ' + sid + '）')
+            : ('已请 AI 回来（会话 ' + sid + '）');
+          if (w.page === 'opened') { text += ' · 页面已起来'; }
+        } else if (w.result === 'no_session') {
+          text = '叫醒失败：没找到可叫的会话（先调一次串口工具再点）';
+        } else if (w.result === 'error') {
+          text = '叫醒失败：' + (w.reason || '未知原因');
+        }
         if (!text) { return; }
         out.textContent = text;
         out.hidden = false;

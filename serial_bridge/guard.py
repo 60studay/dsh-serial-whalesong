@@ -248,12 +248,21 @@ def wake_session(runtime_root, scene=""):
     from pathlib import Path
 
     text = "值守已开。先读一下留言/通讯板，再继续工作；有串口的事直接做。"
+
+    # ①（对面 16:30）先把页面确认起来：没跑就起，已在跑什么都不做，起不来也不影响叫醒。
+    # 实现只有一份：guard.ensure_page()（早期这里内联过一版，把 live_instance 的返回值
+    # 当 dict 用，导致永远 "failed" —— 2026-11-15 复测时发现，已合并）。
+    page_state = ensure_page(runtime_root, scene or "")
+
     try:
         from . import wake as wake_mod
         result = wake_mod.send(runtime_root, text)
     except Exception as exc:                     # 叫醒失败不能影响"开值守"本身
         result = {"ok": False, "reason": str(exc)[:120]}
     payload = {
+        "page": page_state,
+        "mode": str(result.get("mode") or ""),
+        "idle_ms": result.get("idle_ms"),
         "result": "ok" if result.get("ok") else "error",
         "reason": "" if result.get("ok") else str(result.get("reason") or "unknown"),
         "target": str(result.get("target") or ""),
@@ -268,3 +277,25 @@ def wake_session(runtime_root, scene=""):
     except OSError:
         pass
     return bool(result.get("ok")), payload
+
+
+def ensure_page(runtime_root, scene=""):
+    """确认页面在跑：没跑就起（用 webctl open 的同一套逻辑），已跑什么都不做。
+
+    返回 "already" / "opened" / "failed" / "unknown"。
+    为什么不新写启动逻辑：页面实例的端口分配、锁、回收都在 web_service 里，重复实现必踩坑。
+    """
+    try:
+        from . import web_service
+
+        paths = {"runtime_root": runtime_root}
+        # live_instance 返回 (info, alive) 元组 —— 2026-11-15 踩过：当成 dict 用会抛异常，
+        # 被上层 except 吞掉后表现为"ensure_page 永远 unknown"。
+        result = web_service.live_instance(paths, scene or "")
+        info = result[0] if isinstance(result, tuple) else result
+        if info and (info.get("url") if isinstance(info, dict) else False):
+            return "already"
+        opened = web_service.open_web(paths, scene or "", mode="light", open_browser=False)
+        return "opened" if (opened or {}).get("url") else "failed"
+    except Exception:
+        return "unknown"

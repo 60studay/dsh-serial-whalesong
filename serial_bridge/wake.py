@@ -137,7 +137,28 @@ def find_origin(runtime_root=None, cache_minutes=10):
     return ""
 
 
-def send(runtime_root, text, session_id="", origin=""):
+def pick_mode(runtime_root, idle_ms=3000):
+    """空闲/忙分流（对面 16:30）：
+         · 最近 idle_ms 内没有工具调用 -> steer（当轮就办，不排队）
+         · 刚有过工具调用 -> queue（等这一步的自然间隙）
+         · 判不出来 -> queue（安全侧）
+    返回 (mode, age_ms 或 None)。
+    """
+    import time
+    from pathlib import Path
+
+    try:
+        data = json.loads((Path(runtime_root) / "state" / "last-session.json")
+                          .read_text(encoding="utf-8"))
+        age = int(time.time() * 1000) - int(data.get("at") or 0)
+    except Exception:
+        return "queue", None
+    if age < 0:
+        return "queue", None
+    return ("steer" if age >= idle_ms else "queue"), age
+
+
+def send(runtime_root, text, session_id="", origin="", mode=""):
     """往会话里注入一条消息。返回 {ok, reason, target, origin}，不抛异常。"""
     secret = session_secret()
     if not secret:
@@ -155,10 +176,11 @@ def send(runtime_root, text, session_id="", origin=""):
     base = origin or find_origin(runtime_root)
     if not base:
         return {"ok": False, "reason": "no-origin", "target": target}
+    chosen_mode, age_ms = (mode, None) if mode else pick_mode(runtime_root)
     try:
         result = _post(base, mint_cookie(base, secret), "session/prompt", {
             "request": {
-                "sessionId": target, "mode": "queue",
+                "sessionId": target, "mode": chosen_mode,
                 "content": [{"type": "text", "text": str(text)}],
                 "requestId": str(uuid.uuid4()),
             },
@@ -167,4 +189,7 @@ def send(runtime_root, text, session_id="", origin=""):
         return {"ok": False, "reason": "http-%s" % exc.code, "target": target, "origin": base}
     except Exception as exc:
         return {"ok": False, "reason": str(exc)[:120], "target": target, "origin": base}
-    return {"ok": True, "target": target, "origin": base, "result": result}
+    out = {"ok": True, "target": target, "origin": base, "mode": chosen_mode, "result": result}
+    if age_ms is not None:
+        out["idle_ms"] = age_ms
+    return out
