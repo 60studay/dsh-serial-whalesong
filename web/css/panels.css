@@ -295,3 +295,14 @@ body.has-bg-img::before { display: none; }
   font-size: 10px; line-height: 1; cursor: help; user-select: none;
 }
 .hint-rows .guard-info:hover { color: var(--fg); border-color: var(--accent); }
+
+/* 2026-11-15 10:0x：修"对话区被拉长 / 值守组折成两行"
+ *   .hint-rows 一行不换行；对话区吃掉剩余宽度但高度锁 62px；
+ *   值守组靠右且 nowrap（输入框收到 46px，去掉"分钟"二字，靠 title 说明）。
+ */
+.hint-rows { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; }
+.hint-rows .ai-chat { flex: 1 1 auto; min-width: 0; height: 62px; max-height: 62px; }
+.hint-rows #notesReadHint { flex: 0 0 auto; margin-left: 0; }
+.hint-rows .guard-box { flex: 0 0 auto; margin-left: auto; white-space: nowrap; }
+.hint-rows #guardMinutes { width: 46px; }
+.hint-rows .guard-unit { display: none; }
