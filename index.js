@@ -29,6 +29,7 @@ import { register as registerControlTools } from './tools/control.js';
 import { register as registerDaemonTools } from './tools/daemon.js';
 import { register as registerGuardTools } from './tools/guard.js';
 import { register as registerWaitTools } from './tools/wait.js';
+import { register as registerRawTools } from './tools/raw.js';
 import { register as registerWebTools } from './tools/web.js';
 import { register as registerSceneTools } from './tools/scene.js';
 
@@ -482,6 +483,7 @@ export function apply(ctx, config = {}) {
   const toolCtx = { register, runCli, sceneParam, logRoot, autoOpen };
   registerGuardTools(toolCtx);
   registerWaitTools(toolCtx);
+  registerRawTools(toolCtx);
   registerSerialTools(toolCtx);
   registerLoopbackTools(toolCtx);
   registerNoteTools(toolCtx);

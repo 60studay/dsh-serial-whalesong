@@ -285,6 +285,37 @@ def add_pipeline_parser(sub):
     return pipe
 
 
+def add_raw_parser(sub):
+    """注册 `bridge.py raw`（任务 2：区间取原始字节）。"""
+    raw = sub.add_parser("raw")
+    raw.add_argument("--channel", default="", help="通道（默认 COM 口名）")
+    raw.add_argument("--from-ms", type=int, default=0, help="起始毫秒时间戳（0=不限）")
+    raw.add_argument("--to-ms", type=int, default=0, help="结束毫秒时间戳（0=到现在）")
+    raw.add_argument("--limit", type=int, default=0, help="最多取几段（0=不限）")
+    raw.add_argument("--format", default="text", choices=["text", "json"])
+    return raw
+
+
+def cmd_raw(paths, args):
+    """按时间区间取原始字节（跨天可查；带 ts_source / max_error_ms）。"""
+    from . import capture as capture_mod
+
+    channel = str(getattr(args, "channel", "") or "").strip()
+    if not channel:
+        return _ok({"error": "需要 --channel（比如 COM7）"})
+    from_ms = int(getattr(args, "from_ms", 0) or 0)
+    to_ms = int(getattr(args, "to_ms", 0) or 0)
+    limit = int(getattr(args, "limit", 0) or 0)
+    got = capture_mod.read_any(paths, channel, from_ms, to_ms, limit)
+    if str(getattr(args, "format", "text")) == "json":
+        return _ok({k: v for k, v in got.items() if k != "chunks"} |
+                   {"chunks": [{k: v for k, v in c.items() if k != "bytes"} for c in got["chunks"]]})
+    text = "".join(c["bytes"].decode("utf-8", "replace") for c in got["chunks"])
+    return _ok({"channel": channel, "bytes": got["bytes"], "chunks": len(got["chunks"]),
+                "truncated": got["truncated"], "ts_source": got["ts_source"],
+                "max_error_ms": got["max_error_ms"], "text": text})
+
+
 def cmd_pipeline(paths, args):
     """数据处理流水线的模式开关（G0）：get / set，热生效不用重启。"""
     from . import pipeline as pipeline_mod

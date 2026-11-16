@@ -224,14 +224,80 @@ def _read_idx(idx_path):
     return rows
 
 
-def read(paths, channel, from_ms=0, to_ms=0, limit=0):
-    """按时间区间取原始字节（区间用 .idx 二分，不是逐行扫）。
+def days_between(from_ms, to_ms, max_days=400):
+    """区间跨了哪几天（本地日期，按天升序）。
 
-    返回 {"chunks": [{ts_ms, offset, size, bytes}], "bytes": n, "truncated": bool}
+    用 datetime 算日期、不用 mktime：Windows 上 mktime 对 1970 附近/过远处会
+    OverflowError（from_ms=0 时第一版就这么炸的）。from_ms=0 按"从今天起"处理。
     """
-    day = time.strftime("%Y-%m-%d", time.localtime((from_ms or time.time() * 1000) / 1000.0))
-    raw_path = os.path.join(channel_dir(paths, channel), day + ".raw")
-    idx_path = os.path.join(channel_dir(paths, channel), day + ".idx")
+    import datetime
+
+    end = datetime.datetime.fromtimestamp((to_ms or time.time() * 1000) / 1000.0)
+    if from_ms:
+        start = datetime.datetime.fromtimestamp(from_ms / 1000.0)
+    else:
+        start = end
+    out = []
+    day = start.date()
+    last = end.date()
+    while day <= last and len(out) < max_days:
+        out.append(day.strftime("%Y-%m-%d"))
+        day += datetime.timedelta(days=1)
+    return out
+
+
+def _day_bounds_ms(day):
+    """某一天的 [起, 止) 毫秒（本地时区）。"""
+    import datetime
+
+    start = datetime.datetime.strptime(day, "%Y-%m-%d")
+    end = start + datetime.timedelta(days=1)
+    return int(start.timestamp() * 1000), int(end.timestamp() * 1000)
+
+
+def read_any(paths, channel, from_ms=0, to_ms=0, limit=0):
+    """跨天区间检索（任务 2）。
+
+    ts_source 说明：capture 记的是**主机收到那一刻**的时间（不是设备时间戳），
+    所以时间精度受"读取间隔"限制 —— 这里把它如实写进 max_error_ms，
+    下游要算频率/斜率时必须先看这个值（派工表 §一⑤ 的要求）。
+    """
+    picked = []
+    truncated = False
+    for day in days_between(from_ms, to_ms):
+        day_lo, day_hi = _day_bounds_ms(day)
+        lo = max(int(from_ms or 0), day_lo)
+        hi = min(int(to_ms or day_hi), day_hi)
+        if hi <= lo:
+            continue
+        part = read_day(paths, channel, day, lo, hi, (limit - len(picked)) if limit else 0)
+        picked.extend(part["chunks"])
+        truncated = truncated or part["truncated"]
+        if limit and len(picked) >= int(limit):
+            truncated = True
+            break
+    # 时间精度：只看"连续数据流内"的相邻间隔（<60s），跨天/长时间静默的间隔
+    # 不是精度，是"中间没人说话"，算进去会把 max_error_ms 灌成几小时。
+    gaps = [int(picked[i + 1]["ts_ms"]) - int(picked[i]["ts_ms"])
+            for i in range(len(picked) - 1)]
+    gaps = [g for g in gaps if 0 <= g < 60000]
+    return {
+        "channel": str(channel),
+        "chunks": picked,
+        "bytes": sum(len(c["bytes"]) for c in picked),
+        "truncated": truncated,
+        "ts_source": "host_rx",
+        "max_error_ms": max(gaps) if gaps else 0,
+    }
+
+
+def read_day(paths, channel, day, from_ms=0, to_ms=0, limit=0):
+    """读某一天的区间（内部用；read/read_any 都走它）。"""
+    base = channel_dir(paths, channel)
+    if not base:
+        return {"chunks": [], "bytes": 0, "truncated": False}
+    raw_path = os.path.join(base, day + ".raw")
+    idx_path = os.path.join(base, day + ".idx")
     rows = _read_idx(idx_path)
     if not rows:
         return {"chunks": [], "bytes": 0, "truncated": False}
@@ -261,6 +327,12 @@ def read(paths, channel, from_ms=0, to_ms=0, limit=0):
     except OSError:
         return {"chunks": [], "bytes": 0, "truncated": False}
     return {"chunks": picked, "bytes": total, "truncated": truncated}
+
+
+def read(paths, channel, from_ms=0, to_ms=0, limit=0):
+    """按时间区间取原始字节（同一天；跨天用 read_any）。"""
+    day = time.strftime("%Y-%m-%d", time.localtime((from_ms or time.time() * 1000) / 1000.0))
+    return read_day(paths, channel, day, from_ms, to_ms, limit)
 
 
 def stats(paths, channel):
