@@ -49,11 +49,15 @@ def set_mode(paths, mode, scene=""):
 def decorate(payload, paths, scene=""):
     """给一次工具返回挂上"当前模式"，并在 legacy 之外预留分流点。
 
-    现在三种模式都**原样返回**（G0 的判据就是"legacy 逐字节不变"）。
-    processed / shadow 的真实分流在任务 5~8 落地后接到这里。
+    **legacy 下必须一个字段都不多**（对面 2026-11-16 22:45 的要求）：
+    "一键回退"要干净，回退后的返回形状必须和加流水线之前完全一样。
+    要看当前模式走 `bridge.py pipeline --action get`。
     """
+    mode = get_mode(paths, scene)
+    if mode == DEFAULT_MODE:
+        return payload
     out = dict(payload or {})
-    out["pipeline"] = get_mode(paths, scene)
+    out["pipeline"] = mode
     return out
 
 

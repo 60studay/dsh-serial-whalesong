@@ -28,7 +28,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from serial_bridge import pipeline  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-GOLDEN = os.path.join(HERE, "_testlogs", "legacy_golden.json")
+# 黄金基线**进仓库**（对面 2026-11-16 22:45：新 clone 首跑不许重建基线，
+# 否则这份对拍只能防"本机改坏"，换台机器就失去意义）。
+GOLDEN = os.path.join(HERE, "legacy_golden.json")
+TMP_DIR = os.path.join(HERE, "_testlogs")
 
 CASES = [
     {"scene": "车底盘", "command": "P", "port": "COM7", "port_source": "auto",
@@ -96,7 +99,10 @@ def main():
             check("模式可写读 %s" % mode, pipeline.get_mode(paths) == mode)
         pipeline.set_mode(paths, "processed", scene="车底盘")
         check("场景级覆盖生效", pipeline.get_mode(paths, "车底盘") == "processed")
+        pipeline.set_mode(paths, "legacy", scene="车底盘")     # 复位：否则会污染后面的用例
         pipeline.set_mode(paths, "legacy")
+        check("场景级可复位", pipeline.get_mode(paths, "车底盘") == "legacy",
+              pipeline.get_mode(paths, "车底盘"))
 
         # ③ 非法模式要拒绝
         try:
@@ -105,27 +111,44 @@ def main():
         except ValueError:
             check("非法模式被拒", True)
 
-        # ④ legacy 下 20 组输出逐字节一致
+        # ④ legacy 下 20 组输出逐字节一致，且**一个字段都不多**
         actual = []
         for index, case in enumerate(CASES):
             out = pipeline.decorate(case, paths, str(case.get("scene") or ""))
-            body = {k: v for k, v in out.items() if k != "pipeline"}
-            same = body == case
-            check("case%02d 输出不变" % (index + 1), same,
+            check("case%02d 输出不变" % (index + 1), out == case,
                   "多出/改了字段：%s" % (set(out) ^ set(case)))
+            check("case%02d 没有多余字段" % (index + 1), "pipeline" not in out)
             actual.append({"in": case, "out": out})
 
-        # ⑤ 与黄金基线比（第一次建立）
-        blob = json.dumps(actual, ensure_ascii=False, sort_keys=True)
-        os.makedirs(os.path.dirname(GOLDEN), exist_ok=True)
+        # ④b 非 legacy 才挂 mode 标记（这是"回退干净"的另一半）
+        pipeline.set_mode(paths, "shadow")
+        tagged = pipeline.decorate(CASES[0], paths)
+        check("shadow 下挂 pipeline 标记", tagged.get("pipeline") == "shadow", tagged.get("pipeline"))
+        pipeline.set_mode(paths, "legacy")
+        check("切回 legacy 后不再挂", "pipeline" not in pipeline.decorate(CASES[0], paths))
+
+        # ⑤ 与黄金基线比（第一次建立）。基线只存**每组输出的短哈希**：
+        #    要的是"变了没变"，不是"存一份全文"（对面要求基线几百字节、进仓库）。
+        import hashlib
+
+        def digest(obj):
+            blob = json.dumps(obj, ensure_ascii=False, sort_keys=True)
+            return hashlib.sha256(blob.encode("utf-8")).hexdigest()[:16]
+
+        snapshot = {"version": 1, "digests": [digest(item["out"]) for item in actual]}
+        blob = json.dumps(snapshot, ensure_ascii=False, sort_keys=True, indent=1)
+        os.makedirs(TMP_DIR, exist_ok=True)
         if not os.path.isfile(GOLDEN):
-            io.open(GOLDEN, "w", encoding="utf-8", newline="\n").write(blob)
-            print("  （建立黄金基线：%s）" % os.path.relpath(GOLDEN, HERE))
+            io.open(GOLDEN, "w", encoding="utf-8", newline="\n").write(blob + "\n")
+            print("  （建立黄金基线：%s，%d 字节）" % (os.path.basename(GOLDEN), len(blob)))
             check("黄金基线已建立", True)
         else:
-            golden = io.open(GOLDEN, encoding="utf-8").read()
-            check("与黄金基线逐字节一致", golden == blob,
-                  "大小 %d vs %d" % (len(golden), len(blob)))
+            golden = json.loads(io.open(GOLDEN, encoding="utf-8").read())
+            want = list(golden.get("digests") or [])
+            got = snapshot["digests"]
+            diffs = [i + 1 for i in range(min(len(want), len(got))) if want[i] != got[i]]
+            check("与黄金基线逐组一致", len(want) == len(got) and not diffs,
+                  "不一致的用例：%s（文件：%s）" % (diffs or "数量不同", GOLDEN))
     finally:
         shutil.rmtree(root, ignore_errors=True)
 
