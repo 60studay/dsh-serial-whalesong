@@ -220,6 +220,19 @@ class Session(object):
                     pass
             if text_out:
                 self.logger.append("RX", text_out)
+            # 任务 9 接线（对面 05:00：先接这个，纯旁路、失败绝不影响收发）
+            try:
+                from . import trend as trend_mod
+                if trend_mod.enabled(self.paths):
+                    numbers = trend_mod.extract_numbers(text_out)
+                    if numbers:
+                        trend_mod.push_columns(self.com, time.time() * 1000.0, numbers,
+                                               capacity=5000)
+            except Exception as exc:
+                try:
+                    self.logger.append("TREND", "push 失败：%s" % exc)
+                except Exception:
+                    pass
             _post_frame(self.com, command, text_out)
             self.last_use = time.time()
             return {

@@ -105,6 +105,55 @@ def _bucket(t0, items, agg):
             "mean": sum(values) / len(values), "min": min(values), "max": max(values)}
 
 
+def channel_for(com, index):
+    """一条报文里的第 index 个数值字段 -> 一条独立序列（`COM7#0`、`COM7#1`…）。
+
+    为什么按"列"分而不是按口分：`$M,-24,-15,1014` 里三个数说的是三件事，
+    混成一条序列会让趋势完全没意义（我在 04:40 那版只做了单序列）。
+    """
+    return "%s#%d" % (str(com or ""), int(index))
+
+
+def push_columns(com, ts, numbers, capacity=DEFAULT_CAPACITY):
+    """把一条报文里的数值列各 push 一次。返回 push 了几列。"""
+    count = 0
+    for index, value in enumerate(numbers or []):
+        try:
+            buffer_for(channel_for(com, index), capacity).push(ts, value)
+            count += 1
+        except Exception:
+            continue
+    return count
+
+
+def extract_numbers(text, limit=8):
+    """从一条报文里取数值（按出现顺序）。
+
+    只认"独立的数字"（前面不是字母数字），避免把 `CH12` 的 12 当成一个数 ——
+    虽然偶尔会误判，但趋势是粗粒度统计，容忍度比"统计层"高得多。
+    """
+    import re
+    if isinstance(text, (bytes, bytearray)):
+        text = bytes(text).decode("utf-8", "replace")
+    out = []
+    for match in re.finditer(r"(?<![A-Za-z0-9_.])-?\d+(?:\.\d+)?", str(text or "")):
+        try:
+            out.append(float(match.group(0)))
+        except ValueError:
+            continue
+        if len(out) >= limit:
+            break
+    return out
+
+
+def enabled(paths):
+    """trend 接线开关（默认关）。"""
+    from . import uiprefs
+    try:
+        return bool(uiprefs.read_prefs(paths).get("trend_enabled"))
+    except Exception:
+        return False
+
 def cost_ms(fn, *args, **kwargs):
     """给判据用：量一次调用的耗时。"""
     started = time.time()
