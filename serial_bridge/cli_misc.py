@@ -316,6 +316,56 @@ def cmd_raw(paths, args):
                 "max_error_ms": got["max_error_ms"], "text": text})
 
 
+def add_capture_parser(sub):
+    """注册 `bridge.py capture`（看/重启 capture 写者）。"""
+    cap = sub.add_parser("capture")
+    cap.add_argument("--action", default="status", choices=["status", "restart-writer"])
+    cap.add_argument("--channel", default="", help="通道（默认 COM 口名）")
+    return cap
+
+
+def cmd_capture(paths, args):
+    """capture 状态 / 重启写者。
+
+    为什么要"重启写者"：真正的 transact 跑在**持口的会话进程**里，
+    那个进程可能是 capture 代码上线之前起的 —— 它没有 set_root、也没有落盘钩子，
+    于是"模块能写、端到端不落盘"（对面 2026-11-16 23:05 实测）。
+    清掉 owner + 清掉该口的会话，下一次发送就会起一个带新代码的会话。
+    """
+    from . import capture as capture_mod
+
+    channel = str(getattr(args, "channel", "") or "").strip()
+    action = str(getattr(args, "action", "") or "status").strip().lower()
+    if action == "restart-writer":
+        removed = False
+        base = capture_mod.channel_dir(paths, channel) if channel else ""
+        if base:
+            owner = os.path.join(base, capture_mod.OWNER_NAME)
+            try:
+                os.remove(owner)
+                removed = True
+            except OSError:
+                pass
+        cleared = False
+        try:
+            from . import session as session_mod
+            session_mod.clear_session(paths, channel)
+            cleared = True
+        except Exception:
+            pass
+        return _ok({"action": "restart-writer", "channel": channel,
+                    "owner_removed": removed, "session_cleared": cleared,
+                    "note": "下一次发送会起一个带当前代码的会话"})
+    if not channel:
+        return _ok({"error": "需要 --channel（比如 COM7）"})
+    stats = capture_mod.stats(paths, channel)
+    writer = capture_mod.writer_pid(paths, channel)
+    return _ok({"action": "status", "channel": channel,
+                "enabled": stats["enabled"], "bytes_today": stats["raw_bytes"],
+                "chunks": stats["chunks"], "writer_pid": writer,
+                "sha256_head": stats["sha256_head"]})
+
+
 def cmd_pipeline(paths, args):
     """数据处理流水线的模式开关（G0）：get / set，热生效不用重启。"""
     from . import pipeline as pipeline_mod

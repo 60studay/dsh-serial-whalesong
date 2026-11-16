@@ -80,6 +80,18 @@ def _day_paths(paths, channel, ts=None):
     return os.path.join(base, stamp + ".raw"), os.path.join(base, stamp + ".idx")
 
 
+def writer_pid(paths, channel):
+    """当前写者 pid（没写过 / 文件不在 -> 0）。给 /status 和会话返回用。"""
+    base = channel_dir(paths, channel)
+    if not base:
+        return 0
+    try:
+        with open(os.path.join(base, OWNER_NAME), encoding="utf-8-sig") as handle:
+            return int((json.load(handle) or {}).get("pid") or 0)
+    except (OSError, ValueError):
+        return 0
+
+
 def _pid_alive(pid):
     """进程还在吗（Windows：OpenProcess；不要用 os.kill(pid,0)，那会杀进程）。"""
     try:

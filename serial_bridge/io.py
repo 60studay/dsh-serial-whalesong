@@ -391,6 +391,7 @@ def _transact_impl(cfg, device, payload, baud=None, raw_bytes=None):
     if ser is None:
         ser = _open_with_retry(cfg, device, baud, may_yield=True)
     keep_ok = False
+    out = b""          # 失败路径也要落盘（对面 23:05 ③）：先占位，finally 里统一写
     try:
         ser.reset_input_buffer()
         if raw_bytes is not None:
@@ -435,12 +436,6 @@ def _transact_impl(cfg, device, payload, baud=None, raw_bytes=None):
                         again_text = _decode_rx(cfg, again)
                         out = again if any(m in again_text for m in markers) else out + again
         keep_ok = True          # 这一条收发正常，句柄值得保活
-        # 任务 1：把**原始回显字节**落盘（默认关；关着时这里就是一个 if）
-        try:
-            from . import capture as capture_mod
-            capture_mod.record(None, cfg.get("_capture_channel") or device, out)
-        except Exception:
-            pass                # capture 挂了也绝不影响一次收发
         return {
             "tx": str(payload),
             "rx_bytes": out,
@@ -464,6 +459,14 @@ def _transact_impl(cfg, device, payload, baud=None, raw_bytes=None):
             detail=str(exc),
         )
     finally:
+        # 任务 1（三次修正）：原始字节落盘放在 finally —— **失败/无响应也要留**
+        # （法医场景最需要"它到底回了什么"）。关着 capture 或无字节时只是一个 if。
+        try:
+            if out:
+                from . import capture as capture_mod
+                capture_mod.record(None, cfg.get("_capture_channel") or device, out)
+        except Exception:
+            pass
         _flush_tx(ser)
         # 收尾：开了保活的调用方（页面轻模式）把句柄交给看门狗，
         # 其余调用方照旧立刻关 —— 「3 秒内放开」靠看门狗保证。
