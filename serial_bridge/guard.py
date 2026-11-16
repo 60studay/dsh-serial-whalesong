@@ -300,6 +300,10 @@ def tick(runtime_root, scene=""):
     # ── ② 值守中：补偿注入 ──────────────────────────────────────────────
     if not wake_on_notes_enabled(runtime_root):
         return {"did": "switch-off"}
+    # 我正在某趟 serial_wait 里等 -> 那句话会从 wait 的返回值进来，别再补投一遍
+    # （2026-11-16 13:11 实测：wait 和补投同时拿到同一句，用户看到重复的两条）
+    if ai_is_waiting(runtime_root):
+        return {"did": "ai-waiting"}
     scene_name = str(scene or data.get("scene") or "")
     target = ""
     running = None

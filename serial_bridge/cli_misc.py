@@ -140,16 +140,23 @@ def cmd_wait(paths, args):
             rows = notes_mod.listing(root, scene.name, since=0)
             since = max([int(r.get("seq") or 0) for r in rows] or [0])
 
-    # 2026-11-15（照 QQ 机器人）：等待期间写心跳，页面看到就不再注入
-    try:
-        import json as _json
-        from pathlib import Path as _P
+    # 2026-11-15（照 QQ 机器人）：等待期间写心跳，页面/补投看到就不再注入。
+    # 2026-11-16：必须**在等的过程中续写**，否则超过 25 秒心跳就过期，
+    # 补投会在我还在等的时候把同一句再塞一遍（13:11 实测的重复投递就是这么来的）。
+    def _write_hb():
+        try:
+            import json as _json
+            from pathlib import Path as _P
 
-        _hb = _P(root) / "state" / "awaiting-ai.json"
-        _hb.parent.mkdir(parents=True, exist_ok=True)
-        _hb.write_text(_json.dumps({"at": _time.time(), "scene": scene.name}), encoding="utf-8")
-    except Exception:
-        pass
+            _hb = _P(root) / "state" / "awaiting-ai.json"
+            _hb.parent.mkdir(parents=True, exist_ok=True)
+            _hb.write_text(_json.dumps({"at": _time.time(), "scene": scene.name}),
+                           encoding="utf-8")
+        except Exception:
+            pass
+
+    _write_hb()
+    hb_at = _time.time()
 
     started = _time.time()
     deadline = started + timeout_ms / 1000.0
@@ -170,6 +177,9 @@ def cmd_wait(paths, args):
                         "waited_ms": int((_time.time() - started) * 1000),
                         "scene": scene.name,
                         "hint": "值守已结束（用户结束 / 到点 / 界面没了），可以收尾了"})
+        if _time.time() - hb_at > 5.0:
+            _write_hb()
+            hb_at = _time.time()
         rows = notes_mod.listing(root, scene.name, since=since)
         fresh = [r for r in rows
                  if str(r.get("actor")) == "human" and str(r.get("target")) == "ai"]
