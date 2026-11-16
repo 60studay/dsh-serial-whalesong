@@ -228,11 +228,12 @@ class Session(object):
                     if numbers:
                         trend_mod.push_columns(self.com, time.time() * 1000.0, numbers,
                                                capacity=5000)
-                        # 06:20：短命会话也要留痕 —— 把已闭合的桶立刻落盘
+                        # 06:20/07:00：短命会话也要留痕 —— 连"当前未闭合的桶"一起写，
+                        # 否则发一条命令就退出的场景永远等不到桶闭合（趋势查不到）
                         for index in range(len(numbers)):
                             trend_mod.flush_buckets(
                                 self.paths, trend_mod.channel_for(self.com, index),
-                                bucket_ms=1000)
+                                bucket_ms=1000, include_open=True)
             except Exception as exc:
                 try:
                     self.logger.append("TREND", "push 失败：%s" % exc)

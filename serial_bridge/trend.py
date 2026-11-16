@@ -196,8 +196,12 @@ def _snap_path(paths, channel, day=None):
     return os.path.join(_snap_dir(paths), "%s-%s.jsonl" % (safe, stamp))
 
 
-def flush_buckets(paths, channel, bucket_ms=1000, agg="mean", keep_since_ms=0):
-    """把**已闭合**的桶追加到快照文件（同一 t0 不重复写）。"""
+def flush_buckets(paths, channel, bucket_ms=1000, agg="mean", include_open=False):
+    """把桶追加到快照文件（同一 t0 不重复写）。
+
+    include_open=True 时**连当前未闭合的桶也写**：直连进程发完一条命令就退出，
+    等不到桶闭合，不写它就永远没有数据（对面 07:00 判据 1：只发一条也要能查到）。
+    """
     import json
     import os
     try:
@@ -209,8 +213,11 @@ def flush_buckets(paths, channel, bucket_ms=1000, agg="mean", keep_since_ms=0):
         rows = buckets(channel, bucket_ms, agg)
         if not rows:
             return 0
-        last_ts = points[-1][0]
-        closed = [r for r in rows if r["t0"] + bucket_ms <= last_ts]
+        if include_open:
+            closed = rows
+        else:
+            last_ts = points[-1][0]
+            closed = [r for r in rows if r["t0"] + bucket_ms <= last_ts]
         if not closed:
             return 0
         already = _FLUSHED.get(key, set())

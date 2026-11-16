@@ -19,7 +19,7 @@ import threading
 import time
 
 from .errors import BridgeError
-from .capture import record_result as capture_result
+from .hooks import after_result as capture_result
 from .locking import port_lock
 from .ports import resolve_port
 from .transport import create_transport
