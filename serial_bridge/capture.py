@@ -77,6 +77,29 @@ def log_call(paths, channel, size, result, detail=""):
         pass
 
 
+def record_result(cfg, device, result):
+    """把一次收发的结果落盘（io 层三个公开入口都调它）。
+
+    io.py 已经 720 行撞结构守卫，所以这段逻辑放这里，那边只留一行调用。
+    兼容"会话/网页只返回文本没有 rx_bytes"的情况；
+    拿不到字节也记一笔 no-bytes，好让 `capture --action debug` 看出被调用过。
+    """
+    try:
+        result = result or {}
+        raw = result.get("rx_bytes")
+        if not raw:
+            text = result.get("rx_text") or result.get("response") or ""
+            if text:
+                raw = str(text).encode("utf-8", "replace")
+        channel = (cfg or {}).get("_capture_channel") or device
+        if not raw:
+            log_call(None, channel, 0, "no-bytes")
+            return 0
+        return record(None, channel, raw)
+    except Exception:
+        return 0
+
+
 def debug(paths, limit=10):
     """最近 N 条 record 调用（含被拒原因）。"""
     root = _root(paths)
@@ -239,7 +262,10 @@ def record(paths, channel, data, ts=None):
         return 0
     try:
         if not enabled(paths):
-            log_call(paths, channel, size, "off")
+            # 关着时**不建目录**（判据：关掉 capture 不该在磁盘上留下任何东西），
+            # 只有目录已经存在时才记一笔，方便 debug 看到"被调用但开关是关的"。
+            if os.path.isdir(_root(paths)):
+                log_call(paths, channel, size, "off")
             return 0
         if _claim_writer(paths, channel) != "writer":
             log_call(paths, channel, size, "reader", "owner is another live pid")
