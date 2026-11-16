@@ -18,6 +18,19 @@ from ..transport import describe_transport as transport_describe
 from .. import io as serial_io
 
 
+def _capture_status(paths, channel):
+    """capture 一行状态：开没开、谁在写、今天写了多少（给 /status 和页面用）。"""
+    try:
+        from .. import capture as capture_mod
+        stats = capture_mod.stats(paths, channel)
+        return {"enabled": bool(stats.get("enabled")), "channel": str(channel),
+                "writer_pid": capture_mod.writer_pid(paths, channel),
+                "bytes_today": int(stats.get("raw_bytes") or 0),
+                "chunks": int(stats.get("chunks") or 0)}
+    except Exception:
+        return {"enabled": False, "channel": str(channel), "writer_pid": 0, "bytes_today": 0}
+
+
 def _notes_last_read_at(paths):
     try:
         from .. import notes
@@ -96,8 +109,10 @@ class StatusMixin(object):
             "scene": self.scene.name,
             "mode": self.mode,
             "control": current.get("state"),
-        # 11:50 第 8 件：AI 上次读留言的时间（工作区级，不按场景分）
-        "notes_last_read_at": _notes_last_read_at(self.paths),
+            # 11:50 第 8 件：AI 上次读留言的时间（工作区级，不按场景分）
+            "notes_last_read_at": _notes_last_read_at(self.paths),
+            # 任务 1（对面 23:50 ③）：capture 状态要能一眼看见 —— 谁在写、今天写了多少
+            "capture": _capture_status(self.paths, self.scene.name),
             "control_since": current.get("since"),
             "watch": watch_cfg,
             "bauds": BAUD_CHOICES,
@@ -148,6 +163,8 @@ class StatusMixin(object):
             resolved = self.current_device()
             data["resolved"] = resolved
             data["port"] = resolved["device"]
+            # capture 按**通道=串口**记（不是场景名）：这里已有解析后的 device，覆盖前面那份
+            data["capture"] = _capture_status(self.paths, resolved["device"])
             # 这个口是"我选的"还是"config匹配出来的"——页面上要能看出来（1.18）
             data["port_source"] = "override" if self.override_com else "auto"
             data["port_unresolved"] = False

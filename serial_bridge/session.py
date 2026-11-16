@@ -209,6 +209,15 @@ class Session(object):
                     else:
                         time.sleep(0.01)
             text_out = raw.decode("utf-8", errors="replace")
+            # 任务 1：会话进程才是真正持口收发的那一层，落盘钩子必须在这里
+            # （2026-11-16 实测：CLI send 走的就是这条，io.transact 根本没被调用）
+            if raw:
+                try:
+                    from . import capture as capture_mod
+                    capture_mod.set_root(self.paths.get("runtime_root"))
+                    capture_mod.record(None, self.com, raw)
+                except Exception:
+                    pass
             if text_out:
                 self.logger.append("RX", text_out)
             _post_frame(self.com, command, text_out)
