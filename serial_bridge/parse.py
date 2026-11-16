@@ -44,6 +44,20 @@ def strip_echo(data, sent):
     return data
 
 
+def _degrade(kind, **extra):
+    """可诊断的降级信息（对面 03:25 B）：不许只有一句原因词。
+
+    带 offset（失败位置）、expect/got（期望 vs 实际）、head_hex（现场前 32 字节）。
+    """
+    row = {"kind": str(kind)}
+    row.update({k: v for k, v in extra.items() if v is not None})
+    return row
+
+
+def _head_hex(data, n=32):
+    return bytes(data or b"")[:n].hex(" ")
+
+
 def _rec(data, **extra):
     row = {"raw": data, "len": len(data)}
     row.update(extra)
@@ -153,7 +167,7 @@ def split_crc(buf, header=b"", len_bytes=1, crc_after_payload=True,
         pos = end
 
 
-def parse_stream(buf, plan=None, sent=b""):
+def parse_stream(buf, plan=None, sent=b"", rest_since_ts=0.0, now_ts=0.0, rest_limit=8192):
     """把一段字节解析成记录。
 
     plan（dict）：
@@ -165,19 +179,27 @@ def parse_stream(buf, plan=None, sent=b""):
         big_endian  长度字节序
         max_payload 单帧上限（防"长度字段被噪声搞成 60000"）
     返回：
-        {"records":[...], "rest":b"", "resync":n, "degraded":"", "mode":...}
+        {"records":[...], "rest":b"", "rest_since_ts":ts, "resync":n,
+         "degraded":{...} 或 None, "degraded_kind":str, "mode":...}
+
+    对面 03:25 的两条硬约束：
+        ① rest 有上限（默认 8 KB）+ 带起点时间戳；超限丢弃并标 rest_overflow，
+           丢掉的字节交回调用方落盘（数据可以不解，但不能消失）
+        ② degraded 必须可诊断（offset / expect / got / head_hex / mode_tried）
     """
     plan = dict(plan or {})
     mode = str(plan.get("mode") or "lines").strip().lower()
     data = strip_echo(bytes(buf or b""), sent)
-    out = {"records": [], "rest": b"", "resync": 0, "degraded": "", "mode": mode}
+    out = {"records": [], "rest": b"", "rest_since_ts": float(rest_since_ts or 0.0),
+           "resync": 0, "degraded": None, "degraded_kind": "", "mode": mode}
     try:
         if mode == "lines":
             rows, rest = split_lines(data, plan.get("sep") or DEFAULT_SEP)
         elif mode == "fixed":
             rows, rest = split_fixed(data, plan.get("size"))
             if not plan.get("size"):
-                out["degraded"] = "no-size"
+                out["degraded"] = _degrade("no-size", mode_tried=[mode],
+                                           head_hex=_head_hex(data))
         elif mode == "length_prefix":
             rows, rest, out["resync"] = split_length_prefix(
                 data, plan.get("header") or b"", plan.get("len_bytes") or 1,
@@ -190,21 +212,43 @@ def parse_stream(buf, plan=None, sent=b""):
             rows, rest = ([_rec(data)] if data else []), b""
         else:
             rows, rest = [], data
-            out["degraded"] = "unknown-mode"
+            out["degraded"] = _degrade("unknown-mode", mode_tried=[mode],
+                                       head_hex=_head_hex(data))
     except Exception as exc:                     # 解析永远不该把上层打挂
         rows, rest = [], data
-        out["degraded"] = "exception:%s" % type(exc).__name__
+        out["degraded"] = _degrade("exception", detail=type(exc).__name__,
+                                   head_hex=_head_hex(data), mode_tried=[mode])
+    # ① rest 上限：凑不齐的半个包不能无限长
+    if rest and len(rest) > int(rest_limit or 8192):
+        out["overflow_bytes"] = rest       # 交回调用方落盘（不许悄悄丢）
+        rest = b""
+        out["degraded"] = _degrade("rest_overflow", bytes=len(out["overflow_bytes"]),
+                                   limit=int(rest_limit or 8192),
+                                   head_hex=_head_hex(out["overflow_bytes"]),
+                                   mode_tried=[mode])
     out["records"] = rows
     out["rest"] = rest
-    if out["resync"]:
-        out["degraded"] = out["degraded"] or "resync"
+    if not out["rest"]:
+        out["rest_since_ts"] = 0.0
+    elif not out["rest_since_ts"]:
+        out["rest_since_ts"] = float(now_ts or 0.0)
+    if out["resync"] and not out["degraded"]:
+        # resync 也要带现场：从哪一段开始重找的
+        out["degraded"] = _degrade("resync", count=int(out["resync"]),
+                                   expect="frame header",
+                                   head_hex=_head_hex(data), mode_tried=[mode])
+    out["degraded_kind"] = (out["degraded"] or {}).get("kind") or ""
     return out
 
 
-def parse_text_fields(record_text, fields=None):
-    """把一条文本记录按"名字=值"或 CSV 拆成字段（统计层用）。
+def parse_text_fields(record_text, fields=None, positional=None):
+    """把一条文本记录拆成字段（统计层用）。
 
-    缺失字段返回 absent（**不填 0**，统计时分母要减掉它）。
+    两种方式都要有（对面 03:25 顺手提的那条）：
+        fields     按名字：`T=100` / `T:100`
+        positional 按位置：`$P,35,0,-1` -> positional=("P", "yaw", "pitch", "roll")
+                   第一列当标签，后面按 index 取；标签可以写成 "$P" 或 "P"
+    缺失字段返回 None（**不填 0**，统计时分母要减掉它）。
     """
     if isinstance(record_text, bytes):
         record_text = record_text.decode("utf-8", "replace")
@@ -216,4 +260,16 @@ def parse_text_fields(record_text, fields=None):
             continue
         match = re.search(r"\(?\b%s\b\)?\s*[=:]\s*(-?\d+(?:\.\d+)?)" % re.escape(key), text)
         out[key] = float(match.group(1)) if match else None
+    if positional:
+        line = text.splitlines()[0] if text else ""
+        parts = [p.strip() for p in line.split(",")] if "," in line else line.split()
+        for index, key in enumerate(positional):
+            name = key if isinstance(key, str) else str(key.get("key") or "")
+            if not name or index >= len(parts):
+                out[name] = None
+                continue
+            try:
+                out[name] = float(parts[index])
+            except ValueError:
+                out[name] = None      # 第一列常常是标签（$P），不是数值
     return out

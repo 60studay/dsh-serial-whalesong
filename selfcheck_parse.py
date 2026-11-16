@@ -78,11 +78,11 @@ def main():
     bad = b"\xaa\x55\x03xyz\x00"
     got = parse.parse_stream(bad, {"mode": "crc", "header": b"\xaa\x55"})
     check("⑨ 坏 CRC 不产出记录", got["records"] == [], got["records"])
-    check("⑨ 明说降级(resync)", got["degraded"] == "resync", got["degraded"])
+    check("⑨ 明说降级(resync)", got["degraded_kind"] == "resync", got["degraded"])
 
     # ⑩ 未知模式：明说降级
     got = parse.parse_stream(b"abc", {"mode": "nonsense"})
-    check("⑩ 未知模式降级", got["degraded"] == "unknown-mode", got["degraded"])
+    check("⑩ 未知模式降级", got["degraded_kind"] == "unknown-mode", got["degraded"])
 
     # ⑪ 缺字段不填 0
     fields = parse.parse_text_fields("P=329 T=-108", ["P", "nope"])
@@ -92,6 +92,33 @@ def main():
     # ⑫ 文本按名字取值
     fields = parse.parse_text_fields("STATE IDLE\nCH1 T=100 A=0 O=78 d=0", ["T", "O", "d"])
     check("⑫ 按名字取值", fields["T"] == 100.0 and fields["O"] == 78.0, fields)
+
+    # ⑬ 按位置取值（车底盘 $P,35,0,-1 这种纯位置格式）
+    pos = parse.parse_text_fields("$P,35,0,-1", positional=("tag", "yaw", "pitch", "roll"))
+    check("⑬ 按位置取值", pos["yaw"] == 35.0 and pos["roll"] == -1.0, pos)
+    check("⑬ 标签列不是数值 -> None", pos["tag"] is None, pos)
+
+    # ⑭ rest 上限：凑不齐的半个包不能无限长，且丢掉的字节要交回（不许消失）
+    #    用"定长 20000 但只来了 9000 字节"制造"永远凑不齐"
+    overflow = parse.parse_stream(b"x" * 9000, {"mode": "fixed", "size": 20000},
+                                  rest_limit=8192)
+    check("⑭ 超限标 rest_overflow", overflow["degraded_kind"] == "rest_overflow",
+          overflow["degraded"])
+    check("⑭ 丢掉的字节交回调用方", len(overflow.get("overflow_bytes") or b"") > 0,
+          len(overflow.get("overflow_bytes") or b""))
+    check("⑭ rest 清空", overflow["rest"] == b"")
+
+    # ⑮ rest 带起点时间戳
+    plan = {"mode": "crc", "header": b"\xaa\x55"}
+    half = parse.parse_stream(b"\xaa\x55\x03xy", plan, rest_since_ts=0.0, now_ts=1700000000.0)
+    check("⑮ rest 带起点 ts", half["rest_since_ts"] == 1700000000.0, half["rest_since_ts"])
+
+    # ⑯ degraded 必须可诊断（不许只有原因词）
+    for item in (parse.parse_stream(b"\xaa\x55\x03xyz\x00", plan),          # 坏 CRC
+                 parse.parse_stream(b"abc", {"mode": "nope"})):             # 未知模式
+        deg = item.get("degraded") or {}
+        check("⑯ 降级带 mode_tried 和 head_hex",
+              bool(deg.get("mode_tried")) and bool(deg.get("head_hex")), deg)
 
     print("=" * 70)
     print("PASS %d / FAIL %d" % (len(PASS), len(FAIL)))
