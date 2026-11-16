@@ -20,6 +20,26 @@ from .. import io as serial_io
 from .util import parse_hex as _parse_hex
 
 
+def _decorate_for_page(payload, server, raw_text):
+    """页面响应的展示层（G2 第二步）：processed 下把 rx_text 换成压缩视图。
+
+    对面 2026-11-17 09:40：CLI 通了、页面没通 —— 因为页面只在 web/serial.py 里组装响应，
+    那条路完全没经过 pipeline。**两条路必须给同一份**：response 和 rx_text 都放视图。
+    """
+    try:
+        from .. import pipeline
+        out = pipeline.decorate_safe(payload, server.paths, server.scene.name)
+        if isinstance(out, dict) and out.get("view"):
+            # 统一字段：视图同时放 response 与 rx_text（页面/工具读哪个都对）
+            out["response"] = out.get("response") or out["rx_text"]
+            out["rx_text"] = out.get("response")
+            if out.get("response_hex") == "":
+                out["rx_hex"] = ""
+        return out
+    except Exception:
+        return payload
+
+
 def _brief_error(exc):
     """BridgeError -> one short phrase (<=20 chars). Spec 6: body keeps the user's words."""
     kind = str(getattr(exc, "kind", "") or "")
@@ -227,13 +247,15 @@ class SerialMixin(object):
             # ⚠️ 这条 watch 分支在 resolved 赋值**之前**就 return 了（1.94 修复）：
             # 以前这里直接写 resolved["device"] → UnboundLocalError，
             # 页面（哪怕轻模式）一旦走到这条路径就报 internal。
-            return {"ok": True, "accepted": True, "mode": self.mode,
-                    "port": str((self.current_device() or {}).get("device") or ""),
-                    "port_source": "override" if (com or self.override_com) else "auto",
-                    "rx_text": text,
-            **({"warning": danger_warning} if danger_warning else {}),
-                    "rx_hex": " ".join("%02X" % b for b in raw),
-                    "bytes": len(raw), "empty": not raw}
+            # 页面这条路也要过同一个展示层（对面 2026-11-17 09:40：页面仍然没压）
+            return _decorate_for_page({
+                "ok": True, "accepted": True, "mode": self.mode,
+                "port": str((self.current_device() or {}).get("device") or ""),
+                "port_source": "override" if (com or self.override_com) else "auto",
+                "rx_text": text,
+                **({"warning": danger_warning} if danger_warning else {}),
+                "rx_hex": " ".join("%02X" % b for b in raw),
+                "bytes": len(raw), "empty": not raw}, self, text)
 
 
         # 1.45：本次调用的 com/baud 覆盖（不落盘）。
@@ -336,7 +358,7 @@ class SerialMixin(object):
                                   source if source != "web" else
                                   ("web" if from_page else "external"),
                                   str(resolved.get("device") or ""))
-        return {
+        return _decorate_for_page({
             "ok": True,
             "accepted": True,
             "mode": self.mode,
@@ -348,7 +370,7 @@ class SerialMixin(object):
             "bytes": result["bytes"],
             "elapsed_ms": result["elapsed_ms"],
             "note": resolved["note"],
-        }
+        }, self, result["rx_text"])
 
 
     def _maybe_check(self, text, source, raw_bytes=None):
