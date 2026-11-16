@@ -65,6 +65,16 @@ def main():
     times = [b["t0"] for b in got_big]
     check("⑦ 桶按时间升序", times == sorted(times), times[:5])
 
+    # ⑧ 05:40 新增：agg=first/min、since_ms、buffer_since、snapshot 只读
+    check("⑧ agg=first", trend.buckets("P", bucket_ms=600000, agg="first")[0]["value"] == 100.0,
+          trend.buckets("P", bucket_ms=600000, agg="first")[0]["value"])
+    check("⑧ agg=min", trend.buckets("P", bucket_ms=600000, agg="min")[0]["value"] == 100.0)
+    since = trend.buckets("P", bucket_ms=60000, since_ms=base + 100000)
+    check("⑧ since_ms 过滤", all(b["t0"] >= base + 60000 for b in since), [b["t0"] for b in since])
+    check("⑧ buffer_since 报起点", trend.buffer_for("P").since() == base, trend.buffer_for("P").since())
+    snap = trend.snapshot("P")
+    check("⑧ snapshot 只读快照带 since", snap["available"] and snap["since_ms"] == base, snap["since_ms"])
+
     trend.buffer_for("P").clear()
     print("=" * 70)
     print("PASS %d / FAIL %d" % (len(PASS), len(FAIL)))

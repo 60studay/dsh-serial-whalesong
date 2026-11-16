@@ -370,6 +370,50 @@ def cmd_capture(paths, args):
                 "sha256_head": stats["sha256_head"]})
 
 
+def add_trend_parser(sub):
+    """注册 `bridge.py trend`（任务 9 接线：查持口会话的热数据）。"""
+    tr = sub.add_parser("trend")
+    tr.add_argument("--channel", default="", help="通道（默认 COM 口名）")
+    tr.add_argument("--bucket-ms", type=int, default=60000)
+    tr.add_argument("--agg", default="mean", choices=["first", "last", "mean", "max", "min"])
+    tr.add_argument("--limit", type=int, default=0)
+    tr.add_argument("--since-ms", type=int, default=0)
+    return tr
+
+
+def cmd_trend(paths, args):
+    """查趋势：只有**持口会话进程**里才有热数据，所以转发给会话。
+
+    对面 2026-11-17 05:40 ②：会话没跑时返回 kind=no_session，
+    **不许返回空数组** —— 空数组会被读成"这段时间没数据"，实际是"没有进程在记"。
+    """
+    import json as _json
+    import urllib.parse
+    import urllib.request
+
+    from . import session as session_mod
+    from . import trend as trend_mod
+
+    channel = str(getattr(args, "channel", "") or "").strip()
+    info = session_mod.read_session(paths, channel) if channel else {}
+    url = str((info or {}).get("url") or "")
+    if not url:
+        return _ok({"kind": "no_session", "channel": channel,
+                    "hint": "趋势只在持口会话进程存活期间有效；更早的数据用 raw + stats 重算"})
+    query = "channel=%s&bucket_ms=%d&agg=%s&limit=%d&since_ms=%d" % (
+        urllib.parse.quote(channel or trend_mod.channel_for(channel or "COM", 0)),
+        int(getattr(args, "bucket_ms", 60000) or 60000),
+        str(getattr(args, "agg", "mean") or "mean"),
+        int(getattr(args, "limit", 0) or 0),
+        int(getattr(args, "since_ms", 0) or 0))
+    try:
+        with urllib.request.urlopen(url.rstrip("/") + "/trend?" + query, timeout=5) as resp:
+            return _ok(_json.loads(resp.read().decode("utf-8")))
+    except Exception as exc:
+        return _ok({"kind": "no_session", "channel": channel,
+                    "hint": "会话查不到（%s）；趋势只在会话存活期间有效" % str(exc)[:60]})
+
+
 def cmd_pipeline(paths, args):
     """数据处理流水线的模式开关（G0）：get / set，热生效不用重启。"""
     from . import pipeline as pipeline_mod

@@ -38,6 +38,13 @@ class Ring(object):
     def points(self):
         return list(self._buf)
 
+    def since(self):
+        """这份缓冲从什么时候开始有数据（ms）；空返回 0。
+
+        对面 2026-11-17 05:40 ①：必须能回答"我这 30 秒之前的数据在不在"。
+        """
+        return int(self._buf[0][0]) if self._buf else 0
+
     def clear(self):
         self._buf = []
 
@@ -63,13 +70,16 @@ def available(channel):
     return len(buffer_for(channel)) > 0
 
 
-def buckets(channel, bucket_ms=60000, agg="mean", limit=0):
-    """按桶聚合。返回 [{t0, t1, n, mean, min, max}]（每个桶都带时间戳）。
+def buckets(channel, bucket_ms=60000, agg="mean", limit=0, since_ms=0):
+    """按桶聚合。返回 [{t0, t1, n, value, mean, min, max}]（每个桶都带时间戳）。
 
-    agg: mean / last / max（last = 桶内最后一条，适合"当前值"类的量）
+    agg: first / last / mean / max / min（05:40 ③ 定的五个）
+    since_ms: 只看这个时刻之后的点（默认全看）
     """
     buf = buffer_for(channel)
     rows = buf.points()
+    if since_ms:
+        rows = [(ts, v) for ts, v in rows if ts >= int(since_ms)]
     if not rows:
         return []
     bucket_ms = max(1, int(bucket_ms or 60000))
@@ -96,8 +106,12 @@ def _bucket(t0, items, agg):
     values = [v for _, v in items]
     if agg == "last":
         pick = values[-1]
+    elif agg == "first":
+        pick = values[0]
     elif agg == "max":
         pick = max(values)
+    elif agg == "min":
+        pick = min(values)
     else:
         pick = sum(values) / len(values)
     return {"t0": int(t0), "t1": int(t0) + max(0, (items[-1][0] - items[0][0])),
@@ -153,6 +167,12 @@ def enabled(paths):
         return bool(uiprefs.read_prefs(paths).get("trend_enabled"))
     except Exception:
         return False
+
+def snapshot(channel):
+    """只读快照：拷一份点就放（05:40 ④：查询不许阻塞收发）。"""
+    buf = buffer_for(channel)
+    return {"points": buf.points(), "since_ms": buf.since(), "available": len(buf) > 0}
+
 
 def cost_ms(fn, *args, **kwargs):
     """给判据用：量一次调用的耗时。"""

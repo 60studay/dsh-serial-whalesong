@@ -301,6 +301,27 @@ class Session(object):
             def do_GET(self):
                 if self.path.startswith("/ping"):
                     self._json(200, {"ok": True, "seq": session.seq, "com": session.com})
+                elif self.path.startswith("/trend"):
+                    # 任务 9 接线（对面 2026-11-17 05:40 选 a：会话内查询热数据）
+                    try:
+                        from urllib.parse import urlparse, parse_qs
+                        from . import trend as trend_mod
+                        query = parse_qs(urlparse(self.path).query)
+                        channel = (query.get("channel") or [""])[0] or \
+                            trend_mod.channel_for(session.com, 0)
+                        bucket_ms = int((query.get("bucket_ms") or ["60000"])[0])
+                        agg = (query.get("agg") or ["mean"])[0]
+                        limit = int((query.get("limit") or ["0"])[0])
+                        since_ms = int((query.get("since_ms") or ["0"])[0])
+                        snap = trend_mod.snapshot(channel)
+                        rows = trend_mod.buckets(channel, bucket_ms, agg, limit, since_ms)
+                        self._json(200, {"ok": True, "kind": "trend", "channel": channel,
+                                         "buffer_since_ms": snap["since_ms"],
+                                         "available": snap["available"],
+                                         "buckets": rows})
+                    except Exception as exc:
+                        self._json(500, {"ok": False, "error": {"kind": "internal",
+                                                                "message": str(exc)[:120]}})
                 else:
                     self._json(404, {"ok": False})
 
