@@ -44,7 +44,59 @@ def set_root(runtime_root):
 def _paths(paths):
     if paths:
         return paths
-    return {"runtime_root": _DEFAULT_ROOT} if _DEFAULT_ROOT else None
+    if _DEFAULT_ROOT:
+        return {"runtime_root": _DEFAULT_ROOT}
+    # 兜底：持口进程（页面/会话）不一定会调 cli_base._paths()，但它是被 CLI 起的，
+    # 环境变量会继承下来。这条兜底让"老进程里也能落盘"（对面 23:50 要我先证明
+    # record 到底有没有被调用 —— 日志里能看到它用的是哪个根）。
+    env_root = (os.environ.get("SERIAL_BRIDGE_RUNTIME_DIR")
+                or (os.path.join(os.environ["SERIAL_BRIDGE_LOG_DIR"], ".runtime")
+                    if os.environ.get("SERIAL_BRIDGE_LOG_DIR") else ""))
+    return {"runtime_root": env_root} if env_root else None
+
+
+def log_call(paths, channel, size, result, detail=""):
+    """记一次 record 调用（最近 200 条），给 `capture --action debug` 看。
+
+    为什么要有：端到端不落盘时，第一件事是分清"没被调用"和"被调用了但被拒"，
+    否则只能在两个猜测之间来回试（这就是上一轮的状态）。
+    """
+    try:
+        root = _root(paths)
+        if not root:
+            return
+        path = os.path.join(root, "calls.jsonl")
+        os.makedirs(root, exist_ok=True)
+        row = {"at": int(time.time() * 1000), "pid": os.getpid(),
+               "channel": str(channel), "bytes": int(size), "result": str(result)}
+        if detail:
+            row["detail"] = str(detail)[:120]
+        with open(path, "a", encoding="utf-8", newline="\n") as handle:
+            handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+    except Exception:
+        pass
+
+
+def debug(paths, limit=10):
+    """最近 N 条 record 调用（含被拒原因）。"""
+    root = _root(paths)
+    if not root:
+        return []
+    path = os.path.join(root, "calls.jsonl")
+    rows = []
+    try:
+        with open(path, encoding="utf-8-sig") as handle:
+            for line in handle:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    rows.append(json.loads(line))
+                except ValueError:
+                    continue
+    except OSError:
+        return []
+    return rows[-int(limit or 10):]
 
 
 def _root(paths):
@@ -173,16 +225,24 @@ class _Lock:
 
 
 def record(paths, channel, data, ts=None):
-    """把一段原始字节追加进 capture。返回写入字节数；关着/只读/出错都返回 0。"""
+    """把一段原始字节追加进 capture。返回写入字节数；关着/只读/出错都返回 0。
+
+    每次调用都会在 `capture/calls.jsonl` 记一行（含被拒原因），
+    端到端不落盘时先用 `capture --action debug` 分清"没被调用"还是"被拒"。
+    """
+    size = len(data or b"")
     if not data:
         return 0
     paths = _paths(paths)
     if not paths:
+        log_call(None, channel, size, "no-root")
         return 0
     try:
         if not enabled(paths):
+            log_call(paths, channel, size, "off")
             return 0
         if _claim_writer(paths, channel) != "writer":
+            log_call(paths, channel, size, "reader", "owner is another live pid")
             return 0
         stamp = float(ts or time.time())
         raw_path, idx_path = _day_paths(paths, channel, stamp)
@@ -201,8 +261,10 @@ def record(paths, channel, data, ts=None):
                 # 索引用**逗号纯文本**而不是 JSON：3 万行时 json.loads 要 ~80ms，
                 # 这一行只有三个整数，split 一下就行（判据要求 <100ms）。
                 handle.write("%d,%d,%d\n" % (offset, len(payload), int(stamp * 1000)))
+        log_call(paths, channel, size, "written")
         return len(payload)
-    except Exception:
+    except Exception as exc:
+        log_call(paths, channel, size, "error", repr(exc))
         return 0
 
 

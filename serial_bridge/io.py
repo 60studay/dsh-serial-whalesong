@@ -459,14 +459,6 @@ def _transact_impl(cfg, device, payload, baud=None, raw_bytes=None):
             detail=str(exc),
         )
     finally:
-        # 任务 1（三次修正）：原始字节落盘放在 finally —— **失败/无响应也要留**
-        # （法医场景最需要"它到底回了什么"）。关着 capture 或无字节时只是一个 if。
-        try:
-            if out:
-                from . import capture as capture_mod
-                capture_mod.record(None, cfg.get("_capture_channel") or device, out)
-        except Exception:
-            pass
         _flush_tx(ser)
         # 收尾：开了保活的调用方（页面轻模式）把句柄交给看门狗，
         # 其余调用方照旧立刻关 —— 「3 秒内放开」靠看门狗保证。
@@ -630,7 +622,35 @@ def transact(cfg, device, payload, baud=None, raw_bytes=None):
     from .registry import for_cfg
     with for_cfg(cfg).acquire(device, scene=cfg.get("_scene") or "",
                               reason=cfg.get("_reason") or "other"):
-        return _transact_impl(cfg, device, payload, baud, raw_bytes)
+        result = _transact_impl(cfg, device, payload, baud, raw_bytes)
+    _capture_result(cfg, device, result)
+    return result
+
+
+def _capture_result(cfg, device, result):
+    """把这一条收到的原始字节落盘（任务 1）。
+
+    为什么放在**公开入口**而不是内部实现：内部有三个实现（transact / send_only /
+    drain），漏一个就会出现"某种发法不落盘"；入口只有三处，都在这里。
+    为什么能拿到根：capture 有 env 兜底（持口进程不一定调过 cli_base._paths()）。
+    """
+    try:
+        result = result or {}
+        raw = result.get("rx_bytes")
+        if not raw:
+            # 会话/网页那条路返回的是文本（response/rx_text），没有 rx_bytes。
+            # 先转成字节再落盘；拿不到也记一笔 no-bytes，好让 debug 看出"被调用了但没数据"。
+            text = result.get("rx_text") or result.get("response") or ""
+            if text:
+                raw = str(text).encode("utf-8", "replace")
+        from . import capture as capture_mod
+        channel = cfg.get("_capture_channel") or device
+        if not raw:
+            capture_mod.log_call(None, channel, 0, "no-bytes")
+            return
+        capture_mod.record(None, channel, raw)
+    except Exception:
+        pass
 
 
 def send_only(cfg, device, payload, baud=None, raw_bytes=None):
@@ -638,7 +658,9 @@ def send_only(cfg, device, payload, baud=None, raw_bytes=None):
     from .registry import for_cfg
     with for_cfg(cfg).acquire(device, scene=cfg.get("_scene") or "",
                               reason=cfg.get("_reason") or "other"):
-        return _send_only_impl(cfg, device, payload, baud, raw_bytes)
+        result = _send_only_impl(cfg, device, payload, baud, raw_bytes)
+    _capture_result(cfg, device, result)
+    return result
 
 
 def drain(cfg, device, duration_ms=400, baud=None):
@@ -648,7 +670,9 @@ def drain(cfg, device, duration_ms=400, baud=None):
     这正是"串包"的另一半。
     """
     with port_lock(cfg, device):
-        return _drain_impl(cfg, device, duration_ms, baud)
+        result = _drain_impl(cfg, device, duration_ms, baud)
+    _capture_result(cfg, device, result)
+    return result
 
 
 def _flush_tx(ser):

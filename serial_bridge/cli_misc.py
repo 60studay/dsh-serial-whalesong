@@ -319,7 +319,7 @@ def cmd_raw(paths, args):
 def add_capture_parser(sub):
     """注册 `bridge.py capture`（看/重启 capture 写者）。"""
     cap = sub.add_parser("capture")
-    cap.add_argument("--action", default="status", choices=["status", "restart-writer"])
+    cap.add_argument("--action", default="status", choices=["status", "debug", "restart-writer"])
     cap.add_argument("--channel", default="", help="通道（默认 COM 口名）")
     return cap
 
@@ -356,6 +356,10 @@ def cmd_capture(paths, args):
         return _ok({"action": "restart-writer", "channel": channel,
                     "owner_removed": removed, "session_cleared": cleared,
                     "note": "下一次发送会起一个带当前代码的会话"})
+    if action == "debug":
+        # 端到端不落盘时先看这个：最近 10 次 record 调用 + 被拒原因
+        return _ok({"action": "debug", "channel": channel,
+                    "calls": capture_mod.debug(paths, 10)})
     if not channel:
         return _ok({"error": "需要 --channel（比如 COM7）"})
     stats = capture_mod.stats(paths, channel)
