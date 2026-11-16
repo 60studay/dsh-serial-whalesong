@@ -231,9 +231,98 @@ class PortMixin(object):
             self.state.update(override_com=device)
         except Exception:
             pass
-        return {"ok": True, "port": device, "note": "已选 %s；下一次发送用它" % device}
+        resp = {"ok": True, "port": device, "note": "已选 %s；下一次发送用它" % device}
+        # 波特率提示（对面 2026-11-17 07:00 ③）：这个口上次用别的速率时提醒一句，
+        # **不自动改** —— 也可能只是临时接了别的板子。默认给两个选项，人选。
+        try:
+            hint = self.baud_hint(device)
+            if hint:
+                resp["baud_hint"] = hint
+                resp["note"] = ("%s 之前用 %d，当前场景是 %d —— 用哪个？"
+                                % (device, hint["last_baud"], hint["scene_baud"]))
+        except Exception:
+            pass
+        return resp
+
+    def remember_baud(self, device, baud):
+        """记"这个口这次连的是什么波特率"（下次换口时用来提示）。"""
+        import json
+        import os
+
+        device = str(device or "").strip().upper()
+        baud = int(baud or 0)
+        if not device or not baud:
+            return
+        path = os.path.join(self.paths.get("runtime_root") or "", "state", "port-bauds.json")
+        data = {}
+        try:
+            with open(path, encoding="utf-8-sig") as handle:
+                data = json.load(handle) or {}
+        except (OSError, ValueError):
+            data = {}
+        if not isinstance(data, dict):
+            data = {}
+        data[device] = baud
+        try:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            tmp = path + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as handle:
+                json.dump(data, handle, ensure_ascii=False)
+            os.replace(tmp, path)
+        except OSError:
+            pass
+
+    def baud_hint(self, device, requested_baud=0):
+        """这个口"上次用的波特率"和"这次要用的"不一致时返回提示（否则 None）。"""
+        import json
+        import os
+
+        from ..config import list_scenes
+        device = str(device or "").strip().upper()
+        scene_cfg = getattr(self.scene, "cfg", {}) or {}
+        scene_baud = int(scene_cfg.get("baud") or 0) or int(getattr(self.scene, "baud", 0) or 0)
+        if not device or not scene_baud:
+            return None
+        try:
+            path = os.path.join(self.paths.get("runtime_root") or "", "state", "port-history.json")
+            with open(path, encoding="utf-8-sig") as handle:
+                history = json.load(handle) or {}
+        except (OSError, ValueError):
+            return None
+        by_port = history.get("by_port") or {}
+        # 优先用"这个口上次实际连过的波特率"（我们自己记的），比"上次用它的场景"更准
+        # （2026-11-17：同一场景也可能换板子，场景波特率不能代表这个口）
+        recorded = 0
+        try:
+            path2 = os.path.join(self.paths.get("runtime_root") or "", "state", "port-bauds.json")
+            with open(path2, encoding="utf-8-sig") as handle:
+                recorded = int((json.load(handle) or {}).get(device) or 0)
+        except (OSError, ValueError):
+            recorded = 0
+        last_scene = str(by_port.get(device) or "").strip()
+        if not last_scene and not recorded:      # 完全没历史 -> 不猜（判据 3）
+            return None
+        last_baud = recorded
+        if not last_baud:
+            try:
+                for item in list_scenes(self.paths["common_config"], self.paths["protocol_root"]):
+                    if item.get("name") == last_scene:
+                        last_baud = int(item.get("baud") or 0)
+                        break
+            except Exception:
+                last_baud = 0
+        # 比的是"这次要用的速率"：给了 requested 就用它，否则用场景的
+        # （场景波特率不能代表这个口 —— 同一场景也可能临时换板子）
+        wanted = int(requested_baud or 0) or scene_baud
+        if not last_baud or last_baud == wanted:
+            return None
+        return {"port": device, "last_baud": last_baud, "scene_baud": wanted,
+                "last_scene": last_scene,
+                "options": [{"label": "用 %d（上次）" % last_baud, "baud": last_baud},
+                            {"label": "改成 %d（当前）" % wanted, "baud": wanted}]}
 
     def reconnect(self, com, baud):
+        # 选的口号**现在不存在**就不记（用户 22:5x："选不出来的问题不该锁死，要问人"）。
         # 选的口号**现在不存在**就不记（用户 22:5x："选不出来的问题不该锁死，要问人"）。
         # 以前这里先写 override 再回头看能不能解析 —— 写进去就"记住"了，用户只看到
         # "串口未解析出来"，根本不知道自己被锁在哪个口上。
@@ -271,12 +360,38 @@ class PortMixin(object):
         # 以前这里调 `_align_control_on_port()`，会把"这个口上最严格的控制权"套到当前场景，
         # 于是"只是换个口"就被动变成 human —— 用户说这条是描述有误时加的，属无用机制。
         # 现在：换口只管换口；控制权只有人自己点开关（或显式 /control）才变。
-        return {"ok": True,
+        resp = {"ok": True,
                 "port": self.current_device()["device"],
                 "baud": self.effective_cfg().get("baud"),
                 # 页面上据此显示"已锁定 COMx（重启后仍在）"
                 "override_com": self.override_com,
                 "override_baud": self.override_baud}
+        # 波特率提示（07:00 ③）：页面下拉框选了口但波特率还是场景值 -> 提示一句，
+        # **不自动改**；给两个按钮让人选（也可能只是临时接了别的板子）。
+        # 注意顺序：**先算提示，再记本次波特率** —— 反过来会把"上次的"覆盖成本次的，
+        # 提示永远不出现（2026-11-17 实测踩到）。
+        try:
+            # 用**这次请求的 baud** 比；resp["baud"] 是场景生效值，跟场景永远相等，
+            # 拿它比等于永远不提示（2026-11-17 实测踩到）
+            hint = self.baud_hint(resp["port"], int(baud or 0))
+            if hint:
+                resp["baud_hint"] = hint
+        except Exception:
+            pass
+        try:
+            self.remember_baud(resp["port"], int(baud or resp.get("baud") or 0))
+        except Exception:
+            pass
+        return resp
+        # 波特率提示（07:00 ③）：页面下拉框选了口但波特率还是场景值 -> 提示一句，
+        # **不自动改**；给两个按钮让人选（也可能只是临时接了别的板子）。
+        try:
+            hint = self.baud_hint(resp["port"])
+            if hint:
+                resp["baud_hint"] = hint
+        except Exception:
+            pass
+        return resp
 
 
     def _align_control_on_port(self):

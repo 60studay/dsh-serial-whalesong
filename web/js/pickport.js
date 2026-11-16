@@ -155,8 +155,38 @@ export function initPortPicker(opts) {
       }).then(function (data) {
         if (!data.ok) { pushEvent('bad', errLine(data.error)); return; }
         pushEvent('', '已重连 ' + data.port + ' @ ' + data.baud);
+        // 波特率提示（2026-11-17）：这个口上次用的是别的速率 -> 给两个按钮，不自动改
+        if (data.baud_hint) { showBaudHint(data.baud_hint); }
         tick();
       });
     });
   });
+
+  /* 波特率不一致：一行提示 + 两个按钮（[用上次] / [用场景]）。
+     选完就直接按那个波特率重连一次，然后提示消失。 */
+  function showBaudHint(hint) {
+    var box = $('autoReason');
+    if (!box) { pushEvent('', '提示：' + hint.port + ' 上次用 ' + hint.last_baud); return; }
+    box.className = 'hint';
+    box.textContent = hint.port + ' 之前用 ' + hint.last_baud +
+      '，当前场景是 ' + hint.scene_baud + ' —— 用哪个？ ';
+    (hint.options || []).forEach(function (option) {
+      var btn = document.createElement('button');
+      btn.className = 'ghost';
+      btn.textContent = option.label;
+      btn.style.marginLeft = '6px';
+      btn.addEventListener('click', function () {
+        post('/reconnect', { com: hint.port, baud: option.baud }).then(function (r) {
+          if (!r.ok) { pushEvent('bad', errLine(r.error)); return; }
+          pushEvent('', '已按 ' + option.baud + ' 重连 ' + hint.port);
+          box.className = 'hint ok';
+          box.textContent = '✓ ' + hint.port + ' @ ' + option.baud;
+          var sel = $('baudSelect');
+          if (sel) sel.value = String(option.baud);
+          tick();
+        });
+      });
+      box.appendChild(btn);
+    });
+  }
 }
