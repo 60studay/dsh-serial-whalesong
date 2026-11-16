@@ -395,23 +395,30 @@ def cmd_trend(paths, args):
     from . import trend as trend_mod
 
     channel = str(getattr(args, "channel", "") or "").strip()
+    bucket_ms = int(getattr(args, "bucket_ms", 60000) or 60000)
+    agg = str(getattr(args, "agg", "mean") or "mean")
+    limit = int(getattr(args, "limit", 0) or 0)
+    since_ms = int(getattr(args, "since_ms", 0) or 0)
     info = session_mod.read_session(paths, channel) if channel else {}
     url = str((info or {}).get("url") or "")
-    if not url:
-        return _ok({"kind": "no_session", "channel": channel,
-                    "hint": "趋势只在持口会话进程存活期间有效；更早的数据用 raw + stats 重算"})
-    query = "channel=%s&bucket_ms=%d&agg=%s&limit=%d&since_ms=%d" % (
-        urllib.parse.quote(channel or trend_mod.channel_for(channel or "COM", 0)),
-        int(getattr(args, "bucket_ms", 60000) or 60000),
-        str(getattr(args, "agg", "mean") or "mean"),
-        int(getattr(args, "limit", 0) or 0),
-        int(getattr(args, "since_ms", 0) or 0))
-    try:
-        with urllib.request.urlopen(url.rstrip("/") + "/trend?" + query, timeout=5) as resp:
-            return _ok(_json.loads(resp.read().decode("utf-8")))
-    except Exception as exc:
-        return _ok({"kind": "no_session", "channel": channel,
-                    "hint": "会话查不到（%s）；趋势只在会话存活期间有效" % str(exc)[:60]})
+    if url:
+        query = "channel=%s&bucket_ms=%d&agg=%s&limit=%d&since_ms=%d" % (
+            urllib.parse.quote(channel or trend_mod.channel_for(channel or "COM", 0)),
+            bucket_ms, agg, limit, since_ms)
+        try:
+            with urllib.request.urlopen(url.rstrip("/") + "/trend?" + query, timeout=5) as resp:
+                return _ok(_json.loads(resp.read().decode("utf-8")))
+        except Exception:
+            pass        # 会话查不到就退到快照文件（下面的兜底）
+    # 06:20 兜底：临时会话进程早退了，但快照文件里还有"刚才那段"
+    merged = trend_mod.query(paths, channel, bucket_ms, agg, limit, since_ms)
+    if not merged["buckets"]:
+        return _ok({"kind": "no_snapshot", "channel": channel,
+                    "hint": "这段没有任何趋势数据：既没有活着的会话，也没有快照文件。"
+                            "先发几条命令（trend_enabled=true）再来查"})
+    return _ok({"kind": "snapshot", "channel": channel, "source": merged["source"],
+                "snapshot_since_ms": merged["snapshot_since_ms"],
+                "buckets": merged["buckets"]})
 
 
 def cmd_pipeline(paths, args):

@@ -174,6 +174,133 @@ def snapshot(channel):
     return {"points": buf.points(), "since_ms": buf.since(), "available": len(buf) > 0}
 
 
+# ── 快照落盘（2026-11-17 06:20 对面实测的补丁）───────────────────────────────
+# 为什么需要：CLI 每次 send 起的是**临时会话进程**，发完就退，内存缓冲跟着没了
+# -> "趋势"在实际路径上根本查不到。所以除了内存，把**已闭合的桶**定期落到
+#    logs/.runtime/trend/<channel>-<date>.jsonl，查询时"内存 + 文件"合并。
+SNAP_DIR = "trend"
+SNAP_KEEP_DAYS = 3
+_FLUSHED = {}
+
+
+def _snap_dir(paths):
+    import os
+    return os.path.join(str(paths.get("runtime_root") or ""), SNAP_DIR)
+
+
+def _snap_path(paths, channel, day=None):
+    import os
+    import time as _t
+    stamp = day or _t.strftime("%Y-%m-%d")
+    safe = "".join(ch for ch in str(channel or "x") if ch not in '\\/:*?"<>| ')[:40] or "x"
+    return os.path.join(_snap_dir(paths), "%s-%s.jsonl" % (safe, stamp))
+
+
+def flush_buckets(paths, channel, bucket_ms=1000, agg="mean", keep_since_ms=0):
+    """把**已闭合**的桶追加到快照文件（同一 t0 不重复写）。"""
+    import json
+    import os
+    try:
+        key = str(channel)
+        buf = buffer_for(channel)
+        points = buf.points()
+        if not points:
+            return 0
+        rows = buckets(channel, bucket_ms, agg)
+        if not rows:
+            return 0
+        last_ts = points[-1][0]
+        closed = [r for r in rows if r["t0"] + bucket_ms <= last_ts]
+        if not closed:
+            return 0
+        already = _FLUSHED.get(key, set())
+        fresh = [r for r in closed if r["t0"] not in already]
+        if not fresh:
+            return 0
+        path = _snap_path(paths, channel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "a", encoding="utf-8", newline="\n") as handle:
+            for row in fresh:
+                handle.write(json.dumps({"t0": row["t0"], "t1": row["t1"], "n": row["n"],
+                                         "value": row["value"], "mean": row["mean"],
+                                         "min": row["min"], "max": row["max"]},
+                                        ensure_ascii=False) + "\n")
+        _FLUSHED.setdefault(key, set()).update(r["t0"] for r in fresh)
+        return len(fresh)
+    except Exception:
+        return 0
+
+
+def read_buckets(paths, channel, limit=600, day=None):
+    """从快照文件读桶（最近 limit 个，按 t0 升序）。"""
+    import json
+    try:
+        rows = []
+        with open(_snap_path(paths, channel, day), encoding="utf-8-sig") as handle:
+            for line in handle:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    rows.append(json.loads(line))
+                except ValueError:
+                    continue
+        rows.sort(key=lambda r: int(r.get("t0") or 0))
+        return rows[-int(limit or 600):]
+    except OSError:
+        return []
+
+
+def prune(paths, keep_days=SNAP_KEEP_DAYS):
+    """删掉超过 keep_days 的快照文件（趋势是摘要，不需要留很久）。"""
+    import os
+    import time as _t
+    removed = 0
+    try:
+        base = _snap_dir(paths)
+        cutoff = _t.time() - keep_days * 86400
+        for name in os.listdir(base):
+            full = os.path.join(base, name)
+            try:
+                if os.path.isfile(full) and os.path.getmtime(full) < cutoff:
+                    os.remove(full)
+                    removed += 1
+            except OSError:
+                continue
+    except OSError:
+        return 0
+    return removed
+
+
+def query(paths, channel, bucket_ms=60000, agg="mean", limit=0, since_ms=0):
+    """内存 + 快照文件合并查询（同一 t0 只留一份）。
+
+    返回 {"buckets": [...], "source": "memory+snapshot" | "memory" | "snapshot" | "",
+          "buffer_since_ms": ..., "snapshot_since_ms": ...}
+    """
+    memory = buckets(channel, bucket_ms, agg, limit, since_ms)
+    snap = read_buckets(paths, channel) if paths else []
+    if since_ms:
+        snap = [r for r in snap if int(r.get("t0") or 0) >= int(since_ms)]
+    merged = {int(r.get("t0") or 0): r for r in snap}
+    for row in memory:
+        merged[int(row.get("t0") or 0)] = row
+    rows = [merged[k] for k in sorted(merged)]
+    if limit:
+        rows = rows[-int(limit):]
+    if memory and snap:
+        source = "memory+snapshot"
+    elif memory:
+        source = "memory"
+    elif snap:
+        source = "snapshot"
+    else:
+        source = ""
+    return {"buckets": rows, "source": source,
+            "buffer_since_ms": buffer_for(channel).since(),
+            "snapshot_since_ms": int(snap[0].get("t0") or 0) if snap else 0}
+
+
 def cost_ms(fn, *args, **kwargs):
     """给判据用：量一次调用的耗时。"""
     started = time.time()

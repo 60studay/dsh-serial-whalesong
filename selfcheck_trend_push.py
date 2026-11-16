@@ -61,6 +61,25 @@ def main():
         trend.buffer_for("EMPTY#0", 10).clear()
         trend.push_columns("EMPTY", 1000, [], capacity=10)
         check("⑥ 空列表不产生序列", trend.available("EMPTY#0") is False)
+        # ⑦ 06:20 补丁：快照落盘 + 合并查询（临时会话退了也要能查到）
+        chan = trend.channel_for("SNAP", 0)
+        buf = trend.buffer_for(chan, 5000)
+        for i in range(60):
+            buf.push(1000 * (i + 1), i)          # 1 秒一个点，跨 60 个桶
+        flushed = trend.flush_buckets(paths, chan, bucket_ms=1000)
+        check("⑦ 闭合桶落盘", flushed >= 50, flushed)
+        check("⑦ 快照文件读得到", len(trend.read_buckets(paths, chan)) >= 50)
+        trend.buffer_for(chan, 5000).clear()     # 模拟"临时会话进程退了"
+        merged = trend.query(paths, chan, bucket_ms=1000)
+        check("⑦ 内存清了仍能查到（来自快照）", merged["source"] == "snapshot", merged["source"])
+        check("⑦ 合并结果带 t0/t1", "t0" in merged["buckets"][0], merged["buckets"][0])
+        trend.buffer_for(chan, 5000).push(61000, 99)
+        both = trend.query(paths, chan, bucket_ms=1000)
+        t0s = [int(r["t0"]) for r in both["buckets"]]
+        check("⑦ 内存+快照无重复桶", len(t0s) == len(set(t0s)), len(t0s) - len(set(t0s)))
+        empty = trend.query(paths, "NOPE#0", bucket_ms=1000)
+        check("⑦ 什么都没有 -> 空结果（CLI 翻成 no_snapshot）",
+              empty["buckets"] == [] and empty["source"] == "", empty["source"])
     finally:
         shutil.rmtree(root, ignore_errors=True)
         for name in list(trend._BUFFERS):

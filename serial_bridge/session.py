@@ -228,6 +228,11 @@ class Session(object):
                     if numbers:
                         trend_mod.push_columns(self.com, time.time() * 1000.0, numbers,
                                                capacity=5000)
+                        # 06:20：短命会话也要留痕 —— 把已闭合的桶立刻落盘
+                        for index in range(len(numbers)):
+                            trend_mod.flush_buckets(
+                                self.paths, trend_mod.channel_for(self.com, index),
+                                bucket_ms=1000)
             except Exception as exc:
                 try:
                     self.logger.append("TREND", "push 失败：%s" % exc)
@@ -314,11 +319,16 @@ class Session(object):
                         limit = int((query.get("limit") or ["0"])[0])
                         since_ms = int((query.get("since_ms") or ["0"])[0])
                         snap = trend_mod.snapshot(channel)
-                        rows = trend_mod.buckets(channel, bucket_ms, agg, limit, since_ms)
+                        # 06:20：把已闭合的桶落盘，跨进程也能查到
+                        trend_mod.flush_buckets(self.paths, channel, bucket_ms, agg)
+                        merged = trend_mod.query(self.paths, channel, bucket_ms, agg,
+                                                 limit, since_ms)
                         self._json(200, {"ok": True, "kind": "trend", "channel": channel,
                                          "buffer_since_ms": snap["since_ms"],
-                                         "available": snap["available"],
-                                         "buckets": rows})
+                                         "snapshot_since_ms": merged["snapshot_since_ms"],
+                                         "source": merged["source"],
+                                         "available": snap["available"] or bool(merged["buckets"]),
+                                         "buckets": merged["buckets"]})
                     except Exception as exc:
                         self._json(500, {"ok": False, "error": {"kind": "internal",
                                                                 "message": str(exc)[:120]}})
