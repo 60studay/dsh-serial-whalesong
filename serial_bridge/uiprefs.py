@@ -27,10 +27,15 @@ PREFS_NAME = "ui-prefs.json"
 # 想要安静的人可以在设置页关掉；关过之后这个文件里就是 False，永远优先于默认值。
 DEFAULTS = {"auto_open_browser": True, "human_hold_seconds": 3,
             "session_keep_ms": 3000,
-            "text_encoding": "auto"}
+            "text_encoding": "auto",
+            # 数据处理流水线模式（G0，2026-11-16）：legacy 是退路，processed 才省 token
+            "pipeline_mode": "legacy"}
 _BOOL_KEYS = frozenset(["auto_open_browser"])
 # 1.89：显示/发送的字符集。只认这三档（GB18030 归在 gbk 名下）
-_CHOICE_KEYS = {"text_encoding": ("auto", "utf-8", "gbk")}
+_CHOICE_KEYS = {"text_encoding": ("auto", "utf-8", "gbk"),
+                "pipeline_mode": ("legacy", "shadow", "processed")}
+# 场景级覆盖：`pipeline_mode.<场景名>`，白名单里放不下（场景名是用户建的），按前缀认
+_SCENE_PREFIXES = ("pipeline_mode.",)
 _INT_KEYS = frozenset(["human_hold_seconds", "session_keep_ms"])
 # 1.49：整数键的范围（越界明确报错，不静默夹紧 —— 用户要的是"能填数字"，不是"猜"
 _INT_RANGES = {"human_hold_seconds": (1, 120)}
@@ -78,6 +83,14 @@ def read_prefs(paths):
                 data[key] = number
             continue
         data[key] = _as_bool(raw[key], DEFAULTS[key])
+    # 场景级覆盖（pipeline_mode.<场景>）：值必须是三档之一，否则忽略
+    for key, value in raw.items():
+        text = str(key or "")
+        if not text.startswith(_SCENE_PREFIXES):
+            continue
+        picked = str(value or "").strip().lower()
+        if picked in _CHOICE_KEYS["pipeline_mode"]:
+            data[text] = picked
     return data
 
 
@@ -90,7 +103,8 @@ def write_prefs(paths, patch):
     if not isinstance(patch, dict) or not patch:
         raise BridgeError("config", "没给要改的字段。",
                           hint=["用 --set auto_open_browser=true 这种形式"])
-    unknown = [key for key in patch if key not in DEFAULTS]
+    unknown = [key for key in patch
+               if key not in DEFAULTS and not str(key).startswith(_SCENE_PREFIXES)]
     if unknown:
         raise BridgeError(
             "config",
@@ -107,6 +121,17 @@ def write_prefs(paths, patch):
                     "config",
                     "%s 只能是 %s，收到 %r" % (key, " / ".join(_CHOICE_KEYS[key]), value),
                     hint=["例如 --set text_encoding=gbk"],
+                )
+            merged[key] = picked
+            continue
+        if str(key).startswith(_SCENE_PREFIXES):
+            picked = str(value or "").strip().lower()
+            if picked not in _CHOICE_KEYS["pipeline_mode"]:
+                raise BridgeError(
+                    "config",
+                    "%s 只能是 %s，收到 %r"
+                    % (key, " / ".join(_CHOICE_KEYS["pipeline_mode"]), value),
+                    hint=["例如 --scene 车底盘 --mode processed"],
                 )
             merged[key] = picked
             continue

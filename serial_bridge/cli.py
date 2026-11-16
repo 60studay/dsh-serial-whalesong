@@ -268,9 +268,10 @@ def cmd_send(paths, args):
             "session_seq": int(result.get("seq") or 0),
             "note": "会话第 %d 条（端口保持打开）" % int(result.get("seq") or 0),
         }
-        if getattr(args, "no_wait", False):
-            data["submitted"] = True
-        return _ok(data)
+        if getattr(args, "no_wait", False): data["submitted"] = True
+        # 数据处理流水线（G0）：只挂模式标记，legacy 下输出逐字节不变
+        from . import pipeline as pipeline_mod
+        return _ok(pipeline_mod.decorate_safe(data, paths, scene.name))
 
     # 一级：管家在跑 → 走它（常驻连接，~几十毫秒）
     via_daemon = cli_forward._forward_to_daemon(paths, scene.name, args.command, actor,
@@ -615,8 +616,7 @@ def build_parser():
     send.add_argument("--idle", type=float, default=60.0, help="会话空闲多少秒释放（默认 60）")
     send.add_argument("--no-wait", action="store_true", help="发完立刻返回，不等回显（批量下命令用）")
 
-    wait = sub.add_parser("wait")
-    wait.add_argument("--scene", default="")
+    wait = sub.add_parser("wait"); wait.add_argument("--scene", default="")
     wait.add_argument("--timeout-ms", type=int, default=30000)
     guard = sub.add_parser("guard")
     guard.add_argument("--action", default="status", choices=["start", "stop", "status", "defer", "deferred", "clear-deferred", "tick"])
@@ -624,6 +624,7 @@ def build_parser():
     guard.add_argument("--scene", default="", help="留空 = 唯一的场景")
     guard.add_argument("--by", default="ai")
     guard.add_argument("--note", default="", help="defer：值守结束后要办的活")
+    cli_misc.add_pipeline_parser(sub)
     watch = sub.add_parser("watch")
     watch.add_argument("--scene", required=True)
     watch.add_argument("--action", default="status", choices=["start", "stop", "status"])
@@ -631,8 +632,7 @@ def build_parser():
 
     daemon = sub.add_parser("daemon")
     daemon.add_argument("--scene", required=True)
-    daemon.add_argument("--action", default="status",
-                        choices=["start", "stop", "status"])
+    daemon.add_argument("--action", default="status", choices=["start", "stop", "status"])
     daemon.add_argument("--port", type=int, default=0)
     daemon.add_argument("--idle", type=int, default=0, help="空闲多少秒自动退出")
 
@@ -665,6 +665,7 @@ def main(argv=None):
         "control": cli_query.cmd_control,
         "wait": cli_misc.cmd_wait,
         "guard": cli_misc.cmd_guard,
+        "pipeline": cli_misc.cmd_pipeline,
         "watch": cli_misc.cmd_watch,
         "web": cli_web.cmd_web,
         "daemon": cmd_daemon,

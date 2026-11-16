@@ -276,6 +276,29 @@ def cmd_guard(paths, args):
     return _ok({"action": "status", "guard": info})
 
 
+def add_pipeline_parser(sub):
+    """注册 `bridge.py pipeline`（G0 的模式开关）。放在这里是因为 cli.py 已到 710 行。"""
+    pipe = sub.add_parser("pipeline")
+    pipe.add_argument("--action", default="get", choices=["get", "set"])
+    pipe.add_argument("--mode", default="", choices=["", "legacy", "shadow", "processed"])
+    pipe.add_argument("--scene", default="", help="留空 = 全局")
+    return pipe
+
+
+def cmd_pipeline(paths, args):
+    """数据处理流水线的模式开关（G0）：get / set，热生效不用重启。"""
+    from . import pipeline as pipeline_mod
+
+    scene = str(getattr(args, "scene", "") or "")
+    action = str(getattr(args, "action", "") or "get").strip().lower()
+    if action == "set":
+        mode = pipeline_mod.set_mode(paths, getattr(args, "mode", ""), scene=scene)
+        return _ok({"action": "set", "mode": mode, "scene": scene,
+                    "modes": list(pipeline_mod.MODES)})
+    return _ok({"action": "get", "mode": pipeline_mod.get_mode(paths, scene),
+                "scene": scene, "modes": list(pipeline_mod.MODES)})
+
+
 def cmd_watch(paths, args):
     """监视/轮询的开关与运行时状态。
 

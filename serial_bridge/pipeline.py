@@ -1,0 +1,65 @@
+# -*- coding: utf-8 -*-
+"""数据处理流水线的模式开关（G0）。
+
+为什么先只做"开关 + 直通"：
+    对面 2026-11-16 的派工表要求 **G0 先立框架** —— 三种模式可热切换，
+    而 legacy 的输出必须与备份点 `before-calc-20261116` **逐字节一致**。
+    所以这一层现在**不改任何输出**：legacy 就是原样返回；
+    shadow / processed 也先走同一条路，等 1~13 号任务逐个落进来再分流。
+
+三个模式（约定，别随意加）：
+    legacy     原样返回（现在的行为；出错时的退路）
+    shadow     对 AI 仍返回 legacy，但后台多算一份摘要用于对照（验证期 ≤2 天）
+    processed  返回压缩后的摘要（省 token 的目标形态）
+
+存储：**只用 uiprefs 的偏好文件**（`pipeline_mode` / 场景级 `pipeline_mode.<场景>`）。
+为什么不自己读写 JSON：`selfcheck_prefs` 钉着"Python 侧只有 uiprefs.py 认这个文件名"，
+多一个文件读写方就等于多一处可能的格式竞争。
+"""
+from . import uiprefs
+
+MODES = ("legacy", "shadow", "processed")
+DEFAULT_MODE = "legacy"
+KEY = "pipeline_mode"
+
+
+def get_mode(paths, scene=""):
+    """当前模式：场景级覆盖优先，其次全局，最后默认 legacy。"""
+    name = str(scene or "").strip()
+    prefs = uiprefs.read_prefs(paths) or {}
+    if name:
+        scoped = str(prefs.get("%s.%s" % (KEY, name)) or "").strip()
+        if scoped in MODES:
+            return scoped
+    mode = str(prefs.get(KEY) or "").strip()
+    return mode if mode in MODES else DEFAULT_MODE
+
+
+def set_mode(paths, mode, scene=""):
+    """切模式（热生效，不用重启）。返回写入后的当前模式。"""
+    value = str(mode or "").strip()
+    if value not in MODES:
+        raise ValueError("mode 只能是 %s，收到 %r" % (" / ".join(MODES), mode))
+    name = str(scene or "").strip()
+    key = ("%s.%s" % (KEY, name)) if name else KEY
+    uiprefs.write_prefs(paths, {key: value})
+    return get_mode(paths, scene)
+
+
+def decorate(payload, paths, scene=""):
+    """给一次工具返回挂上"当前模式"，并在 legacy 之外预留分流点。
+
+    现在三种模式都**原样返回**（G0 的判据就是"legacy 逐字节不变"）。
+    processed / shadow 的真实分流在任务 5~8 落地后接到这里。
+    """
+    out = dict(payload or {})
+    out["pipeline"] = get_mode(paths, scene)
+    return out
+
+
+def decorate_safe(payload, paths, scene=""):
+    """给 cli 调用的薄包装：流水线本身出问题绝不能影响一次发送。"""
+    try:
+        return decorate(payload, paths, scene)
+    except Exception:
+        return payload
