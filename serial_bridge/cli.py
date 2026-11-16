@@ -74,18 +74,11 @@ def cmd_scene_enable(paths, args):
                 "all": scene_gate.enabled(paths["runtime_root"]),
                 "note": ("已开放，可以用它发命令了" if on else "已关闭")})
 
-def cmd_port_name(paths, args):
-    """给位置起名/改名，或列出（15:45 第 2 条）。"""
-    from . import port_names
-    location = str(getattr(args, "location", "") or "").strip()
-    name = str(getattr(args, "name", "") or "").strip()
-    if location:
-        port_names.rename(paths["runtime_root"], location, name)
-        return _ok({"location": location, "alias": name,
-                    "all": port_names.load(paths["runtime_root"])})
-    return _ok({"all": port_names.load(paths["runtime_root"])})
-
 def cmd_send(paths, args):
+    # 展示层（G2 第二步）：processed 换压缩视图；legacy 原样（_ok 返回退出码，必须在这里换）
+    from . import pipeline as _pm
+    _ok_send = lambda p: _ok(_pm.decorate_safe(p, paths, str(getattr(args, "scene", "") or "")))
+
     # 1.35：**场景可省**。只给 --com 时造一个临时场景，用完就丢 ——
     # 场景是"长期config"，不该是"入场券"（对面 14:30 的判据）。
     _where_location = cli_forward.resolve_where(paths, getattr(args, "where", ""))
@@ -124,7 +117,7 @@ def cmd_send(paths, args):
         from . import scene_gate
         scene_gate.require(paths["runtime_root"], scene.name)
     if cli_forward.maybe_rename_port(paths, args):
-        return _ok({"renamed": True})
+        return _ok_send({"renamed": True})
     cfg = dict(scene.cfg)
     # L1：让 registry 记下"这个口是谁在用、为什么用"
     cfg["_scene"] = scene.name
@@ -271,13 +264,13 @@ def cmd_send(paths, args):
         if getattr(args, "no_wait", False): data["submitted"] = True
         # 数据处理流水线（G0）：只挂模式标记，legacy 下输出逐字节不变
         from . import pipeline as pipeline_mod
-        return _ok(pipeline_mod.decorate_safe(data, paths, scene.name))
+        return _ok_send(pipeline_mod.decorate_safe(data, paths, scene.name))
 
     # 一级：管家在跑 → 走它（常驻连接，~几十毫秒）
     via_daemon = cli_forward._forward_to_daemon(paths, scene.name, args.command, actor,
                                     no_wait=bool(getattr(args, "no_wait", False)))
     if via_daemon is not None:
-        return _ok(cli_forward._require_reply(via_daemon, cfg))
+        return _ok_send(cli_forward._require_reply(via_daemon, cfg))
 
     # 二级：网页在跑时统一走它的 /send，这样用户能在页面上看到 AI 发了什么。
     forwarded = _forward_to_web(paths, scene.name, args.command, actor,
@@ -336,7 +329,7 @@ def cmd_send(paths, args):
                 state.remember_port(data["port"])
         except Exception:
             pass
-        return _ok(cli_forward._require_reply(data, cfg))
+        return _ok_send(cli_forward._require_reply(data, cfg))
 
     resolved = cli_forward.resolve_or_ask(paths, scene.name, cfg)
 
@@ -348,7 +341,7 @@ def cmd_send(paths, args):
         logger.append("TX", args.command, resolved.get("device", ""))
         state.update(port=resolved["device"], baud=int(cfg.get("baud") or 0),
                      scene=scene.name)
-        return _ok({
+        return _ok_send({
             "scene": scene.name,
             "command": args.command,
             "port": resolved["device"],
@@ -470,7 +463,7 @@ def cmd_send(paths, args):
         **({"reused_session": True} if result.get("reused_session") else {}),
         **({"new_session": True} if result.get("new_session") else {}),
     }
-    return _ok(cli_forward._require_reply(data, cfg))
+    return _ok_send(cli_forward._require_reply(data, cfg))
 
 def cmd_daemon(paths, args):
     _guard_stop(paths, args, "stop the daemon")   # 值守期间不许收尾
@@ -554,7 +547,7 @@ def build_parser():
     pname = sub.add_parser("port-name", help="给 USB 位置起名（别名），或列出已有别名")
     pname.add_argument("--location", default="")
     pname.add_argument("--name", default="")
-    pname.set_defaults(func=cmd_port_name)
+    pname.set_defaults(func=cli_misc.cmd_port_name)
 
     create = sub.add_parser("scene-create", help="新建一个场景（AI/用户都能用）")
     create.add_argument("--scene", required=True)
@@ -674,7 +667,7 @@ def main(argv=None):
         # 1.100 人机传话（绝不走串口）
         "say": cli_misc.cmd_say,
         "scene-enable": cmd_scene_enable,
-        "port-name": cmd_port_name,
+        "port-name": cli_misc.cmd_port_name,
         "scene-create": cli_misc.cmd_scene_create,
         "scene-update": cli_misc.cmd_scene_update,
         "scene-delete": cli_misc.cmd_scene_delete,

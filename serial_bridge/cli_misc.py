@@ -642,3 +642,15 @@ def cmd_scene_delete(paths, args):
         pass
     return _ok({"scene": name, "deleted": True, "trashed_to": dest,
                 "note": "放进 .trash，7 天后可手动清理"})
+
+
+def cmd_port_name(paths, args):
+    """给位置起名/改名，或列出（15:45 第 2 条）。"""
+    from . import port_names
+    location = str(getattr(args, "location", "") or "").strip()
+    name = str(getattr(args, "name", "") or "").strip()
+    if location:
+        port_names.rename(paths["runtime_root"], location, name)
+        return _ok({"location": location, "alias": name,
+                    "all": port_names.load(paths["runtime_root"])})
+    return _ok({"all": port_names.load(paths["runtime_root"])})
