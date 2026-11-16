@@ -395,6 +395,10 @@ def cmd_trend(paths, args):
     from . import trend as trend_mod
 
     channel = str(getattr(args, "channel", "") or "").strip()
+    # 列名规范化（2026-11-17 用户指出）：趋势按**列**存（COM10#0/#1/…），
+    # 但人/工具只会说"COM10"。不补后缀 -> 查出来永远是空，功能等于没做。
+    if channel and "#" not in channel:
+        channel = trend_mod.channel_for(channel, 0)
     bucket_ms = int(getattr(args, "bucket_ms", 60000) or 60000)
     agg = str(getattr(args, "agg", "mean") or "mean")
     limit = int(getattr(args, "limit", 0) or 0)

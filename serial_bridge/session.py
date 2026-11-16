@@ -315,6 +315,8 @@ class Session(object):
                         query = parse_qs(urlparse(self.path).query)
                         channel = (query.get("channel") or [""])[0] or \
                             trend_mod.channel_for(session.com, 0)
+                        if channel and "#" not in channel:      # 只给口号 -> 默认第 0 列
+                            channel = trend_mod.channel_for(channel, 0)
                         bucket_ms = int((query.get("bucket_ms") or ["60000"])[0])
                         agg = (query.get("agg") or ["mean"])[0]
                         limit = int((query.get("limit") or ["0"])[0])

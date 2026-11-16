@@ -58,7 +58,82 @@ def decorate(payload, paths, scene=""):
         return payload
     out = dict(payload or {})
     out["pipeline"] = mode
+    if mode == "processed":
+        return _to_processed(out, paths, scene)
+    if mode == "shadow":
+        _write_shadow(payload, paths, scene)
+        return out
     return out
+
+
+def _rows_from_text(text):
+    """把一段文本按行变成 window 需要的 records。"""
+    lines = [line for line in str(text or "").splitlines() if line.strip()]
+    return [{"raw": line.encode("utf-8")} for line in lines]
+
+
+def _to_processed(payload, paths, scene):
+    """processed：把 response/response_hex 换成 ≤600 字符的窗口视图。
+
+    关键：原始文本**不丢**——落在 logs/.runtime/window/ 里，payload 里给 raw_ref。
+    """
+    from . import window as window_mod
+
+    text = str(payload.get("response") or payload.get("rx_text") or "")
+    rows = _rows_from_text(text)
+    summary = {"frames": len(rows), "parsed": len(rows)}
+    # 预算：既守 600 上限，也守"至少压到 1/5"（短回包 600 就够不到 1/5）
+    budget = max(120, min(600, len(text) // 5))
+    view = window_mod.window(rows, summary, budget=budget)
+    raw_ref = ""
+    try:
+        import os
+        import time as _t
+        root = str(paths.get("runtime_root") or "")
+        if root:
+            folder = os.path.join(root, "window")
+            os.makedirs(folder, exist_ok=True)
+            name = "w-%d-%d.txt" % (int(_t.time() * 1000), os.getpid())
+            with open(os.path.join(folder, name), "w", encoding="utf-8",
+                      newline="") as handle:      # newline="" 否则 \r\n 会被写成 \r\r\n
+                handle.write(text)
+            raw_ref = os.path.join("window", name)
+    except Exception:
+        raw_ref = ""
+    out = dict(payload)
+    out["response"] = view["text"]
+    out["bytes"] = payload.get("bytes")
+    out["view"] = {"mode": view["mode"], "lossy": view["lossy"],
+                   "omitted": view["omitted"] or {}, "overflow": view.get("overflow") or ""}
+    if raw_ref:
+        out["raw_ref"] = raw_ref
+    return out
+
+
+def _write_shadow(payload, paths, scene):
+    """shadow：AI 收到的仍是 legacy，但把"压缩后会是什么样"记下来做对照。"""
+    try:
+        import json
+        import os
+        import time as _t
+        from . import window as window_mod
+
+        root = str(paths.get("runtime_root") or "")
+        if not root:
+            return
+        text = str(payload.get("response") or payload.get("rx_text") or "")
+        rows = _rows_from_text(text)
+        view = window_mod.window(rows, {"frames": len(rows), "parsed": len(rows)})
+        folder = os.path.join(root, "shadow")
+        os.makedirs(folder, exist_ok=True)
+        path = os.path.join(folder, _t.strftime("%Y-%m-%d") + ".jsonl")
+        with open(path, "a", encoding="utf-8", newline="\n") as handle:
+            handle.write(json.dumps({"at": int(_t.time() * 1000), "scene": str(scene or ""),
+                                     "legacy_len": len(text), "view_len": len(view["text"]),
+                                     "lossy": view["lossy"], "omitted": view["omitted"] or {},
+                                     "view": view["text"]}, ensure_ascii=False) + "\n")
+    except Exception:
+        pass
 
 
 def decorate_safe(payload, paths, scene=""):
