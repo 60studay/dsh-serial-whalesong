@@ -115,10 +115,13 @@ def ensure_page(runtime_root, scene="", reopen_window=False):
         alive = info is not None
         if alive and info and (info.get("url") if isinstance(info, dict) else False):
             if reopen_window:
+                # 开值守一律把窗口弹到前面（2026-11-16 用户）：值守就是给人看的，
+                # 只起服务不弹窗 = 他完全不知道页面在哪。60 秒内的重复弹窗由
+                # _claim_open_slot 去重，不会一秒开一个。
                 try:
-                    if web_service._viewer_idle(info["url"], timeout=1.0):
-                        web_service.open_web(paths, scene or "", mode="light", open_browser=True)
-                        return "reopened"
+                    web_service.open_web(paths, scene or "", mode="light",
+                                         open_browser=True, force_window=True)
+                    return "reopened"
                 except Exception:
                     pass
             forget_surface_cache(runtime_root)   # 页面活着 -> 缓存作废，别让旧"死了"的判断留着
@@ -131,7 +134,8 @@ def ensure_page(runtime_root, scene="", reopen_window=False):
                     return "reopened"
             except Exception:
                 pass
-        opened = web_service.open_web(paths, scene or "", mode="light", open_browser=False) or {}
+        opened = web_service.open_web(paths, scene or "", mode="light",
+                                      open_browser=bool(reopen_window)) or {}
         # 页面刚起来/刚确认过 -> 把 surface_alive 的旧缓存作废，别用"起之前"的判断
         forget_surface_cache(runtime_root)
         # 探活抖了一下也会走到这里；open_web 自己知道是不是复用了现有实例
@@ -250,11 +254,14 @@ def surface_alive(runtime_root, scene="", probe=True):
     return alive
 
 
-def start_guarded(runtime_root, minutes=None, by="human", scene="", reopen_window=False):
+def start_guarded(runtime_root, minutes=None, by="human", scene="", reopen_window=True):
     """开值守前先确认界面能不能用；起不来就拒绝（用户 15:4x 拍板）。
 
     为什么拒绝：值守的唯一目的是跟人配合，没有界面就没人能下指令、没人能看见状态，
     开着一个"没人能用的值守"比不开更糟（它会挡 AI 收工，却没人受益）。
+
+    `reopen_window` 默认 True（2026-11-16 用户定）：开值守就把窗口弹出来 ——
+    值守的目的就是给人看/操作，只起服务不弹窗等于半残（他那天完全没看到页面）。
 
     对面 18:20 ②：拒绝要给一次"再试一次"的机会 —— 偶发失败不该把人堵死。
     第一次（RETRY_WINDOW_S 内没有拒绝记录）-> 拒绝 + 说明 + 允许再试一次；
