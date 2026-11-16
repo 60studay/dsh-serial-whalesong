@@ -29,8 +29,10 @@ DEFAULTS = {"auto_open_browser": True, "human_hold_seconds": 3,
             "session_keep_ms": 3000,
             "text_encoding": "auto",
             # 数据处理流水线模式（G0，2026-11-16）：legacy 是退路，processed 才省 token
-            "pipeline_mode": "legacy"}
-_BOOL_KEYS = frozenset(["auto_open_browser"])
+            "pipeline_mode": "legacy",
+            # 原始字节落盘（任务 1）：默认关，开了才有 capture/ 目录
+            "capture_enabled": False}
+_BOOL_KEYS = frozenset(["auto_open_browser", "capture_enabled"])
 # 1.89：显示/发送的字符集。只认这三档（GB18030 归在 gbk 名下）
 _CHOICE_KEYS = {"text_encoding": ("auto", "utf-8", "gbk"),
                 "pipeline_mode": ("legacy", "shadow", "processed")}

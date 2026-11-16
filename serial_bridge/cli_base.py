@@ -83,6 +83,12 @@ def _paths():
     runtime_root = (os.environ.get("SERIAL_BRIDGE_RUNTIME_DIR")
                     or common.get("runtime_root")
                     or os.path.join(log_root, ".runtime"))
+    # 任务 1：io 层拿不到 paths，给它一个落盘根（没开 capture 时 record() 直接返回 0）
+    try:
+        from . import capture as _capture
+        _capture.set_root(runtime_root)
+    except Exception:
+        pass
     return {
         "protocol_root": protocol_root,            # 以 ; 分隔的多个根
         "protocol_roots": _roots,

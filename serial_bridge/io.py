@@ -435,6 +435,12 @@ def _transact_impl(cfg, device, payload, baud=None, raw_bytes=None):
                         again_text = _decode_rx(cfg, again)
                         out = again if any(m in again_text for m in markers) else out + again
         keep_ok = True          # 这一条收发正常，句柄值得保活
+        # 任务 1：把**原始回显字节**落盘（默认关；关着时这里就是一个 if）
+        try:
+            from . import capture as capture_mod
+            capture_mod.record(None, cfg.get("_capture_channel") or device, out)
+        except Exception:
+            pass                # capture 挂了也绝不影响一次收发
         return {
             "tx": str(payload),
             "rx_bytes": out,
