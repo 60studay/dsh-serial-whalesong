@@ -45,20 +45,26 @@ def window(records, summary=None, budget=DEFAULT_BUDGET, mode="", title=""):
     kept, dropped, key_lines, overflow = [], 0, 0, ""
     used = len(title or "")
     budget = KEY_BUDGET if chosen == "full" else int(budget or DEFAULT_BUDGET)
+    seen_key = set()          # 同一条关键行重复出现时只算第一次（见下）
     for index, line in enumerate(lines):
         cost = len(line) + 1
+        # 2026-11-17：T1 这类"遥测 dump"里每行都含 OK TELEM —— 如果每行都当关键行豁免，
+        # 窗口就永远压不下来（实测 8KB 全留）。规则改成"**同一条**关键行只豁免第一次"。
+        is_key = _is_key(line) and line not in seen_key
         if used + cost <= budget:
             kept.append(line)
             used += cost
-            if _is_key(line):
+            if is_key:
                 key_lines += 1
+                seen_key.add(line)
             continue
-        if _is_key(line):
+        if is_key:
             # ① 关键行豁免：但计入 key 预算，且必须标 overflow
             if used + cost <= KEY_BUDGET:
                 kept.append(line)
                 used += cost
                 key_lines += 1
+                seen_key.add(line)
                 overflow = "keys"
                 continue
         dropped += 1

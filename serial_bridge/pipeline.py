@@ -102,6 +102,12 @@ def _to_processed(payload, paths, scene):
         raw_ref = ""
     out = dict(payload)
     out["response"] = view["text"]
+    # 会话/网页那条路还会带 rx_text（全文）和 rx_hex（更大）—— 不换掉等于没压
+    if "rx_text" in payload:
+        out["rx_text"] = view["text"]
+    if payload.get("response_hex") or payload.get("rx_hex"):
+        out["response_hex"] = ""
+        out["rx_hex"] = ""
     out["bytes"] = payload.get("bytes")
     out["view"] = {"mode": view["mode"], "lossy": view["lossy"],
                    "omitted": view["omitted"] or {}, "overflow": view.get("overflow") or ""}
@@ -137,8 +143,26 @@ def _write_shadow(payload, paths, scene):
 
 
 def decorate_safe(payload, paths, scene=""):
-    """给 cli 调用的薄包装：流水线本身出问题绝不能影响一次发送。"""
+    """给 cli 调用的薄包装：流水线本身出问题绝不能影响一次发送。
+
+    调试用：设 WHALESONG_PIPE_DEBUG=1 会往 stderr 打一行"模式/前后长度"，
+    端到端不生效时先看这行有没有出现（出现=走到了；不出现=根本没挂上）。
+    """
     try:
-        return decorate(payload, paths, scene)
-    except Exception:
+        out = decorate(payload, paths, scene)
+        import os
+        if os.environ.get("WHALESONG_PIPE_DEBUG"):
+            import sys
+            sys.stderr.write("[pipe] mode=%s before=%d after=%d\n" % (
+                get_mode(paths, scene), len(str((payload or {}).get("response") or "")),
+                len(str((out or {}).get("response") or ""))))
+        return out
+    except Exception as exc:
+        try:
+            import os
+            if os.environ.get("WHALESONG_PIPE_DEBUG"):
+                import sys
+                sys.stderr.write("[pipe] error=%r\n" % (exc,))
+        except Exception:
+            pass
         return payload
