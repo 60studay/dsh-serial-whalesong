@@ -214,6 +214,13 @@ export function initCommandPalette(deps) {
       thumb.style.top = Math.round(4 + offset * Math.max(0, view - 8 - height)) + 'px';
     };
     list.addEventListener('scroll', syncThumb);
+    // 用户实测：鼠标滚轮在面板上滚不动（外层 overflow:hidden 吃掉了 wheel）。
+    // 这里把滚轮一律转发给内层列表。
+    panel.addEventListener('wheel', function (ev) {
+      if (!list.scrollHeight || list.scrollHeight <= list.clientHeight + 1) return;
+      ev.preventDefault();
+      list.scrollTop += ev.deltaY;
+    }, { passive: false });
     setTimeout(syncThumb, 0);
     panel.hidden = false;
   }
@@ -307,6 +314,9 @@ export function initCommandPalette(deps) {
       nodes.forEach(function (node, index) {
         node.classList.toggle('active', index === active);
       });
+      // 用户实测：只能选到可见的那几行，往下按没反应 —— 选中项要自动滚进视野
+      const cur = nodes[active];
+      if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'nearest' });
       return;
     }
     if (ev.key === 'Enter' && active >= 0) {

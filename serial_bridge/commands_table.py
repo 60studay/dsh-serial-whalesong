@@ -239,57 +239,73 @@ def append_note(scene_dir, text):
 
 
 def parse_markdown_commands(text):
-    """没有 ```commands 块时，解析 Markdown 表格（15:20 ⑤）。
+    """解析 `## 指令/命令` 下的 Markdown 表格（可以是多张 ### 子表）。
 
-    造车那边的 protocol.md 是这么写的：
-    ```
-    ## 指令
-    | 命令 | 说明 | 期望回应 |
-    |---|---|---|
-    | X | 立即停车 | OK |
-    ```
-    我们原来只认代码块，于是 `serial_info` 的 commands = 0、网页上也看不到。
-    现在：找 `## 指令` / `## 命令` 标题下的第一张表，第一列当命令、其余按位置映射。
+    2026-11-18 修：旧实现 `startswith("##")` 把 "### 礼貌命令" 当成结尾，
+    导致 STC8G 的协议（二级标题 + 两张三级子表）解析出 **0 条命令**，
+    页面于是回退到白名单 —— 用户看到"这个场景没有命令表"。
     """
     lines = (text or "").splitlines()
+
+    def is_h2(stripped):
+        return stripped.startswith("## ") and not stripped.startswith("###")
+
     start = None
     for index, line in enumerate(lines):
-        head = line.strip().lower()
-        if head.startswith("##") and ("指令" in line or "命令" in line):
+        stripped = line.strip()
+        if is_h2(stripped) and ("指令" in stripped or "命令" in stripped):
             start = index + 1
             break
     if start is None:
         return []
 
-    rows = []
+    tables = []          # [(表头, [行...])]
     header = None
+    rows = None
     for line in lines[start:]:
         stripped = line.strip()
-        if stripped.startswith("##"):
+        if is_h2(stripped):
             break
+        if stripped.startswith("###"):
+            header, rows = None, None       # 换一张子表
+            continue
         if not stripped.startswith("|"):
-            if rows:
-                break
             continue
         cells = [cell.strip() for cell in stripped.strip("|").split("|")]
         if all(set(cell) <= set("-: ") for cell in cells):
-            continue          # 分隔行 |---|---|
+            continue                        # 分隔行 |---|---|
         if header is None:
             header = cells
+            rows = []
+            tables.append((header, rows))
             continue
         rows.append(cells)
 
-    if not rows:
-        return []
     out = []
-    for cells in rows:
-        padded = cells + [""] * (4 - len(cells))
-        out.append({
-            "id": clean_cell(padded[0]),
-            "cmd": clean_cell(padded[0]),
-            "note": clean_cell(padded[1]) if len(padded) > 1 else "",
-            "expect": clean_cell(padded[2]) if len(padded) > 2 else "",
-        })
+    for header, rows in tables:
+        note_col = expect_col = None
+        for col, title in enumerate(header):
+            low = str(title).lower()
+            if col == 0:
+                continue
+            if expect_col is None and any(k in low for k in ("回包", "回应", "应答", "expected")):
+                expect_col = col
+            elif note_col is None and any(k in low for k in ("说明", "用途", "行为", "note", "desc")):
+                note_col = col
+        for cells in rows:
+            padded = cells + [""] * (4 - len(cells))
+            note = padded[note_col] if note_col is not None and note_col < len(padded) else ""
+            expect = padded[expect_col] if expect_col is not None and expect_col < len(padded) else ""
+            if not note:
+                note = padded[1] if len(padded) > 1 else ""
+            if not expect:
+                expect = padded[2] if len(padded) > 2 else ""
+            out.append({
+                "id": clean_cell(padded[0]),
+                "cmd": clean_cell(padded[0]),
+                "note": clean_cell(note),
+                "expect": clean_cell(expect),
+            })
     return out
 
 
