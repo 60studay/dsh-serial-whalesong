@@ -73,6 +73,33 @@ def main():
             check("④ 缺 splitter.mode 要报错", "splitter.mode" in str(exc), str(exc))
         after = io.open(profile.draft_path(scene_dir), encoding="utf-8").read()
         check("④ 报错时不覆盖旧 draft", before == after)
+        # ⑤ 10:05 对面那四条：问题文案必须跟 infer 结果一致
+        lines_data = b"".join(b"$P,%d,0,-1\r\n$M,-1,15,%d\r\n" % (i, i) for i in range(60))
+        lines_infer = infer.infer(lines_data)
+        lines_pack = ask_ai.pack(lines_data, lines_infer, scene="文本行", channel="COM1")
+        check("⑤ 文本行不写'推断不出'",
+              "推断不出分帧方式" not in lines_pack["question"], lines_pack["question"])
+        check("⑤ 文本行说'已经推到'", "已经推到" in lines_pack["question"],
+              lines_pack["question"])
+        check("⑤ 文本行问题里带 lines", "lines" in lines_pack["question"],
+              lines_pack["question"])
+
+        # ⑥ 随机二进制：才说"推断不出"，且 hex 非空
+        noise = bytes([(i * 91 + 7) % 256 for i in range(300)])
+        noise_pack = ask_ai.pack(noise, infer.infer(noise), scene="噪声", channel="COM2")
+        check("⑥ 噪声说'推断不出'", "推断不出分帧方式" in noise_pack["question"],
+              noise_pack["question"])
+        check("⑥ 噪声带 hex", bool(noise_pack["sample_hex"]), noise_pack["sample_hex"][:20])
+
+        # ⑦ missing 要真的列出缺什么（frames/fields）
+        check("⑦ 文本行缺 fields", any("field" in item.lower() or "frames" in item.lower()
+                                       for item in lines_pack["missing"]),
+              lines_pack["missing"])
+
+        # ⑧ infer 与 ask.infer 逐字段一致（今天一致，以后别漂）
+        subset = {k: lines_infer.get(k) for k in lines_pack["infer"]}
+        check("⑧ infer 两处一致", subset == lines_pack["infer"], (subset, lines_pack["infer"]))
+
     finally:
         shutil.rmtree(root, ignore_errors=True)
 

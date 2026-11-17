@@ -16,6 +16,17 @@ MAX_TEXT = 600
 MAX_HEX = 80        # 80 字节 -> 约 240 字符；再长就等于把上下文烧光了
 
 
+def frames_have_fields(tags):
+    """tags 里有没有"名字"（只有 changing/constant 列号不算字段结构）。"""
+    for info in (tags or {}).values():
+        if not isinstance(info, dict):
+            continue
+        for key in ("changing", "constant"):
+            if info.get(key):
+                return False          # 只有列号，没有名字
+    return bool(tags)
+
+
 def _printable_ratio(data):
     if not data:
         return 0.0
@@ -24,19 +35,43 @@ def _printable_ratio(data):
 
 
 def pack(data, inferred=None, scene="", channel=""):
-    """把一段字节整理成"问 AI"的材料。"""
+    """把一段字节整理成"问 AI"的材料。
+
+    2026-11-18 10:05（对面）：question **不能写死**。infer 已经推出 lines 时还说
+    "推断不出分帧方式"，AI 照着答就白跑一轮。这里按推断结果分三种问法。
+    """
     data = bytes(data or b"")
     text = data.decode("utf-8", "replace")
-    question = ("这段数据我推断不出分帧方式。请根据下面的样本，给出 splitter（lines/fixed/"
-                "header/raw）与 frames[]（每种报文的字段），或者明确说'需要更多样本'。")
+    inferred = inferred or {}
+    mode = str(inferred.get("mode") or "raw")
+    confidence = float(inferred.get("confidence") or 0)
+    tags = (inferred.get("positions") or {}).get("tags") or {}
+    shape = ""
+    if mode == "lines":
+        sep = inferred.get("sep")
+        sep_text = sep.decode("latin-1") if isinstance(sep, (bytes, bytearray)) else (sep or "")
+        shape = "lines（分隔符 %r）" % sep_text
+    elif mode == "header":
+        shape = "帧头 %s + 帧长 %s" % (inferred.get("header"), inferred.get("size"))
+    elif mode == "fixed":
+        shape = "定长 %s 字节" % (inferred.get("size"),)
+
     missing = []
-    if inferred:
-        if (inferred.get("mode") or "raw") == "raw":
-            missing.append("分帧方式（mode=raw：没有找到稳定的分隔符/帧头/周期）")
-        if not (inferred.get("positions") or {}).get("tags"):
-            missing.append("报文类型与字段（没有可解析的列）")
+    if not tags:
+        missing.append("frames/fields（每种报文的字段结构）")
+    elif not frames_have_fields(tags):
+        missing.append("fields（字段名）")
+
+    if mode == "raw" or not shape:
+        question = ("这段数据我**推断不出分帧方式**（没有稳定分隔符/帧头/周期）。"
+                    "请根据下面的样本给出 splitter（lines/fixed/header/raw）与 frames[]。")
+    elif confidence < 0.5:
+        question = ("我只能**粗略猜**是 %s（置信 %.2f，样本 %d 行），请先确认或纠正分帧方式，"
+                    "再给 frames[]。" % (shape, confidence, len(text.splitlines())))
     else:
-        missing.append("任何推断结果（样本太短或没跑推断）")
+        question = ("分帧方式**已经推到** %s（置信 %.2f，基于 %d 行样本）；"
+                    "还缺「每种报文的字段结构」，请给 frames[]（字段序号 + 名字）。"
+                    % (shape, confidence, len(text.splitlines())))
     return {
         "scene": scene,
         "channel": channel,

@@ -403,7 +403,7 @@
     color: var(--err-fg); font-size: 12px; line-height: 1.6;
     border-left: 2px solid var(--err-line); padding-left: 8px; white-space: pre-wrap;
   }
-  .composer { display: flex; gap: 8px; align-items: stretch; }
+  .composer { display: flex; gap: 8px; align-items: stretch; position: relative; }
   /* 输入框换成 textarea：命令偶尔很长（hex 串、批量命令），单行看不全。
      min-height 由拖拽条控制（--input-h），内容多了自动长到上限。 */
   .composer textarea {

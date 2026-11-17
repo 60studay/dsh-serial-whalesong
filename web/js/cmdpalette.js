@@ -97,7 +97,9 @@ export function initCommandPalette(deps) {
         return api('/status').then(function (st) {
           const allowed = (st && st.watch && st.watch.allowed_auto_commands) || [];
           rows = allowed.map(function (cmd, index) {
-            return { cmd: String(cmd), desc: '（来自 allowed_auto_commands）', order: index };
+            // 说明只用中文：以前写 "来自 allowed_auto_commands"，里面全是英文字母，
+            // 输入任意字母都会命中说明、把整张表都留在结果里（实测打 "L" 六条全在）
+            return { cmd: String(cmd), desc: "自动命令白名单", order: index };
           });
         }).catch(function () { /* 保持空 */ });
       }
@@ -205,7 +207,17 @@ export function initCommandPalette(deps) {
 
   input.addEventListener('input', function () {
     if (!enabled || !sendToDevice()) return;
+    // 先按当前值**立刻**过滤一次（不等异步加载），再补一次（拿全量后用同一份值过滤）
+    refresh();
     load(false).then(refresh);
+  });
+
+  input.addEventListener('keyup', function (ev) {
+    // 有些输入法/自动化工具只发 keyup 不发 input，补一条同样的过滤
+    if (!enabled || !sendToDevice()) return;
+    if (ev.key === 'ArrowUp' || ev.key === 'ArrowDown' ||
+        ev.key === 'Enter' || ev.key === 'Escape') return;
+    refresh();
   });
 
   input.addEventListener('blur', function () {
