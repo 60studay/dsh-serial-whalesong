@@ -55,8 +55,8 @@ def main():
               (len(got["response"]), len(case["response"])))
         check("② 带 view.lossy", (got.get("view") or {}).get("lossy") is True, got.get("view"))
         check("② omitted 非空", bool((got.get("view") or {}).get("omitted")), got.get("view"))
-        ref = got.get("raw_ref") or ""
-        check("② raw_ref 存在且文件在",
+        ref = got.get("window_ref") or ""
+        check("② window_ref 存在且文件在",
               bool(ref) and os.path.isfile(os.path.join(root, ref)), ref)
         if ref:
             # newline="" 保留 \r\n，否则 Windows 文本模式会把 \r 吃掉（长度对不上）

@@ -5,7 +5,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from serial_bridge import cli_misc  # noqa: E402
+from serial_bridge import raw_view as cli_misc  # noqa: E402  (抽帧逻辑已搬到 raw_view)
 
 PASS = []
 FAIL = []
@@ -25,14 +25,14 @@ def frames(n, text=None):
 
 def main():
     # ① auto 规则
-    check("① <20 全给", cli_misc._want_frames(12) == 12, cli_misc._want_frames(12))
-    check("① 20~200 抽 20", cli_misc._want_frames(200) == 20, cli_misc._want_frames(200))
-    check("① >200 抽 30", cli_misc._want_frames(500) == 30, cli_misc._want_frames(500))
-    check("① 显式数字生效", cli_misc._want_frames(500, "7") == 7)
+    check("① <20 全给", cli_misc.want_frames(12) == 12, cli_misc.want_frames(12))
+    check("① 20~200 抽 20", cli_misc.want_frames(200) == 20, cli_misc.want_frames(200))
+    check("① >200 抽 30", cli_misc.want_frames(500) == 30, cli_misc.want_frames(500))
+    check("① 显式数字生效", cli_misc.want_frames(500, "7") == 7)
 
     # ② 抽帧必含首尾
     rows = frames(500)
-    indexes, reasons = cli_misc._pick_frames(rows, 30)
+    indexes, reasons = cli_misc.pick_frames(rows, 30)
     check("② 取 <=30 帧", len(indexes) <= 30, len(indexes))
     check("② 含首帧", 0 in indexes)
     check("② 含末帧", len(rows) - 1 in indexes)
@@ -40,14 +40,14 @@ def main():
     # ③ 错误词必取
     rows = frames(100)
     rows[57]["bytes"] = b"ERR TIMEOUT"
-    indexes, _ = cli_misc._pick_frames(rows, 20)
+    indexes, _ = cli_misc.pick_frames(rows, 20)
     check("③ 错误帧被取到", 57 in indexes, sorted(indexes))
     check("③ 取 <=20 帧", len(indexes) <= 20, len(indexes))
 
     # ④ 长度突变必取
     rows = frames(100)
     rows[33]["bytes"] = b"X" * 200
-    indexes, reasons = cli_misc._pick_frames(rows, 20)
+    indexes, reasons = cli_misc.pick_frames(rows, 20)
     check("④ 长度突变帧被取到", 33 in indexes)
     check("④ 写明原因", "length_change" in reasons or "even" in reasons, reasons)
 
@@ -55,13 +55,13 @@ def main():
     rows = frames(50)
     for i in range(25, 50):
         rows[i]["ts"] += 8000
-    indexes, reasons = cli_misc._pick_frames(rows, 20)
+    indexes, reasons = cli_misc.pick_frames(rows, 20)
     check("⑤ gap 前被取", 24 in indexes, sorted(indexes)[:8])
     check("⑤ gap 后被取", 25 in indexes)
     check("⑤ 原因里有 gaps", "gaps" in reasons, reasons)
 
     # ⑥ 帧数少时不抽（命令行不打印"抽帧"）
-    check("⑥ 少量帧 want=全部", cli_misc._want_frames(4) == 4)
+    check("⑥ 少量帧 want=全部", cli_misc.want_frames(4) == 4)
 
     print("=" * 70)
     print("PASS %d / FAIL %d" % (len(PASS), len(FAIL)))
