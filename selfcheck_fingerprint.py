@@ -70,6 +70,30 @@ def main():
     # ⑦ 空回包不误判（脏数据不算命中）
     check("⑦ 空文本 0 分", fingerprint.score("", {"expect": ["OK"]}) == 0.0)
 
+    # ⑧ 22:20：第一次被脏数据污染、第二次才干净 -> 仍要认对，并在 evidence 写明第几次
+    def dirty_then_ok(baud, command):
+        if baud == 115200:
+            return ["ERR CMD ?", "OK VER stc8g-lab v5"]
+        return ["", ""]
+
+    got = fingerprint.identify([CAR, STC], dirty_then_ok)
+    check("⑧ 脏→干净仍认对", got["scene"] == "STC8G测试板", got.get("scene"))
+    check("⑧ evidence 写第 2 次命中",
+          any("第 2 次命中" in line for line in got["evidence"]), got["evidence"])
+    check("⑧ 保留各次得分",
+          any("0.0/1.0" in line for line in got["evidence"]), got["evidence"])
+
+    # ⑨ 两次都脏 -> 0 分、不猜
+    def always_dirty(baud, command):
+        return ["ERR CMD ?", "ERR CMD ?"]
+
+    got = fingerprint.identify([CAR, STC], always_dirty)
+    check("⑨ 全脏 -> 不猜", got["ambiguous"] is True and got["scene"] == "", got)
+
+    # ⑩ score_attempts：字符串也兼容（老调用方）
+    check("⑩ 字符串兼容",
+          fingerprint.score_attempts("OK VER stc8g-lab", STC["signature"])[0] == 1.0)
+
     print("=" * 70)
     print("PASS %d / FAIL %d" % (len(PASS), len(FAIL)))
     if FAIL:

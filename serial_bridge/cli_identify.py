@@ -41,22 +41,33 @@ def _reader(paths, com):
     from . import io as serial_io
 
     def probe(baud, command):
+        """返回**每次尝试的回包列表**（不是第一个非空就返回）。
+
+        2026-11-17 22:20 对面复现：先用错波特率探一次，板子会收进一堆乱字节残留在行缓冲；
+        紧接着按正确速率发命令时，板子把「残留 + 命令」当一条 -> 回 "ERR CMD ?"。
+        所以：① 探针前先发一个空行清行缓冲；② 两次尝试都保留，由调用方取最高分。
+        """
         cfg = {"baud": int(baud), "newline": "\r\n", "wait_first_byte_ms": 500,
                "timeout_read_ms": 150, "quiet_ms": 80}
-        # 先空读一次把残渣清掉（设备可能正处在上报模式），再发探针；
-        # 第一次没拿到干净回包就再发一次 —— 试探不该因为一次脏回包就判 0 分。
         try:
-            serial_io.drain(cfg, com, duration_ms=120)
+            serial_io.drain(cfg, com, duration_ms=100)
         except Exception:
             pass
-        text = ""
+        try:                                  # ① 清行：空行 + 丢掉回包
+            serial_io.transact(cfg, com, "")
+        except Exception:
+            pass
+        texts = []
         for _ in range(2):
-            result = serial_io.transact(cfg, com, command)
+            try:
+                result = serial_io.transact(cfg, com, command)
+            except Exception:
+                texts.append("")
+                continue
             text = result.get("rx_text") or result.get("response") or ""
-            text = "".join(ch for ch in text if ch == "\n" or ch == "\r" or ch.isprintable())
-            if text.strip():
-                return text
-        return text
+            texts.append("".join(ch for ch in text
+                                 if ch in "\r\n" or ch.isprintable()))
+        return texts
     return probe
 
 

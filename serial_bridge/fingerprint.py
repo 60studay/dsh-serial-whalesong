@@ -49,6 +49,18 @@ def score(text, signature):
     return 0.0
 
 
+def score_attempts(texts, signature):
+    """多次尝试取**最高分**（2026-11-17 22:20：第一次可能被脏数据污染）。
+
+    返回 (best_score, per_attempt) —— per_attempt 用来在 evidence 里写清
+    "尝试 1 得分 0 / 尝试 2 得分 1.0"，这样"第一次脏、第二次对"是看得见的。
+    """
+    if isinstance(texts, str):
+        texts = [texts]
+    per_attempt = [score(text, signature) for text in (texts or [])]
+    return (max(per_attempt) if per_attempt else 0.0), per_attempt
+
+
 def identify(candidates, probe_reader):
     """按指纹识别设备。
 
@@ -64,16 +76,21 @@ def identify(candidates, probe_reader):
         baud = int(signature.get("baud") or 0)
         command = signature.get("probe") or DEFAULT_PROBE
         try:
-            text = probe_reader(baud, command)
+            texts = probe_reader(baud, command)
         except Exception as exc:
             results.append({"scene": item.get("scene"), "score": 0.0,
                             "note": "probe failed: %r" % (exc,)})
             continue
-        hit = score(text, signature)
+        hit, per_attempt = score_attempts(texts, signature)
+        last = texts[-1] if isinstance(texts, list) and texts else texts
         results.append({"scene": item.get("scene"), "score": hit,
-                        "sample": (text or "")[:40]})
+                        "attempts": per_attempt,
+                        "sample": str(last or "")[:40]})
         if hit:
-            evidence.append("%s @%d 命中 %r" % (item.get("scene"), baud, (text or "")[:24]))
+            index = per_attempt.index(hit) + 1 if per_attempt else 0
+            evidence.append("%s @%d 第 %d 次命中（各次得分 %s）"
+                            % (item.get("scene"), baud, index,
+                               "/".join("%.1f" % s for s in per_attempt)))
     results.sort(key=lambda row: -row["score"])
     best = results[0] if results else {"scene": "", "score": 0.0}
     ties = [row for row in results if row["score"] == best["score"]]
