@@ -5,6 +5,18 @@
  *
  * 数据来源：capture 层（capture/<通道>/<日期>.raw + .idx）。capture 默认关，
  * 关着时这里会返回 0 段 —— 那不是错误，是"没开录制"。
+ *
+ * ⚠ 参数命名注意（2026-11-16 事故，改前先读）：
+ *   这个参数原名就叫 `format`，撞上 JSON Schema 的保留关键字 `format`（合规值是字符串）。
+ *   模型 API 做函数 schema 校验时把参数名当关键字读，于是整轮请求被拒：
+ *     Invalid schema for function 'serial_raw':
+ *       {"type":"string","enum":["text","json"],...} is not of type "string"
+ *   一处坏 → 全部工具清单一起被拒 → **这个工作区的 agent 每一轮都跑不起来**，
+ *   与串口、与本工具是否被调用完全无关（现象上很像"DSH 服务挂了"）。
+ *   现在改名 `resultFormat`；CLI 侧的 `--format` 不发给模型，保持原样。
+ *   同类别名（不能当参数名）：format / title / description / default / enum /
+ *   type / required / pattern / items / properties / const / examples。
+ *   守卫：selfcheck_param_names.py
  */
 
 export function register({ register, runCli, sceneParam }) {
@@ -22,7 +34,11 @@ export function register({ register, runCli, sceneParam }) {
       fromMs: { type: 'number', description: 'Start timestamp in ms (0 = today).' },
       toMs: { type: 'number', description: 'End timestamp in ms (0 = now).' },
       limit: { type: 'number', description: 'Max chunks to return (0 = all).' },
-      format: { type: 'string', enum: ['text', 'json'], description: 'text (default) or json.' },
+      // 13:15 第 2 条：抽帧。不传 = auto（<20 帧全给；20~200 取 20；>200 取 30），
+      // 必取首帧/末帧/gap 前后/错误行/长度突变，返回里会写"抽帧：共 N 帧，取 M 帧（原因）"。
+      maxFrames: { type: 'string', description: 'Frame sampling: auto (default), or a number. Keeps first/last, gap edges, error lines, length jumps.' },
+      // 不能叫 format：撞 JSON Schema 保留关键字，会让整轮请求被 API 拒（见文件头）。
+      resultFormat: { type: 'string', enum: ['text', 'json'], description: 'text (default) or json.' },
     },
     output: {
       schema: {
@@ -57,7 +73,9 @@ export function register({ register, runCli, sceneParam }) {
       if (Number.isFinite(args?.fromMs)) argv.push('--from-ms', String(Math.trunc(args.fromMs)));
       if (Number.isFinite(args?.toMs)) argv.push('--to-ms', String(Math.trunc(args.toMs)));
       if (Number.isFinite(args?.limit)) argv.push('--limit', String(Math.trunc(args.limit)));
-      argv.push('--format', String(args?.format || 'text'));
+      if (args?.maxFrames !== undefined && args?.maxFrames !== null &&
+          String(args.maxFrames) !== '') argv.push('--max-frames', String(args.maxFrames));
+      argv.push('--format', String(args?.resultFormat || 'text'));
       const data = await runCli(argv);
       return {
         channel: String(data.channel || channel),

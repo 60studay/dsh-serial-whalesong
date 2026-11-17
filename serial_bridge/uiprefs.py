@@ -45,6 +45,36 @@ _INT_KEYS = frozenset(["human_hold_seconds", "session_keep_ms"])
 _INT_RANGES = {"human_hold_seconds": (1, 120)}
 
 
+def delete_prefs(paths, keys):
+    """删掉若干键（14:40 第 ① 条：清场景覆盖）。
+
+    为什么不能用 write_prefs：它是**合并**语义，pop 掉的键会被磁盘旧值补回来。
+    这里直接读原始 JSON、删键、原子写回。
+    """
+    drop = [str(k) for k in (keys or []) if str(k)]
+    if not drop:
+        return 0
+    path = prefs_path(paths)
+    try:
+        with open(path, "r", encoding="utf-8-sig") as fp:
+            data = json.load(fp)
+    except (OSError, ValueError):
+        return 0
+    if not isinstance(data, dict):
+        return 0
+    removed = 0
+    for key in drop:
+        if key in data:
+            data.pop(key, None)
+            removed += 1
+    if removed:
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as fp:
+            json.dump(data, fp, ensure_ascii=False, indent=2)
+        os.replace(tmp, path)
+    return removed
+
+
 def prefs_path(paths):
     """偏好文件绝对路径。目录不存在也没关系，写的时候会建。"""
     return os.path.join(paths["runtime_root"], PREFS_NAME)

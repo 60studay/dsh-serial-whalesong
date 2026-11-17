@@ -23,16 +23,43 @@ DEFAULT_MODE = "legacy"
 KEY = "pipeline_mode"
 
 
-def get_mode(paths, scene=""):
-    """当前模式：场景级覆盖优先，其次全局，最后默认 legacy。"""
+def source_of(paths, scene=""):
+    """生效模式"来自哪里"（对面 14:40 第 ③ 条）：global / scene:<名字> / default。
+
+    返回 {"mode":.., "source":"global"|"scene:车底盘"|"default", "scene":名字,
+          "overrides": {场景: 模式}} —— overrides 用来提示"有 N 个场景会覆盖全局"。
+    """
     name = str(scene or "").strip()
     prefs = uiprefs.read_prefs(paths) or {}
+    overrides = {k[len(KEY) + 1:]: v for k, v in prefs.items()
+                 if k.startswith(KEY + ".") and str(v) in MODES}
     if name:
         scoped = str(prefs.get("%s.%s" % (KEY, name)) or "").strip()
         if scoped in MODES:
-            return scoped
+            return {"mode": scoped, "source": "scene:%s" % name, "scene": name,
+                    "overrides": overrides}
     mode = str(prefs.get(KEY) or "").strip()
-    return mode if mode in MODES else DEFAULT_MODE
+    if mode in MODES:
+        return {"mode": mode, "source": "global", "scene": name, "overrides": overrides}
+    return {"mode": DEFAULT_MODE, "source": "default", "scene": name, "overrides": overrides}
+
+
+def clear_mode(paths, scene=""):
+    """清掉场景级覆盖（14:40 第 ① 条）。没写过就返回 False。"""
+    name = str(scene or "").strip()
+    if not name:
+        return False
+    prefs = uiprefs.read_prefs(paths) or {}
+    key = "%s.%s" % (KEY, name)
+    if key not in prefs:
+        return False
+    # 必须用 delete_prefs：write_prefs 是合并语义，会把删掉的键从磁盘旧值补回来
+    return bool(uiprefs.delete_prefs(paths, [key]))
+
+
+def get_mode(paths, scene=""):
+    """当前模式：场景级覆盖优先，其次全局，最后默认 legacy。"""
+    return source_of(paths, scene)["mode"]
 
 
 def set_mode(paths, mode, scene=""):

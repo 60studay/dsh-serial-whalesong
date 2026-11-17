@@ -279,7 +279,7 @@ def cmd_guard(paths, args):
 def add_pipeline_parser(sub):
     """注册 `bridge.py pipeline`（G0 的模式开关）。放在这里是因为 cli.py 已到 710 行。"""
     pipe = sub.add_parser("pipeline")
-    pipe.add_argument("--action", default="get", choices=["get", "set"])
+    pipe.add_argument("--action", default="get", choices=["get", "set", "clear"])
     pipe.add_argument("--mode", default="", choices=["", "legacy", "shadow", "processed"])
     pipe.add_argument("--scene", default="", help="留空 = 全局")
     return pipe
@@ -453,10 +453,27 @@ def cmd_pipeline(paths, args):
     action = str(getattr(args, "action", "") or "get").strip().lower()
     if action == "set":
         mode = pipeline_mod.set_mode(paths, getattr(args, "mode", ""), scene=scene)
-        return _ok({"action": "set", "mode": mode, "scene": scene,
-                    "modes": list(pipeline_mod.MODES)})
-    return _ok({"action": "get", "mode": pipeline_mod.get_mode(paths, scene),
-                "scene": scene, "modes": list(pipeline_mod.MODES)})
+        info = pipeline_mod.source_of(paths, scene)
+        out = {"action": "set", "mode": mode, "scene": scene,
+               "source": info["source"], "modes": list(pipeline_mod.MODES)}
+        # 14:40 第 ② 条：设全局时如果还有场景覆盖，必须说出来
+        if not scene and info["overrides"]:
+            out["warning"] = "有 %d 个场景会覆盖它：%s" % (
+                len(info["overrides"]),
+                "、".join("%s=%s" % (k, v) for k, v in info["overrides"].items()))
+        return _ok(out)
+    if action == "clear":
+        removed = pipeline_mod.clear_mode(paths, scene)
+        info = pipeline_mod.source_of(paths, scene)
+        return _ok({"action": "clear", "scene": scene, "removed": bool(removed),
+                    "mode": info["mode"], "source": info["source"],
+                    "overrides": info["overrides"],
+                    "note": ("已清掉 %s 的场景覆盖，立刻生效" % scene) if removed
+                            else ("%s 本来就没有场景覆盖" % scene)})
+    info = pipeline_mod.source_of(paths, scene)
+    return _ok({"action": "get", "mode": info["mode"], "source": info["source"],
+                "scene": scene, "overrides": info["overrides"],
+                "modes": list(pipeline_mod.MODES)})
 
 
 def cmd_watch(paths, args):
