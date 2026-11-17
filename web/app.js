@@ -12,6 +12,7 @@ import { createConsoleView } from './js/console-view.js';
 import { createFrameView } from './js/frames.js';
 import { initNotes } from './js/notes.js';
 import { initComposer } from './js/composer.js';
+import { initCommandPalette } from './js/cmdpalette.js';
 import { initSceneGate } from './js/scenegate.js';
 import { initNotesRead } from './js/notesread.js';
 import { initPortChips } from './js/portchips.js';
@@ -646,7 +647,8 @@ var startedOnce = false;
     tick();
     startPolling();
   const notes = initNotes({ $, post, api, pushEvent, errLine, pushEventRaw });
-  initComposer({ $, post, pushEvent, errLine });
+  initCommandPalette({ $, post, api, pushEvent });
+initComposer({ $, post, pushEvent, errLine });
   initSceneGate({ $, api, post, pushEvent, errLine });
   notesRead = initNotesRead({ $: $, post: post, pushEvent: pushEvent, errLine: errLine });
   try { initAiChat({ $: $, api: api, post: post, pushEvent: pushEvent, errLine: errLine }); }

@@ -244,6 +244,8 @@
   }
   #observeBar #observeText[data-parse="failed"] { color: var(--danger); }
   #observeBar #observeText[data-parse="ok"] { color: var(--ok, #3a7); }
+
+
   main { flex: 1; display: flex; min-height: 0; }
 
   /* ── 页头配色按钮（一个图标循环切换）────────────────── */

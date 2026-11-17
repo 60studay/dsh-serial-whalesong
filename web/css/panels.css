@@ -357,3 +357,43 @@ body.has-bg-img::before { display: none; }
   background: transparent; color: #e05a5a; border-color: var(--line);
 }
 .hint-rows .ghost.danger:hover { color: #ff7b7b; }
+
+/* ── 命令面板（B2，2026-11-18 从 app.css 挪来）────────────────
+   为什么单独放：app.css 已顶到结构守卫的行数上限。
+   半透明跟随外观：--panel-alpha 改了这里就跟着变。 */
+  /* ── 命令面板（B2）：半透明、跟随外观的面板透明度 ──────────────────
+     为什么要半透明：它浮在串口收发窗口上，不透明就把底下的回显挡住了。
+     --panel-alpha 是外观里的"面板透明度"，这里直接复用 —— 改外观它跟着变。 */
+  #cmdPalette {
+    position: absolute; z-index: 40; left: 0; right: 0;
+    max-height: 240px; overflow-y: auto;
+    background: color-mix(in srgb, var(--panel) calc(var(--panel-alpha, 1) * 72%), transparent);
+    -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+    border: 1px solid var(--line); border-top: none;
+    border-radius: 0 0 6px 6px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .28);
+    font-size: 13px;
+  }
+  #cmdPalette[hidden] { display: none; }
+  #cmdPalette .palette-row {
+    display: flex; gap: 10px; align-items: baseline;
+    padding: 6px 10px; cursor: pointer; border-bottom: 1px solid var(--line);
+    /* 悬停/选中行用更实的底色，否则看不清选中项（判据要求 >= .9） */
+  }
+  #cmdPalette .palette-row:last-child { border-bottom: none; }
+  #cmdPalette .palette-row:hover,
+  #cmdPalette .palette-row.active {
+    background: color-mix(in srgb, var(--panel) 92%, var(--fg) 8%);
+  }
+  #cmdPalette .palette-row.best .palette-cmd { font-weight: 600; }
+  #cmdPalette .palette-cmd { font-family: var(--mono, monospace); color: var(--fg); }
+  #cmdPalette .palette-desc {
+    color: var(--muted); font-size: 12px; flex: 1;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  #cmdPalette .palette-danger { color: var(--danger); font-size: 11px; }
+  #cmdPalette .palette-confirm {
+    margin-left: auto; background: var(--danger); color: #fff; border: none;
+    padding: 3px 8px; border-radius: 4px; cursor: pointer; font-size: 12px;
+  }
+  #cmdPalette .palette-empty { padding: 8px 10px; color: var(--muted); }

@@ -1,0 +1,206 @@
+/* 命令面板（B2，2026-11-18 06:20 对面派工）
+
+## 为什么要有
+用户在输入框里打 "T" 想看到所有含 T 的命令，再打 "E" 缩到 TE；只剩一个就只显示一个。
+以前靠 datalist：既不能增量过滤，也不能"双击直发"。
+
+## 规则（写死，避免歧义）
+1. 每次输入都从**该场景全部命令**重新过滤（不是在上次结果里减，避免漏）
+2. 排序：前缀命中 > 命令包含 > 说明包含；同分按协议表顺序
+3. 只剩 1 条时只渲染 1 行；0 条时显示灰字"没有匹配的命令"
+4. 大小写不敏感
+5. 单击 = 填入输入框（焦点留在输入框，回车即发）
+   双击 = 直接发出；危险命令要求再点一次确认
+
+## 半透明
+面板用 --panel 的 rgba + 随 --panel-alpha 变化（外观里改透明度，下拉跟着变）；
+选中行用更实的底色，否则看不清选中项。
+*/
+
+
+import { filterCommands, isDangerous } from './cmdpalette-filter.js';
+
+export function initCommandPalette(deps) {
+  const { $, post, api, pushEvent } = deps || {};
+  if (typeof $ !== 'function' || typeof post !== 'function') return;
+
+  const input = $('cmd');
+  if (!input || input.dataset.paletteReady === '1') return;
+  input.dataset.paletteReady = '1';
+
+  const panel = document.createElement('div');
+  panel.id = 'cmdPalette';
+  panel.hidden = true;
+  input.parentNode.insertBefore(panel, input.nextSibling);
+
+  let rows = [];          // 该场景全部命令 [{cmd, desc, danger}]
+  let shown = [];         // 当前过滤结果
+  let active = -1;        // 键盘选中项
+  let loadedFor = '';     // 已经加载过哪个场景
+
+  function sceneName() {
+    const node = $('sceneName');
+    return node ? String(node.textContent || '').trim().replace(/^·\s*/, '') : '';
+  }
+
+  function load(force) {
+    const scene = sceneName();
+    if (!scene) return Promise.resolve();
+    if (!force && loadedFor === scene) return Promise.resolve();
+    return post('/scene-commands', { scene }).then(function (data) {
+      rows = (data && data.commands ? data.commands : []).map(function (item, index) {
+        const cmd = String(item.cmd || item.command || '').trim();
+        return { cmd, desc: String(item.desc || item.note || ''), order: index };
+      }).filter(function (row) { return row.cmd; });
+      loadedFor = scene;
+      // 兜底：有些场景的 protocol.md 还没有命令表，那就退到"允许自动发送的命令"，
+      // 否则下拉永远是"没有匹配的命令"（等于功能没上）。description 标明来源。
+      if (!rows.length && typeof api === 'function') {
+        return api('/status').then(function (st) {
+          const allowed = (st && st.watch && st.watch.allowed_auto_commands) || [];
+          rows = allowed.map(function (cmd, index) {
+            return { cmd: String(cmd), desc: '（来自 allowed_auto_commands）', order: index };
+          });
+        }).catch(function () { /* 保持空 */ });
+      }
+    }).catch(function () { rows = []; });
+  }
+
+  // ① 每次从全量重新过滤；② 前缀 > 命令包含 > 说明包含；⑤ 大小写不敏感
+  // 具体规则在 cmdpalette-filter.js（纯函数，能单测）
+  function filter(text) {
+    return filterCommands(rows, text);
+  }
+
+  function paint() {
+    panel.innerHTML = '';
+    active = -1;
+    if (!shown.length) {
+      const empty = document.createElement('div');
+      empty.className = 'palette-empty';
+      empty.textContent = '没有匹配的命令';
+      panel.appendChild(empty);
+      panel.hidden = false;
+      return;
+    }
+    // ③ 只剩一个就只显示一个（不留空行、不留"还有更多"）
+    shown.forEach(function (row, index) {
+      const line = document.createElement('div');
+      line.className = 'palette-row';
+      line.dataset.index = String(index);
+      if (index === 0) line.classList.add('best');
+      const cmd = document.createElement('span');
+      cmd.className = 'palette-cmd';
+      cmd.textContent = row.cmd;
+      const desc = document.createElement('span');
+      desc.className = 'palette-desc';
+      desc.textContent = row.desc || '';
+      line.appendChild(cmd);
+      line.appendChild(desc);
+      if (isDangerous(row.cmd)) {
+        const flag = document.createElement('span');
+        flag.className = 'palette-danger';
+        flag.textContent = '危险';
+        line.appendChild(flag);
+      }
+      line.addEventListener('mousedown', function (ev) {
+        ev.preventDefault();          // 别让 textarea 丢焦点
+      });
+      line.addEventListener('click', function () { pick(row); });
+      line.addEventListener('dblclick', function () { fire(row, line); });
+      panel.appendChild(line);
+    });
+    panel.hidden = false;
+  }
+
+  function hide() {
+    panel.hidden = true;
+    active = -1;
+  }
+
+  // 单击：填入 + 焦点留在输入框（回车即发）
+  function pick(row) {
+    input.value = row.cmd;
+    input.focus();
+    hide();
+  }
+
+  // 双击：直接发；危险命令再确认一次
+  function fire(row, line) {
+    if (isDangerous(row.cmd) && !line.classList.contains('armed')) {
+      line.classList.add('armed');
+      const warn = document.createElement('button');
+      warn.className = 'palette-confirm';
+      warn.textContent = '危险命令：再点一次才发';
+      warn.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        reallySend(row);
+      });
+      line.appendChild(warn);
+      if (typeof pushEvent === 'function') pushEvent('bad', '危险命令 ' + row.cmd + '：再点一次确认');
+      return;
+    }
+    reallySend(row);
+  }
+
+  function reallySend(row) {
+    input.value = row.cmd;
+    hide();
+    const button = $('sendBtn');
+    if (button) button.click();      // 复用页面既有的发送路径（含控制权/危险校验）
+  }
+
+  function refresh() {
+    shown = filter(input.value);
+    paint();
+  }
+
+  input.addEventListener('focus', function () {
+    // ④ 获得焦点且为空时才自动展开；一开始打字就按输入过滤
+    load(false).then(function () {
+      if (!String(input.value || '').trim()) refresh();
+    });
+  });
+
+  input.addEventListener('input', function () {
+    load(false).then(refresh);
+  });
+
+  input.addEventListener('blur', function () {
+    // 留一点时间给 click/dblclick（它们用 mousedown 阻止了默认行为）
+    setTimeout(hide, 120);
+  });
+
+  input.addEventListener('keydown', function (ev) {
+    if (panel.hidden) return;
+    const nodes = panel.querySelectorAll('.palette-row');
+    if (!nodes.length) {
+      if (ev.key === 'Escape') hide();
+      return;
+    }
+    if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+      ev.preventDefault();
+      active = ev.key === 'ArrowDown'
+        ? Math.min(nodes.length - 1, active + 1)
+        : Math.max(0, active - 1);
+      nodes.forEach(function (node, index) {
+        node.classList.toggle('active', index === active);
+      });
+      return;
+    }
+    if (ev.key === 'Enter' && active >= 0) {
+      ev.preventDefault();
+      const row = shown[active];
+      if (ev.shiftKey) { pick(row); return; }   // Shift+Enter = 只填入
+      if (isDangerous(row.cmd)) { fire(row, nodes[active]); return; }
+      reallySend(row);
+    }
+    if (ev.key === 'Escape') { ev.preventDefault(); hide(); }
+  });
+
+  // 场景变了就重新加载
+  document.addEventListener('whalesong:scene-changed', function () {
+    loadedFor = '';
+    load(true);
+  });
+}
