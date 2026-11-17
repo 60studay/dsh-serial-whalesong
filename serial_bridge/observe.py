@@ -67,7 +67,11 @@ def last_alert(paths, scene):
         if not rows:
             return {}
         row = rows[-1]
-        return {"at": row.get("at") or row.get("ts") or "", "text": str(row.get("text") or row)[:80]}
+        # 只留"规则名 + 一句原因"：整条 JSON 塞进观测行会把那一行撑得没法看
+        rule = str(row.get("rule") or row.get("name") or "").strip()
+        reason = str(row.get("reason") or row.get("text") or "").strip()
+        text = (rule + "：" + reason) if rule else reason
+        return {"at": row.get("at") or row.get("ts") or "", "text": text[:40]}
     except Exception:
         return {}
 

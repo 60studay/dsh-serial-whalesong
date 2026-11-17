@@ -370,7 +370,11 @@ body.has-bg-img::before { display: none; }
        父容器 .composer 已经改成 position: relative。 */
     position: absolute; left: 0; right: 0; bottom: calc(100% + 4px); top: auto;
     z-index: 60;
-    max-height: min(240px, 40vh); overflow-y: auto;
+    /* 11:00：固定 4 行可见，超出滚动；滚动条**常显**（用户要求"看得出能滚"） */
+    max-height: calc(28px * 4 + 26px + 18px);
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--line) transparent;
     background: color-mix(in srgb, var(--panel) calc(var(--panel-alpha, 1) * 72%), transparent);
     -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
     border: 1px solid var(--line); border-bottom: none;
@@ -382,7 +386,30 @@ body.has-bg-img::before { display: none; }
   #cmdPalette .palette-row {
     display: flex; gap: 10px; align-items: baseline;
     padding: 6px 10px; cursor: pointer; border-bottom: 1px solid var(--line);
+    min-height: 28px; box-sizing: border-box;
     /* 悬停/选中行用更实的底色，否则看不清选中项（判据要求 >= .9） */
+  }
+  /* 11:00：顶部"这是全部还是兜底"一行（点兜底那行会跳到场景配置） */
+  #cmdPalette .palette-source {
+    position: sticky; top: 0; z-index: 1;
+    padding: 4px 10px; font-size: 11.5px; color: var(--muted);
+    background: color-mix(in srgb, var(--panel) 92%, transparent);
+    border-bottom: 1px solid var(--line);
+  }
+  #cmdPalette .palette-source.is-fallback { color: var(--warn, #d8a657); cursor: pointer; }
+  #cmdPalette .palette-more {
+    /* 11:00：始终贴底可见（不随内容滚出视野） */
+    position: sticky; bottom: 0; z-index: 1;
+    padding: 4px 10px; font-size: 11.5px; color: var(--muted);
+    text-align: right; border-top: 1px dashed var(--line);
+    background: color-mix(in srgb, var(--panel) 92%, transparent);
+  }
+  /* 滚动条常显：火狐走 scrollbar-width/color（上面），Chromium 走这三个伪元素 */
+  #cmdPalette::-webkit-scrollbar { width: 10px; }
+  #cmdPalette::-webkit-scrollbar-track { background: transparent; }
+  #cmdPalette::-webkit-scrollbar-thumb {
+    background: var(--line); border-radius: 6px; border: 2px solid transparent;
+    background-clip: content-box;
   }
   #cmdPalette .palette-row:last-child { border-bottom: none; }
   #cmdPalette .palette-row:hover,

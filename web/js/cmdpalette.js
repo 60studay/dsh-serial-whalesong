@@ -39,6 +39,8 @@ export function initCommandPalette(deps) {
   let loadedFor = '';     // 已经加载过哪个场景
   let enabled = true;     // 08:25 的可开关：关掉后输入框就是普通输入框
   let prefLoaded = false;
+  let source = 'commands'; // 'commands'（场景有命令表）/ 'whitelist'（回退白名单）
+  const VISIBLE_ROWS = 4;  // 11:00：面板固定显示 4 行，其余滚动
 
   // 开关状态从后端偏好读（/status.prefs），切换时立刻写回，不需要刷新页面
   function loadPref() {
@@ -91,6 +93,7 @@ export function initCommandPalette(deps) {
         return { cmd, desc: String(item.desc || item.note || ''), order: index };
       }).filter(function (row) { return row.cmd; });
       loadedFor = scene;
+      source = rows.length ? 'commands' : 'whitelist';
       // 兜底：有些场景的 protocol.md 还没有命令表，那就退到"允许自动发送的命令"，
       // 否则下拉永远是"没有匹配的命令"（等于功能没上）。description 标明来源。
       if (!rows.length && typeof api === 'function') {
@@ -115,6 +118,23 @@ export function initCommandPalette(deps) {
   function paint() {
     panel.innerHTML = '';
     active = -1;
+    // 11:00：顶部固定一行说明"这是全部还是兜底"——
+    // 用户在 STC8G 场景看到 6 条会以为坏了，其实是该场景没有命令表、回退到白名单
+    const head = document.createElement('div');
+    head.className = 'palette-source';
+    if (source === 'whitelist') {
+      head.textContent = '这个场景没有命令表，显示白名单里的 ' + rows.length + ' 条（点这里去写命令表）';
+      head.classList.add('is-fallback');
+      head.addEventListener('mousedown', function (ev) { ev.preventDefault(); });
+      head.addEventListener('click', function () {
+        const button = $('sceneGateBtn');
+        if (button) button.click();      // 跳到右侧场景配置
+        hide();
+      });
+    } else {
+      head.textContent = '命令表 · ' + rows.length + ' 条';
+    }
+    panel.appendChild(head);
     if (!shown.length) {
       const empty = document.createElement('div');
       empty.className = 'palette-empty';
@@ -150,6 +170,13 @@ export function initCommandPalette(deps) {
       line.addEventListener('dblclick', function () { fire(row, line); });
       panel.appendChild(line);
     });
+    // 11:00：超过可见 4 行时，右下角提示"还有 N 条"（滚动条也会常显）
+    if (shown.length > VISIBLE_ROWS) {
+      const more = document.createElement('div');
+      more.className = 'palette-more';
+      more.textContent = '↓ 还有 ' + (shown.length - VISIBLE_ROWS) + ' 条（共 ' + shown.length + ' 条）';
+      panel.appendChild(more);
+    }
     panel.hidden = false;
   }
 
