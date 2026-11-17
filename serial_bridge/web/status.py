@@ -26,7 +26,9 @@ def _capture_status(paths, channel):
         return {"enabled": bool(stats.get("enabled")), "channel": str(channel),
                 "writer_pid": capture_mod.writer_pid(paths, channel),
                 "bytes_today": int(stats.get("raw_bytes") or 0),
-                "chunks": int(stats.get("chunks") or 0)}
+                "chunks": int(stats.get("chunks") or 0),
+                # 13:15 第 4 条：把根目录绝对路径打出来，一眼对账（工具/CLI 可能不是同一个根）
+                "root": capture_mod.root_path(paths)}
     except Exception:
         return {"enabled": False, "channel": str(channel), "writer_pid": 0, "bytes_today": 0}
 
