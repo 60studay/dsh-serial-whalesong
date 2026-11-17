@@ -33,11 +33,14 @@ DEFAULTS = {"auto_open_browser": True, "human_hold_seconds": 3,
             # 原始字节落盘（任务 1）：默认关，开了才有 capture/ 目录
             "capture_enabled": False,
             # 趋势缓冲（任务 9 接线）：默认关；开着时每条收发顺手 push 数值字段
-            "trend_enabled": False}
-_BOOL_KEYS = frozenset(["auto_open_browser", "capture_enabled", "trend_enabled"])
+            "trend_enabled": False,
+            # 命令面板（B2，2026-11-18 08:25）：输入框聚焦时弹出命令列表；默认开，可关
+            "cmdpalette_enabled": True}
+_BOOL_KEYS = frozenset(["auto_open_browser", "capture_enabled", "trend_enabled",
+                        "cmdpalette_enabled"])
 # 1.89：显示/发送的字符集。只认这三档（GB18030 归在 gbk 名下）
 _CHOICE_KEYS = {"text_encoding": ("auto", "utf-8", "gbk"),
-                "pipeline_mode": ("legacy", "shadow", "processed")}
+                "pipeline_mode": ("legacy", "processed")}
 # 场景级覆盖：`pipeline_mode.<场景名>`，白名单里放不下（场景名是用户建的），按前缀认
 _SCENE_PREFIXES = ("pipeline_mode.",)
 _INT_KEYS = frozenset(["human_hold_seconds", "session_keep_ms"])

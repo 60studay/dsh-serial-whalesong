@@ -94,6 +94,27 @@ def _ports_detected(paths):
 class StatusMixin(object):
 
     # ── 状态 ────────────────────────────────────────────────────────────────
+    def set_prefs(self, body):
+        """页面改偏好（08:25）：只认白名单里的键，写进 uiprefs（单写者规矩照旧）。
+
+        以前页面 post('/prefs') 一直 404 —— 字符集那个开关其实没保存成功过。
+        """
+        from .. import uiprefs
+        patch = {}
+        if isinstance(body, dict):
+            for key in ("cmdpalette_enabled", "text_encoding"):
+                if key in body:
+                    patch[key] = body[key]
+        if not patch:
+            return {"ok": False, "error": {"kind": "config", "message": "没有可改的偏好项"}}
+        try:
+            saved = uiprefs.write_prefs(self.paths, patch)
+        except Exception as exc:
+            return {"ok": False, "error": {"kind": "config", "message": str(exc)}}
+        return {"ok": True,
+                "prefs": {"cmdpalette_enabled": bool((saved or {}).get("cmdpalette_enabled", True)),
+                          "text_encoding": (saved or {}).get("text_encoding") or "auto"}}
+
     def effective_watch(self):
         """网页看到、判定用的 watch config：**config打底、状态覆盖，空值不覆盖**。
 
@@ -240,6 +261,14 @@ class StatusMixin(object):
         except Exception:
             pass
         data["port_owner"] = owner
+        # 前端要用的偏好（B2 开关等）：只读暴露，页面切换时不必额外请求
+        try:
+            from .. import uiprefs
+            prefs = uiprefs.read_prefs(self.paths) or {}
+            data["prefs"] = {"cmdpalette_enabled": bool(prefs.get("cmdpalette_enabled", True)),
+                             "text_encoding": prefs.get("text_encoding") or "auto"}
+        except Exception:
+            data["prefs"] = {"cmdpalette_enabled": True}
         return data
 
 

@@ -554,7 +554,7 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin):
             "alerts": self.alerts,
             "send": self.send,
             "control": self.control,
-            "set_watch": self.set_watch,
+            "set_watch": self.set_watch, "set_prefs": self.set_prefs,
             "set_rules": self.set_rules,
             "get_rules": self.get_rules,
             "pause_port": self.pause_port,

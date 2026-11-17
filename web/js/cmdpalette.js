@@ -37,6 +37,44 @@ export function initCommandPalette(deps) {
   let shown = [];         // 当前过滤结果
   let active = -1;        // 键盘选中项
   let loadedFor = '';     // 已经加载过哪个场景
+  let enabled = true;     // 08:25 的可开关：关掉后输入框就是普通输入框
+  let prefLoaded = false;
+
+  // 开关状态从后端偏好读（/status.prefs），切换时立刻写回，不需要刷新页面
+  function loadPref() {
+    if (typeof api !== 'function') return Promise.resolve();
+    return api('/status').then(function (st) {
+      const value = st && st.prefs ? st.prefs.cmdpalette_enabled : true;
+      enabled = value !== false;
+      prefLoaded = true;
+      const box = $('cmdpaletteEnabled');
+      if (box) box.checked = enabled;
+      if (!enabled) hide();
+    }).catch(function () { prefLoaded = true; });
+  }
+
+  function bindToggle() {
+    const box = $('cmdpaletteEnabled');
+    if (!box || box.dataset.bound === '1') return;
+    box.dataset.bound = '1';
+    box.addEventListener('change', function () {
+      enabled = !!box.checked;
+      if (typeof post === 'function') {
+        post('/prefs', { cmdpalette_enabled: enabled }).catch(function () {});
+      }
+      if (!enabled) hide();
+      if (typeof pushEvent === 'function') {
+        pushEvent('', '命令面板已' + (enabled ? '打开' : '关闭'));
+      }
+    });
+  }
+
+  loadPref().then(bindToggle);
+
+  function sendToDevice() {
+    const sel = $('sendTo');
+    return !sel || String(sel.value || 'device') === 'device';
+  }
 
   function sceneName() {
     const node = $('sceneName');
@@ -157,12 +195,16 @@ export function initCommandPalette(deps) {
 
   input.addEventListener('focus', function () {
     // ④ 获得焦点且为空时才自动展开；一开始打字就按输入过滤
+    // 08:25：开关关着 / 不是发给设备时，一律不弹
+    if (!enabled || !sendToDevice()) return;
     load(false).then(function () {
+      if (!enabled || !sendToDevice()) return;
       if (!String(input.value || '').trim()) refresh();
     });
   });
 
   input.addEventListener('input', function () {
+    if (!enabled || !sendToDevice()) return;
     load(false).then(refresh);
   });
 
@@ -172,6 +214,8 @@ export function initCommandPalette(deps) {
   });
 
   input.addEventListener('keydown', function (ev) {
+    // 08:25 判据 4：关着的时候**不许抢 Enter/↑↓**，否则会"回车不发"
+    if (!enabled || !sendToDevice()) return;
     if (panel.hidden) return;
     const nodes = panel.querySelectorAll('.palette-row');
     if (!nodes.length) {

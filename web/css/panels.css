@@ -365,13 +365,14 @@ body.has-bg-img::before { display: none; }
      为什么要半透明：它浮在串口收发窗口上，不透明就把底下的回显挡住了。
      --panel-alpha 是外观里的"面板透明度"，这里直接复用 —— 改外观它跟着变。 */
   #cmdPalette {
-    position: absolute; z-index: 40; left: 0; right: 0;
+    /* 08:25：**向上弹**，不遮输入框（用户明确要求）。所以贴在下沿、圆角放在上方。 */
+    position: absolute; z-index: 40; left: 0; right: 0; bottom: 100%;
     max-height: 240px; overflow-y: auto;
     background: color-mix(in srgb, var(--panel) calc(var(--panel-alpha, 1) * 72%), transparent);
     -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
-    border: 1px solid var(--line); border-top: none;
-    border-radius: 0 0 6px 6px;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, .28);
+    border: 1px solid var(--line); border-bottom: none;
+    border-radius: 6px 6px 0 0;
+    box-shadow: 0 -8px 24px rgba(0, 0, 0, .28);
     font-size: 13px;
   }
   #cmdPalette[hidden] { display: none; }
