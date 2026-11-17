@@ -39,6 +39,22 @@ export function renderGuard(data, body, deps) {
     }
   }
 
+  // 第 3 件（观测面板）：一行说清"压缩生效没/省了多少/哪里出过错"。
+  // 数据由后端 /status.observe 合成，前端只显示 —— 计算不在页面里做。
+  try {
+    const obs = data && data.observe;
+    const node = $ && $('observeText');
+    if (node && obs) {
+      node.textContent = obs.line || '观测：—';
+      node.dataset.parse = obs.parse || '';
+      if (node.setAttribute) {
+        node.setAttribute('title', (obs.parse_reason || '') + (obs.mode_source ? ' (' + obs.mode_source + ')' : ''));
+      }
+    }
+  } catch (exc) {
+    console.error('renderStatus:observe', exc);
+  }
+
   try {
     body(data);
   } catch (exc) {

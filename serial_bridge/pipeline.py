@@ -184,6 +184,17 @@ def _to_processed(payload, paths, scene):
                    **({"parse_reason": fields_view["reason"]} if fields_view.get("reason") else {})}
     if raw_ref:
         out["window_ref"] = raw_ref     # 压缩视图的全文文件（raw_ref 现在指 capture 行号区间）
+    # 第 3 件（观测面板）：记下"最近一次压缩视图"的样子，页面那一行从这读
+    try:
+        from . import observe as observe_mod
+        observe_mod.remember(paths, {"mode": view["mode"],
+                                     "parse": fields_view.get("parse", "no-profile"),
+                                     "parse_reason": fields_view.get("reason") or "",
+                                     "omitted": view["omitted"] or {},
+                                     "before": len(text), "after": len(view["text"]),
+                                     "scene": str(scene or "")})
+    except Exception:
+        pass
     return out
 
 

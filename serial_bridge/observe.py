@@ -1,0 +1,117 @@
+# -*- coding: utf-8 -*-
+"""观测面板（第 3 件）：页面一行回答"压缩生效了吗 / 这个窗口省了什么 / 哪里出过错"。
+
+为什么单独一层
+    这些数字分散在 pipeline（模式/解析率）、capture（带宽）、rules（告警）三处，
+    页面不该自己去拼三份状态文件 —— 后端合成一行，页面只负责显示。
+
+数据来源（都不新增写入方）
+    · pipeline._to_processed 每次压缩后写一行 state/observe.json（最近一次视图的样子）
+    · capture 的 idx 用来算"最近 N 秒收了多少字节"（带宽）
+    · state/alerts.jsonl 最后一条 = 最近告警
+"""
+import json
+import os
+
+STATE = "observe.json"
+WINDOW_S = 10.0
+
+
+def _path(paths):
+    return os.path.join(str(paths.get("runtime_root") or ""), "state", STATE)
+
+
+def remember(paths, info):
+    """记下"最近一次压缩视图"的样子（pipeline 调用，失败不影响发送）。"""
+    row = {"at": int(__import__("time").time() * 1000)}
+    for key in ("mode", "parse", "parse_reason", "omitted", "before", "after", "scene"):
+        if info.get(key) is not None:
+            row[key] = info.get(key)
+    try:
+        path = _path(paths)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8", newline="\n") as handle:
+            json.dump(row, handle, ensure_ascii=False)
+    except OSError:
+        return
+
+
+def last(paths):
+    try:
+        with open(_path(paths), encoding="utf-8-sig") as handle:
+            return json.load(handle) or {}
+    except (OSError, ValueError):
+        return {}
+
+
+def bandwidth(paths, channel, seconds=WINDOW_S):
+    """最近 N 秒收到多少字节（用 capture 的 idx，不额外统计）。"""
+    import time
+
+    from . import capture
+
+    now = int(time.time() * 1000)
+    try:
+        got = capture.read_any(paths, channel, now - int(seconds * 1000), now, 0)
+        return {"bytes": int(got.get("bytes") or 0), "seconds": seconds,
+                "bps": round((got.get("bytes") or 0) / seconds, 1)}
+    except Exception:
+        return {"bytes": 0, "seconds": seconds, "bps": 0.0}
+
+
+def last_alert(paths, scene):
+    """最近一条规则告警（没有就空）。"""
+    try:
+        from .state import SharedState
+        rows = SharedState(paths["runtime_root"], scene).read_alerts(1)
+        if not rows:
+            return {}
+        row = rows[-1]
+        return {"at": row.get("at") or row.get("ts") or "", "text": str(row.get("text") or row)[:80]}
+    except Exception:
+        return {}
+
+
+def panel(paths, scene, channel, mode_info=None):
+    """合成页面那一行要的全部数字。"""
+    view = last(paths)
+    before = int(view.get("before") or 0)
+    after = int(view.get("after") or 0)
+    ratio = round(after / float(before), 3) if before else None
+    return {
+        "mode": (mode_info or {}).get("mode") or view.get("mode") or "",
+        "mode_source": (mode_info or {}).get("source") or "",
+        "parse": view.get("parse") or "未跑过",
+        "parse_reason": view.get("parse_reason") or "",
+        "ratio": ratio,
+        "before": before, "after": after,
+        "omitted": view.get("omitted") or {},
+        "bandwidth": bandwidth(paths, channel),
+        "alert": last_alert(paths, scene),
+        "at": view.get("at") or 0,
+    }
+
+
+def render_line(data):
+    """一句话（页面/CLI 都能直接用）。"""
+    if not data:
+        return "观测：还没有数据"
+    parts = []
+    if data.get("mode"):
+        parts.append("模式 %s%s" % (data["mode"],
+                                   "(%s)" % data["mode_source"] if data.get("mode_source") else ""))
+    if data.get("parse"):
+        parts.append("解析 %s" % data["parse"])
+    if data.get("ratio") is not None:
+        parts.append("%d→%d 字符（%.0f%%）" % (data.get("before") or 0, data.get("after") or 0,
+                                             data["ratio"] * 100))
+    omitted = data.get("omitted") or {}
+    if omitted:
+        parts.append("省略 " + "、".join("%s×%s" % (k, v) for k, v in omitted.items()))
+    bw = data.get("bandwidth") or {}
+    if bw.get("bps"):
+        parts.append("%.0f B/s" % bw["bps"])
+    alert = data.get("alert") or {}
+    if alert.get("text"):
+        parts.append("最近告警：%s" % alert["text"])
+    return " · ".join(parts)

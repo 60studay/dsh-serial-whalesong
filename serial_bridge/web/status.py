@@ -18,6 +18,18 @@ from ..transport import describe_transport as transport_describe
 from .. import io as serial_io
 
 
+def _observe(paths, scene, channel):
+    """观测面板的数据（第 3 件）：一行说清"压缩生效没/省了多少/哪里出过错"。"""
+    try:
+        from .. import observe, pipeline
+        info = pipeline.source_of(paths, scene)
+        data = observe.panel(paths, scene, channel, info)
+        data["line"] = observe.render_line(data)
+        return data
+    except Exception as exc:
+        return {"line": "观测不可用：%r" % (exc,), "mode": "", "parse": ""}
+
+
 def _capture_status(paths, channel):
     """capture 一行状态：开没开、谁在写、今天写了多少（给 /status 和页面用）。"""
     try:
@@ -167,6 +179,8 @@ class StatusMixin(object):
             data["port"] = resolved["device"]
             # capture 按**通道=串口**记（不是场景名）：这里已有解析后的 device，覆盖前面那份
             data["capture"] = _capture_status(self.paths, resolved["device"])
+            # 第 3 件（观测面板）：模式/带宽/解析率/省略项/最近告警 一行
+            data["observe"] = _observe(self.paths, self.scene.name, resolved["device"])
             # 这个口是"我选的"还是"config匹配出来的"——页面上要能看出来（1.18）
             data["port_source"] = "override" if self.override_com else "auto"
             data["port_unresolved"] = False

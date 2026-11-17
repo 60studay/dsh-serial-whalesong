@@ -235,6 +235,15 @@
     font-size: 20px; line-height: 1; cursor: pointer; border-radius: 4px;
   }
   #alertbarClose:hover { color: var(--btn-fg); background: var(--hover-inverse); }
+  /* 观测面板（第 3 件）：一行、等宽数字、可选中复制 */
+  #observeBar {
+    padding: 5px 14px; font-size: 12px; color: var(--muted);
+    border-bottom: 1px solid var(--line, rgba(128,128,128,.25));
+    font-variant-numeric: tabular-nums; user-select: text;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  #observeBar #observeText[data-parse="failed"] { color: var(--danger); }
+  #observeBar #observeText[data-parse="ok"] { color: var(--ok, #3a7); }
   main { flex: 1; display: flex; min-height: 0; }
 
   /* ── 页头配色按钮（一个图标循环切换）────────────────── */
