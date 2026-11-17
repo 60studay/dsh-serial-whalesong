@@ -19,6 +19,10 @@ def add_profile_parser(sub):
     node.add_argument("--tail", type=int, default=300)
     node.add_argument("--baud", type=int, default=0)
     node.add_argument("--note", default="")
+    # S4b：导入"AI/人写好的"候选（--from 指向一个 JSON 文件）
+    node.add_argument("--from", dest="from_file", default="",
+                      help="导入 JSON 候选（与 --action draft 连用）")
+    node.add_argument("--source", default="ai", help="来源标记（默认 ai）")
     return node
 
 
@@ -46,6 +50,24 @@ def cmd_profile(paths, args):
                     "profile": published, "draft": draft,
                     "summary": profile.describe(published or draft)})
     if action == "draft":
+        from_file = str(getattr(args, "from_file", "") or "").strip()
+        if from_file:
+            # S4b：导入 AI/人写好的候选（不推断，只校验形状 + 记 provenance）
+            import json
+            try:
+                with open(from_file, encoding="utf-8-sig") as handle:
+                    payload = json.load(handle)
+            except (OSError, ValueError) as exc:
+                return _ok({"ok": False, "error": "读不了候选文件：%s" % exc})
+            try:
+                draft = profile.import_draft(scene_dir, payload,
+                                             source=str(getattr(args, "source", "ai") or "ai"),
+                                             note=str(getattr(args, "note", "") or ""))
+            except ValueError as exc:
+                return _ok({"ok": False, "error": str(exc)})
+            return _ok({"scene": name, "action": "draft", "draft": draft,
+                        "summary": profile.describe(draft),
+                        "note": "导入的是候选（draft/incomplete）；确认后才 activate"})
         channel = str(getattr(args, "channel", "") or "").strip() or name
         got = capture.read_any(paths, channel, 0, 0, 0)
         rows = raw_view.lines_of(got["chunks"])

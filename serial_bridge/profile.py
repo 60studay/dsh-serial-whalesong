@@ -42,6 +42,43 @@ def _write(path, data):
     os.replace(tmp, path)
 
 
+def import_draft(scene_dir, payload, source="ai", sample=None, note=""):
+    """导入一份"AI/人写好的" profile 候选（S4b 兜底回答）。
+
+    只校验形状（splitter/frames），不做业务推断 —— 判断是提问方的责任，
+    这里只保证"写进去的东西能被 validator 读"。
+    """
+    import hashlib
+
+    payload = dict(payload or {})
+    splitter = payload.get("splitter") or {}
+    if not isinstance(splitter, dict) or not str(splitter.get("mode") or "").strip():
+        raise ValueError("缺少 splitter.mode（lines / fixed / header / raw）")
+    frames = payload.get("frames")
+    if frames is not None and not isinstance(frames, list):
+        raise ValueError("frames 必须是数组")
+    sample = dict(sample or {})
+    draft = {
+        "profile_version": VERSION,
+        "status": "draft",
+        "splitter": splitter,
+        "frames": frames or [],
+        "provenance": {
+            "source": str(source or "ai"),
+            "by": str(source or "ai"),
+            "at": time.strftime("%Y-%m-%dT%H:%M:%S"),
+            "sample_sha256": sample.get("sha256") or "",
+            "sample_head_hex": sample.get("head_hex") or "",
+            "lines": int(sample.get("lines") or 0),
+            "confidence": float(payload.get("confidence") or 0),
+            "note": str(note or payload.get("notes") or ""),
+        },
+    }
+    draft["status"] = status_of(draft)
+    _write(draft_path(scene_dir), draft)
+    return draft
+
+
 def scene_dir(paths, name):
     """场景目录：protocol_root 可能是多个根用 ; 拼起来的，逐个找。"""
     name = str(name or "").strip()
