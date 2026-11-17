@@ -296,8 +296,9 @@ def add_raw_parser(sub):
     # 13:15 第 2 条：抽帧，默认 auto（不传也不许把全量糊给人）
     raw.add_argument("--max-frames", default="auto",
                      help="auto=按帧数自动抽（<20 全给；20~200 抽 20；>200 抽 30）")
+    # 16:10 对面的建议：别让人自己算时间戳 —— 直接说"最近 N 行"
+    raw.add_argument("--tail", type=int, default=0, help="只看最近 N 行（0=按时间区间）")
     return raw
-
 
 
 def cmd_raw(paths, args):
@@ -316,9 +317,13 @@ def cmd_raw(paths, args):
         return _ok({k: v for k, v in got.items() if k != "chunks"} |
                    {"chunks": [{k: v for k, v in c.items() if k != "bytes"} for c in got["chunks"]]})
     text = "".join(c["bytes"].decode("utf-8", "replace") for c in got["chunks"])
-    # 13:15 第 2 条 + 15:35 修正：抽帧按**行**（=帧），不按读批次。
-    # chunks 只是磁盘读批次，一个批次里可能有几十行 —— 按它抽等于没抽。
+    # 抽帧按**行**（=帧），不按读批次：chunks 里一批几十行，按它抽等于没抽（15:35 修正）
     rows = raw_view.lines_of(got["chunks"])
+    tail = int(getattr(args, "tail", 0) or 0)
+    if tail > 0:
+        # --tail N：直接取最近 N 行，不用人算时间戳（16:10 对面的建议）
+        rows = rows[-tail:]
+        text = "\n".join(r["bytes"].decode("utf-8", "replace") for r in rows)
     total = len(rows)
     max_frames = str(getattr(args, "max_frames", "auto") or "auto").strip().lower()
     want = raw_view.want_frames(total, max_frames)

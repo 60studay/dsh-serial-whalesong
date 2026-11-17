@@ -33,6 +33,19 @@ def want_frames(total, spec="auto"):
         return total
 
 
+def _kind_of(data):
+    """一帧的"类型"：`$P,12,0,-1` -> '$P'，`CH1 T=..` -> 'CH1'。
+
+    用来算"同类帧的常见长度"，避免不同协议的帧互相比较。
+    """
+    try:
+        text = bytes(data).decode("utf-8", "replace")
+    except Exception:
+        return "?"
+    head = text.split(",")[0].split("=")[0].split()[0] if text.strip() else "?"
+    return head[:6]
+
+
 def pick_frames(chunks, want):
     """抽帧：必取首帧、末帧、gap 前后、错误词、长度突变，再按需补满 want 个。"""
     if want <= 0 or len(chunks) <= want:
@@ -45,9 +58,25 @@ def pick_frames(chunks, want):
         if any(word in text.upper() for word in error_words):
             picked.add(index)
             reasons["errors"] = reasons.get("errors", 0) + 1
+    # 长度突变：**按帧类型**比常见长度（2026-11-17 16:10 对面观察）
+    # 旧写法"和上一行长度不同"在真实设备上几乎恒真（$P 和 $M 天然差几十字节），
+    # 于是必取集合=全集，抽帧退化成"末 N 行"。现在按"同类型的中位长度"判定。
     lengths = [len(c["bytes"]) for c in chunks]
-    for index in range(1, len(lengths)):
-        if lengths[index] != lengths[index - 1]:
+    keys = [_kind_of(c["bytes"]) for c in chunks]
+    typical = {}
+    for key in set(keys):
+        same = sorted(lengths[i] for i in range(len(keys)) if keys[i] == key)
+        typical[key] = same[len(same) // 2] if same else 0
+    global_median = sorted(lengths)[len(lengths) // 2] if lengths else 0
+    counts = {key: keys.count(key) for key in set(keys)}
+    for index, size in enumerate(lengths):
+        key = keys[index]
+        # 同类型样本太少（<3，比如混进来一条异常帧）就用全局中位当基准，
+        # 否则"自己和自己比"永远不报警（自检 ④ 就是这种构造）
+        base = typical.get(key) or 0
+        if counts.get(key, 0) < 3:
+            base = global_median
+        if base and abs(size - base) > max(8, int(base * 0.3)):
             picked.add(index)
             reasons["length_change"] = reasons.get("length_change", 0) + 1
     gaps = []
