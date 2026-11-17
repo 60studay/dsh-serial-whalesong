@@ -40,6 +40,7 @@ import urllib.error
 import urllib.request
 
 from . import cli_query, cli_web
+from . import cli_shadow
 from . import io as serial_io
 from . import session as session_mod
 from . import push as push_mod
@@ -617,7 +618,7 @@ def build_parser():
     guard.add_argument("--scene", default="", help="留空 = 唯一的场景")
     guard.add_argument("--by", default="ai")
     guard.add_argument("--note", default="", help="defer：值守结束后要办的活")
-    cli_misc.add_pipeline_parser(sub); cli_misc.add_raw_parser(sub); cli_misc.add_capture_parser(sub); cli_misc.add_trend_parser(sub)
+    cli_misc.add_pipeline_parser(sub); cli_misc.add_raw_parser(sub); cli_misc.add_capture_parser(sub); cli_misc.add_trend_parser(sub); cli_shadow.add_shadow_parser(sub)
     watch = sub.add_parser("watch")
     watch.add_argument("--scene", required=True)
     watch.add_argument("--action", default="status", choices=["start", "stop", "status"])
@@ -658,7 +659,7 @@ def main(argv=None):
         "control": cli_query.cmd_control,
         "wait": cli_misc.cmd_wait,
         "guard": cli_misc.cmd_guard,
-        "pipeline": cli_misc.cmd_pipeline, "raw": cli_misc.cmd_raw, "capture": cli_misc.cmd_capture, "trend": cli_misc.cmd_trend,
+        "pipeline": cli_misc.cmd_pipeline, "raw": cli_misc.cmd_raw, "capture": cli_misc.cmd_capture, "trend": cli_misc.cmd_trend, "shadow": cli_shadow.cmd_shadow,
         "watch": cli_misc.cmd_watch,
         "web": cli_web.cmd_web,
         "daemon": cmd_daemon,
