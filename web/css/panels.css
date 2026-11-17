@@ -372,9 +372,12 @@ body.has-bg-img::before { display: none; }
     z-index: 60;
     /* B4（14:30）：外层只做定位，**不滚动**；滚动交给里面的 .palette-list，
        自绘竖条才不会跟着内容滚走（截图里要能看见）。 */
-    padding-right: 12px;
-    max-height: calc(28px * 4 + 26px + 18px);   /* B4：整体也只露 4 行 */
-    overflow: hidden;
+    /* 16:20（用户：还是划不动）—— 面板**自己滚**：overflow:hidden 时内层没有
+       CSS、内容被整体裁掉，滚轮和方向键都无效。现在原生滚动，头/页脚 sticky。 */
+    max-height: calc(28px * 4 + 26px + 18px);   /* 只露 4 行 */
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
     background: color-mix(in srgb, var(--panel) calc(var(--panel-alpha, 1) * 72%), transparent);
     -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
     border: 1px solid var(--line); border-bottom: none;
@@ -429,13 +432,6 @@ body.has-bg-img::before { display: none; }
     padding: 3px 8px; border-radius: 4px; cursor: pointer; font-size: 12px;
   }
   /* B4：自绘滚动条（原生 overlay 滚动条在截图里看不见） */
-  #cmdPalette .palette-track {
-    position: absolute; top: 26px; right: 3px; bottom: 8px; width: 8px;
-    border-radius: 4px; background: color-mix(in srgb, var(--muted) 12%, transparent);
-    pointer-events: none;
-  }
-  #cmdPalette .palette-thumb {
-    position: absolute; right: 2px; width: 6px; border-radius: 3px;
-    background: var(--muted, #888); opacity: .65;
-  }
+  #cmdPalette .palette-list { display: block; }
+
   #cmdPalette .palette-empty { padding: 8px 10px; color: var(--muted); }

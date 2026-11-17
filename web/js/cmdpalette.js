@@ -118,14 +118,10 @@ export function initCommandPalette(deps) {
   function paint() {
     panel.innerHTML = '';
     active = -1;
-    // B4：三层结构 —— 容器（不滚动）/ 头部 / 滚动列表 / 页脚 / 自绘竖条
+    // 16:20：面板自己滚动（CSS: #cmdPalette{overflow-y:auto} + 头/脚 sticky）。
+    // 内层 list 只是个分组容器，不参与滚动。
     const list = document.createElement('div');
     list.className = 'palette-list';
-    const track = document.createElement('div');
-    track.className = 'palette-track';
-    const thumb = document.createElement('div');
-    thumb.className = 'palette-thumb';
-    track.appendChild(thumb);
     // 11:00：顶部固定一行说明"这是全部还是兜底"——
     // 用户在 STC8G 场景看到 6 条会以为坏了，其实是该场景没有命令表、回退到白名单
     const head = document.createElement('div');
@@ -197,31 +193,10 @@ export function initCommandPalette(deps) {
       more.textContent = '↓ 还有 ' + (shown.length - VISIBLE_ROWS) + ' 条（共 ' + shown.length + ' 条）';
       list.appendChild(more);
     }
-    panel.appendChild(track);
-    const syncThumb = function () {
-      const total = list.scrollHeight;
-      const view = list.clientHeight;
-      if (!total || total <= view + 1) {
-        track.hidden = true;
-        return;
-      }
-      track.hidden = false;
-      const ratio = Math.max(0.12, view / total);
-      const height = Math.max(18, Math.round(ratio * (view - 8)));
-      thumb.style.height = height + 'px';
-      const max = total - view;
-      const offset = max > 0 ? (list.scrollTop / max) : 0;
-      thumb.style.top = Math.round(4 + offset * Math.max(0, view - 8 - height)) + 'px';
-    };
-    list.addEventListener('scroll', syncThumb);
-    // 用户实测：鼠标滚轮在面板上滚不动（外层 overflow:hidden 吃掉了 wheel）。
-    // 这里把滚轮一律转发给内层列表。
-    panel.addEventListener('wheel', function (ev) {
-      if (!list.scrollHeight || list.scrollHeight <= list.clientHeight + 1) return;
-      ev.preventDefault();
-      list.scrollTop += ev.deltaY;
-    }, { passive: false });
-    setTimeout(syncThumb, 0);
+    // 16:20（用户实测"还是划不动"）：不再自绘竖条，也不再做"外层转发给内层"。
+    // 根因：#cmdPalette 是 overflow:hidden + 内层 .palette-list 根本没写 CSS，
+    // 内容整体被裁掉 —— 谁也滚不动。现在让**面板自己滚**（CSS: overflow-y:auto），
+    // 头部/页脚用 sticky 固定，滚轮与方向键都是浏览器原生行为。
     panel.hidden = false;
   }
 
