@@ -42,6 +42,20 @@ def _write(path, data):
     os.replace(tmp, path)
 
 
+def scene_dir(paths, name):
+    """场景目录：protocol_root 可能是多个根用 ; 拼起来的，逐个找。"""
+    name = str(name or "").strip()
+    if not name:
+        return ""
+    roots = paths.get("protocol_roots") or str(paths.get("protocol_root") or "").split(";")
+    for root in roots:
+        root = str(root).strip()
+        if root and os.path.isdir(os.path.join(root, name)):
+            return os.path.join(root, name)
+    first = str((roots[0] if roots else "") or "").strip()
+    return os.path.join(first, name) if first else ""
+
+
 def profile_path(scene_dir):
     return os.path.join(scene_dir, PROFILE)
 

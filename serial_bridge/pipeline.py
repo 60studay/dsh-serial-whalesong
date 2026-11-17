@@ -105,6 +105,24 @@ def _rows_from_text(text):
     return [{"raw": line.encode("utf-8")} for line in lines]
 
 
+def _render_fields(active, lines, budget):
+    """用 confirmed profile 解析 + 渲染字段摘要（20:35 第 1 件）。
+
+    失败时返回 {"parse":"failed","reason":...}，调用方保留"抽行"结果。
+    """
+    from . import fieldview
+
+    splitter = active.get("splitter") or {}
+    mode = str(splitter.get("mode") or "lines")
+    if mode != "lines":
+        return {"parse": "failed", "reason": "profile 的 splitter.mode=%s，本轮只接了 lines" % mode}
+    result = fieldview.render(lines, active.get("frames") or [], budget)
+    if not result.get("text"):
+        return {"parse": "failed", "reason": result.get("reason") or "字段摘要为空"}
+    return {"parse": "ok", "text": result["text"], "frames": result.get("frames", 0),
+            "reason": ""}
+
+
 def _to_processed(payload, paths, scene):
     """processed：把 response/response_hex 换成 ≤600 字符的窗口视图。
 
@@ -118,6 +136,22 @@ def _to_processed(payload, paths, scene):
     # 预算：既守 600 上限，也守"至少压到 1/5"（短回包 600 就够不到 1/5）
     budget = max(120, min(600, len(text) // 5))
     view = window_mod.window(rows, summary, budget=budget)
+    # 20:35 第 1 件：**先解析再压**。有 confirmed profile 就走字段摘要，
+    # 解析失败写明 parse=failed + 原因，并保留"抽行"作为回退（不假装成功）。
+    fields_view = {"parse": "no-profile", "reason": "没有已确认的 profile"}
+    try:
+        from . import profile as profile_mod
+        scene_dir = profile_mod.scene_dir(paths, scene)
+        active = profile_mod.load_active(scene_dir) if scene_dir else None
+        if active:
+            lines = [r["raw"] for r in rows]
+            fields_view = _render_fields(active, lines, budget)
+            if fields_view.get("text"):
+                view = {"text": fields_view["text"], "mode": "fields",
+                        "lossy": True, "overflow": "",
+                        "omitted": {"lines": max(0, len(lines) - fields_view.get("frames", 0))}}
+    except Exception as exc:
+        fields_view = {"parse": "failed", "reason": "字段摘要出错：%r" % (exc,)}
     raw_ref = ""
     try:
         import os
@@ -145,7 +179,9 @@ def _to_processed(payload, paths, scene):
     # 时间窗元数据（对面 13:15 第 1 条）：ts_from/ts_to + raw_ref 行号区间
     _attach_span(out, payload, paths)
     out["view"] = {"mode": view["mode"], "lossy": view["lossy"],
-                   "omitted": view["omitted"] or {}, "overflow": view.get("overflow") or ""}
+                   "omitted": view["omitted"] or {}, "overflow": view.get("overflow") or "",
+                   "parse": fields_view.get("parse", "no-profile"),
+                   **({"parse_reason": fields_view["reason"]} if fields_view.get("reason") else {})}
     if raw_ref:
         out["window_ref"] = raw_ref     # 压缩视图的全文文件（raw_ref 现在指 capture 行号区间）
     return out

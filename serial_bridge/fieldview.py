@@ -1,0 +1,120 @@
+# -*- coding: utf-8 -*-
+"""把"解析结果"渲染成摘要（20:35 第 1 件）：字段结构，不是抽行。
+
+为什么要这一步
+    之前 processed 只是"按行抽样"——行少了 86%，但 AI 看到的还是原始行，
+    "x 从 35 到 147、θ 一直是 -1"这种结论根本不在摘要里。压缩要真有用，
+    必须先用 profile 解析成字段，再压字段。
+
+渲染形态（一行一种报文）
+    $P ×149  f1 35→147 Δ+112  f2 恒0  f3 恒-1
+    $M ×150  f1 恒-1  f2 恒15  f3 -1310→-1277 Δ+33
+
+失败必须写明
+    parse=failed + reason，然后调用方回退成"抽行"（可接受，但不许假装成功）
+"""
+DEFAULT_BUDGET = 600
+
+
+def _num(value):
+    """数字尽量短：整数不带 .0，小数留 2 位。"""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return str(value)
+    if abs(number - round(number)) < 1e-9:
+        return "%d" % int(round(number))
+    return ("%.2f" % number).rstrip("0").rstrip(".")
+
+
+def _field_stats(values):
+    """一列的统计：恒定就给"恒 v"，变化给"a→b Δ±d"。"""
+    nums = [v for v in values if v is not None]
+    if not nums:
+        return None
+    first, last = nums[0], nums[-1]
+    if max(nums) - min(nums) < 1e-9:
+        return "恒%s" % _num(first)
+    delta = last - first
+    return "%s→%s Δ%s%s" % (_num(first), _num(last), "+" if delta > 0 else "", _num(delta))
+
+
+def split_fields(line):
+    """一行 -> 列（兼容逗号/空格，跟 infer 的口径一致）。"""
+    text = line.decode("utf-8", "replace") if isinstance(line, (bytes, bytearray)) else str(line)
+    text = text.strip()
+    if not text:
+        return []
+    return [part.strip() for part in (text.split(",") if "," in text else text.split())]
+
+
+def _as_number(text):
+    try:
+        return float(text)
+    except (TypeError, ValueError):
+        return None
+
+
+def render(records, frames=None, budget=DEFAULT_BUDGET):
+    """把解析出的记录渲染成"按报文一行"的字段摘要。
+
+    records: [bytes|str]（每帧一行）；frames: profile 里的 frames[]（给字段名/索引）
+    返回 {"text", "tags", "frames", "reason"}
+    """
+    frames = frames or []
+    named = {}
+    for frame in frames:
+        tag = str(((frame.get("match") or {}).get("tag")) or "").strip()
+        if not tag:
+            continue
+        mapping = {int(f.get("index")): str(f.get("name") or ("f%s" % f.get("index")))
+                   for f in (frame.get("fields") or []) if f.get("index") is not None}
+        # 分组键是去掉 $ 的（$P -> P），两种写法都登记，免得字段名对不上
+        named[tag] = mapping
+        named[tag.lstrip("$").upper()] = mapping
+        named[tag.lstrip("$")] = mapping
+    groups = {}
+    for record in records or []:
+        cols = split_fields(record)
+        if len(cols) < 2:
+            continue
+        tag = cols[0].lstrip("$")
+        groups.setdefault(tag, []).append(cols)
+    if not groups:
+        return {"text": "", "tags": [], "frames": 0,
+                "reason": "没有可解析成字段的行（分隔符/字段对不上）"}
+    # 有 profile 时**只认已知报文类型**：否则 "OK TELEM 1" 这种状态行会被当成
+    # 一种报文（$OK ×1 f2 恒1），凭空多一条没意义的字段摘要
+    if named:
+        known = {tag.lstrip("$") for tag in named}
+        groups = {tag: rows for tag, rows in groups.items() if tag in known}
+        if not groups:
+            return {"text": "", "tags": [], "frames": 0,
+                    "reason": "样本里没有 profile 认识的报文类型"}
+    lines = []
+    for tag in sorted(groups):
+        rows = groups[tag]
+        names = named.get(tag) or {}
+        width = min(len(row) for row in rows)
+        parts = []
+        for index in range(1, width):
+            values = [_as_number(row[index]) for row in rows]
+            if all(v is None for v in values):
+                continue
+            stat = _field_stats(values)
+            if not stat:
+                continue
+            parts.append("%s %s" % (names.get(index, "f%d" % index), stat))
+        if not parts:
+            continue
+        lines.append("$%s ×%d  %s" % (tag, len(rows), "  ".join(parts)))
+    if not lines:
+        return {"text": "", "tags": sorted(groups), "frames": len(groups),
+                "reason": "字段位置都是非数值，无法生成字段摘要"}
+    # 超预算就砍行（不是砍字段），保证一行里字段是完整的
+    while len("\n".join(lines)) > budget and len(lines) > 1:
+        lines.pop()
+    text = "\n".join(lines)
+    if len(text) > budget:                     # 单行也超：截断并明说
+        text = text[:budget] + "…"
+    return {"text": text, "tags": sorted(groups), "frames": len(groups), "reason": ""}
