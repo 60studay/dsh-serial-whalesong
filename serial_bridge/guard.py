@@ -145,14 +145,54 @@ def active(runtime_root):
     return True
 
 
+
+def write_review(runtime_root, scene, reason="", extra=None):
+    """E2（14:30）：值守结束时留一份复盘清单（logs/review/<日期>-<场景>.md）。
+
+    为什么：值守期间发生的事（聊了几轮、触发过哪些告警、我在等什么）
+    以前只散在日志里，事后要翻三处。这里一次写成一段人话。
+    """
+    import os
+    import time as _t
+
+    try:
+        day = _t.strftime("%Y-%m-%d")
+        folder = os.path.join(str(runtime_root), "review")
+        os.makedirs(folder, exist_ok=True)
+        safe = "".join(ch for ch in str(scene or "scene") if ch not in '\\/:*?"<>|')[:40]
+        path = os.path.join(folder, "%s-%s.md" % (day, safe))
+        lines = ["# 值守复盘 · %s" % (scene or "?"), "",
+                 "- 结束时间：%s" % _t.strftime("%Y-%m-%d %H:%M:%S"),
+                 "- 结束原因：%s" % (reason or "到期/手动"), ""]
+        lines += ["- %s：%s" % (k, v) for k, v in (extra or {}).items()]
+        with open(path, "a", encoding="utf-8", newline="\n") as handle:
+            handle.write("\n".join(lines) + "\n")
+        return path
+    except Exception:
+        return ""
+
+
 def _mark_finish(data, reason):
     """值守结束时留一个"该收尾了"的标记：谁也别在状态查询里叫醒，交给 tick()。
 
     为什么不在 active() 里直接叫醒：/status 每秒都被页面轮询，在这里叫会疯狂注入。
+    E2（14:30）：顺便写一份复盘清单（logs/review/），事后不用翻三处日志。
     """
     if not isinstance(data, dict):
         return
     data["pending_wake"] = {"reason": str(reason or "end"), "at": time.time()}
+    try:
+        started = float(data.get("started_at") or 0)
+        minutes = round((time.time() - started) / 60.0, 1) if started else 0
+        write_review(data.get("_runtime_root") or "", data.get("scene") or "",
+                     reason=reason,
+                     extra={"值守时长": "%s 分钟" % minutes,
+                            "开始于": time.strftime(
+                                "%Y-%m-%d %H:%M:%S",
+                                time.localtime(started)) if started else "?",
+                            "结束方式": "%s" % (reason or "?")})
+    except Exception:
+        pass
 
 
 def start(runtime_root, minutes=None, by="human", scene="", degraded=False):

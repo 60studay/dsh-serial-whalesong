@@ -29,7 +29,8 @@ def cmd_say(paths, args):
     from . import notes
     record = notes.append(paths["runtime_root"], args.scene, args.text,
                           actor="ai", target="human",
-                          need=str(getattr(args, "need", "info") or "info"))
+                          need=str(getattr(args, "need", "info") or "info"),
+                          source=str(getattr(args, "source", "") or "cli"))
     return _ok({"sent": True, "note": record})
 
 def cmd_probe_novel(paths, args):

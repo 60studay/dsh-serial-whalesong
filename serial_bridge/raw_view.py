@@ -17,8 +17,21 @@ def lines_of(chunks):
         ts = int(chunk.get("ts") or 0)
         text = chunk["bytes"].decode("utf-8", "replace")
         for line in text.split("\n"):
-            if line.strip():
+            if not line.strip():
+                continue
+            # D2（14:30）：跨批粘包。上一批的尾巴 + 本批的头会粘成 "-1$P,35,0,-1"，
+            # 按行切就把它们当成一行了。这里在**行内的 $ 边界**再切一刀：
+            # 第 0 个 '$' 之前的内容算上一帧的尾巴，从 '$' 开始才是新帧。
+            chunks = line.split("$")
+            if len(chunks) == 1:          # 这一行里没有 '$'：普通文本行，原样保留
                 rows.append({"bytes": line.encode("utf-8"), "ts": ts})
+                continue
+            head = chunks[0]
+            if head.strip():
+                rows.append({"bytes": head.encode("utf-8"), "ts": ts})
+            for part in chunks[1:]:
+                if part.strip():
+                    rows.append({"bytes": ("$" + part).encode("utf-8"), "ts": ts})
     return rows
 
 

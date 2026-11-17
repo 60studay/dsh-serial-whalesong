@@ -5,7 +5,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from serial_bridge import raw_view as cli_misc  # noqa: E402  (抽帧逻辑已搬到 raw_view)
+from serial_bridge import raw_view as cli_misc  # noqa: E402  (抽帧/摊行都在 raw_view)
 
 PASS = []
 FAIL = []

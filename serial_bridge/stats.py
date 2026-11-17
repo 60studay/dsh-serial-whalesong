@@ -16,6 +16,39 @@ duplicate / log_loss 的定义
 import math
 
 
+
+def wrap_delta(prev, current, width=65536):
+    """计数器回绕补偿（D1）：65281 -> 0 应算 +15，而不是 -65281。
+
+    width 是计数器量程（16 位 = 65536，8 位 = 256，32 位 = 2**32）。
+    只有"差值的绝对值超过半个量程"时才补偿 —— 正常跳变不会被误伤。
+    """
+    if prev is None or current is None:
+        return None
+    delta = float(current) - float(prev)
+    half = float(width) / 2.0
+    if delta <= -half:
+        delta += float(width)
+    elif delta > half:
+        delta -= float(width)
+    return delta
+
+
+def wrap_series(values, width=65536):
+    """把一串计数器的**相邻差值**都做回绕补偿，返回 [delta...]。"""
+    out = []
+    prev = None
+    for value in values:
+        if value is None:
+            prev = None
+            continue
+        delta = wrap_delta(prev, value, width)
+        if delta is not None:
+            out.append(delta)
+        prev = value
+    return out
+
+
 def _median(values):
     ordered = sorted(values)
     if not ordered:

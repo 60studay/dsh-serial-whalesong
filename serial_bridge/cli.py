@@ -580,6 +580,7 @@ def build_parser():
     notes_cmd.add_argument("--scene", required=True)
     notes_cmd.add_argument("--since", type=int, default=0)
     notes_cmd.add_argument("--target", default="")
+    notes_cmd.add_argument("--source", default="", help="留言来源（cli/tool/script）")
     notes_cmd.add_argument("--all", action="store_true",
                            help="读全部历史（默认只回未读；每条正文截到 200 字）")
     notes_cmd.set_defaults(func=cli_notes.cmd_notes)

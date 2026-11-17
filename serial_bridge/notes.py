@@ -42,7 +42,8 @@ def notes_path(runtime_root, scene):
     return os.path.join(runtime_root, "notes", "%s.jsonl" % safe_name(scene))
 
 
-def append(runtime_root, scene, text, actor="ai", target="human", need="info", options=None):
+def append(runtime_root, scene, text, actor="ai", target="human", need="info",
+           options=None, source=""):
     # 人在说话 -> 值守顺延（别让他在忙的时候值守到点关掉）
     if str(actor) == "human":
         try:
@@ -72,6 +73,8 @@ def append(runtime_root, scene, text, actor="ai", target="human", need="info", o
             "seq": (rows[-1]["seq"] + 1) if rows else 1,
             "ts": round(time.time(), 3),
             "actor": actor,
+            # E1（14:30）：这条是谁送进来的 —— human / cli / tool / script / ai
+            "source": str(source or ("human" if actor == "human" else "ai")),
             "target": target,
             "text": body,
         }
