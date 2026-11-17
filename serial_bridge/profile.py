@@ -54,6 +54,50 @@ def index_path(paths):
     return os.path.join(paths.get("runtime_root") or "", "state", INDEX)
 
 
+def frames_from(inferred):
+    """从推断结果生成 frames[]：**每种报文一条**（$P / $M 各一条）。
+
+    对面 18:40：不要只写"4 列、按分隔"，要把每个 tag 的变化列/恒定列变成字段定义，
+    这样后面回写知识库才有内容（否则 frames 永远是空的）。
+    """
+    positions = (inferred or {}).get("positions") or {}
+    tags = positions.get("tags") or {}
+    frames = []
+    for tag, info in tags.items():
+        changing = set(info.get("changing") or [])
+        constant = set(info.get("constant") or [])
+        fields = []
+        for index in sorted(changing | constant):
+            fields.append({"index": index,
+                           "name": "f%d" % index,
+                           "kind": "changing" if index in changing else "constant",
+                           "source": "inferred"})
+        if not fields:
+            continue
+        frames.append({"match": {"tag": tag}, "fields": fields,
+                       "samples": int(info.get("count") or 0),
+                       "source": "inferred"})
+    return frames
+
+
+def status_of(prof):
+    """状态三档（对面 18:40）：incomplete / draft / confirmed，不许混。"""
+    prof = prof or {}
+    if (prof.get("status") or "") == "confirmed" or prof.get("confirmed"):
+        return "confirmed"
+    if not (prof.get("frames") or []):
+        return "incomplete"
+    return "draft"
+
+
+def load_active(scene_dir):
+    """**只有 confirmed 的 profile 才能被规则用**；incomplete/draft 等于没有。"""
+    data = _read(profile_path(scene_dir))
+    if data and status_of(data) == "confirmed":
+        return data
+    return None
+
+
 def build_draft(inferred, sample=None):
     """由推断结果造一份 draft（字段与正式 profile 相同 + status=draft）。"""
     sample = dict(sample or {})
@@ -68,11 +112,11 @@ def build_draft(inferred, sample=None):
                               else str(header))
     if inferred.get("size"):
         splitter["size"] = inferred["size"]
-    return {
+    draft = {
         "profile_version": VERSION,
         "status": "draft",
         "splitter": splitter,
-        "frames": [],
+        "frames": frames_from(inferred),
         "provenance": {
             "source": "inferred",
             "by": "infer v1",
@@ -83,6 +127,9 @@ def build_draft(inferred, sample=None):
             "confidence": float(inferred.get("confidence") or 0),
         },
     }
+    # 状态三档（18:40）：有 frames 才是 draft，只推出分帧的叫 incomplete
+    draft["status"] = status_of(draft)
+    return draft
 
 
 def merge(existing, incoming):

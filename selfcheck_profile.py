@@ -93,6 +93,27 @@ def main():
         check("④ 冲突进了 conflicts",
               any(c["key"] == "splitter" for c in merged.get("conflicts") or []),
               merged.get("conflicts"))
+        # ⑥ 状态三档（18:40）：frames 空 = incomplete；非空 = draft；确认后 = confirmed
+        empty_draft = {"status": "draft", "frames": [], "splitter": {"mode": "raw"}}
+        check("⑥ 无 frames -> incomplete",
+              profile.status_of(empty_draft) == "incomplete", profile.status_of(empty_draft))
+        with_frames = {"status": "draft", "frames": [{"match": {"tag": "$P"}}]}
+        check("⑥ 有 frames 未确认 -> draft",
+              profile.status_of(with_frames) == "draft", profile.status_of(with_frames))
+        check("⑥ 有 confirmed 字段 -> confirmed",
+              profile.status_of({"confirmed": {"by": "human"}, "frames": []}) == "confirmed")
+        check("⑥ draft 里确实生成了 frames", bool(draft.get("frames")), draft.get("frames"))
+        tags = {(f.get("match") or {}).get("tag") for f in draft.get("frames") or []}
+        check("⑥ frames 按报文类型分开", "$P" in tags, tags)
+
+        # ⑦ processed 不许用 draft/incomplete 当规则（用一个**没激活过**的新目录验）
+        fresh = os.path.join(root, "protocols", "fresh-scene")
+        profile.write_draft(fresh, got, sample(data))
+        check("⑦ draft 不算 active", profile.load_active(fresh) is None,
+              profile.load_active(fresh))
+        check("⑦ confirmed 才算 active（激活后）",
+              (profile.load_active(scene_dir) or {}).get("status") == "confirmed")
+
     finally:
         shutil.rmtree(root, ignore_errors=True)
 

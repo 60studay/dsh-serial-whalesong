@@ -118,9 +118,12 @@ def _fields_positions(lines):
             changing.append(index)
     per_tag = {}
     for tag, group in groups.items():
-        per_tag[tag] = {"count": len(group),
-                        "changing": [i for i in range(1, width)
-                                     if len({r[i] for r in group}) > 1]}
+        per_tag[tag] = {
+            "count": len(group),
+            "changing": [i for i in range(1, width) if len({r[i] for r in group}) > 1],
+            "constant": [i for i in range(1, width) if len({r[i] for r in group}) == 1],
+            "samples": [r for r in group[:1]],
+        }
     return {"mode": "fields", "constant": constant, "changing": changing,
             "columns": width, "tag_column": 0, "tag": main_tag, "tags": per_tag}
 
