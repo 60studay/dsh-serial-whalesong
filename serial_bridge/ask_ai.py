@@ -34,7 +34,7 @@ def _printable_ratio(data):
     return ok / float(len(data))
 
 
-def pack(data, inferred=None, scene="", channel=""):
+def pack(data, inferred=None, scene="", channel="", profile=None):
     """把一段字节整理成"问 AI"的材料。
 
     2026-11-18 10:05（对面）：question **不能写死**。infer 已经推出 lines 时还说
@@ -56,8 +56,12 @@ def pack(data, inferred=None, scene="", channel=""):
     elif mode == "fixed":
         shape = "定长 %s 字节" % (inferred.get("size"),)
 
+    # 14:30（A3）：**先看 confirmed profile** —— 已经有 frames 就别再问 frames
+    confirmed = (profile or {}).get("frames") or []
     missing = []
-    if not tags:
+    if confirmed:
+        pass                                     # 有已确认的字段结构，只问真正的缺口
+    elif not tags:
         missing.append("frames/fields（每种报文的字段结构）")
     elif not frames_have_fields(tags):
         missing.append("fields（字段名）")
@@ -68,6 +72,10 @@ def pack(data, inferred=None, scene="", channel=""):
     elif confidence < 0.5:
         question = ("我只能**粗略猜**是 %s（置信 %.2f，样本 %d 行），请先确认或纠正分帧方式，"
                     "再给 frames[]。" % (shape, confidence, len(text.splitlines())))
+    elif confirmed:
+        question = ("分帧方式**已经推到** %s（置信 %.2f），而且该场景**已有 confirmed profile**"
+                    "（%d 条 frame）；请只针对下面样本里对不上的部分给修正，不要重写整份。"
+                    % (shape, confidence, len(confirmed)))
     else:
         question = ("分帧方式**已经推到** %s（置信 %.2f，基于 %d 行样本）；"
                     "还缺「每种报文的字段结构」，请给 frames[]（字段序号 + 名字）。"

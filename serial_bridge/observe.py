@@ -105,7 +105,9 @@ def render_line(data):
         parts.append("模式 %s%s" % (data["mode"],
                                    "(%s)" % data["mode_source"] if data.get("mode_source") else ""))
     if data.get("parse"):
-        parts.append("解析 %s" % data["parse"])
+        # 14:30（A2）：四态要用人话，别把 "没有匹配帧" 写成 "解析失败"
+        from . import parse_state
+        parts.append(parse_state.label(data["parse"]))
     if data.get("ratio") is not None:
         parts.append("%d→%d 字符（%.0f%%）" % (data.get("before") or 0, data.get("after") or 0,
                                              data["ratio"] * 100))

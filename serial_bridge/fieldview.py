@@ -73,8 +73,9 @@ def render(records, frames=None, budget=DEFAULT_BUDGET):
         named[tag] = mapping
         named[tag.lstrip("$").upper()] = mapping
         named[tag.lstrip("$")] = mapping
+    rows_all = list(records or [])
     groups = {}
-    for record in records or []:
+    for record in rows_all:
         cols = split_fields(record)
         if len(cols) < 2:
             continue
@@ -90,6 +91,7 @@ def render(records, frames=None, budget=DEFAULT_BUDGET):
         groups = {tag: rows for tag, rows in groups.items() if tag in known}
         if not groups:
             return {"text": "", "tags": [], "frames": 0,
+                    "parsed_rows": 0, "total_rows": len(rows_all),
                     "reason": "样本里没有 profile 认识的报文类型"}
     lines = []
     for tag in sorted(groups):
@@ -110,6 +112,7 @@ def render(records, frames=None, budget=DEFAULT_BUDGET):
         lines.append("$%s ×%d  %s" % (tag, len(rows), "  ".join(parts)))
     if not lines:
         return {"text": "", "tags": sorted(groups), "frames": len(groups),
+                "parsed_rows": 0, "total_rows": len(rows_all),
                 "reason": "字段位置都是非数值，无法生成字段摘要"}
     # 超预算就砍行（不是砍字段），保证一行里字段是完整的
     while len("\n".join(lines)) > budget and len(lines) > 1:
@@ -117,4 +120,6 @@ def render(records, frames=None, budget=DEFAULT_BUDGET):
     text = "\n".join(lines)
     if len(text) > budget:                     # 单行也超：截断并明说
         text = text[:budget] + "…"
-    return {"text": text, "tags": sorted(groups), "frames": len(groups), "reason": ""}
+    parsed_rows = sum(len(v) for v in groups.values())
+    return {"text": text, "tags": sorted(groups), "frames": len(groups),
+            "parsed_rows": parsed_rows, "total_rows": len(rows_all), "reason": ""}

@@ -31,8 +31,18 @@ def cmd_ask(paths, args):
         rows = rows[-tail:]
     data = b"\n".join(row["bytes"] for row in rows)
     inferred = infer.infer(data) if data else {}
-    result = ask_ai.pack(data, inferred, scene=str(getattr(args, "scene", "") or ""),
-                         channel=channel)
+    # A3：先找该场景的 confirmed profile，有就不再问 frames
+    active = None
+    scene_name = str(getattr(args, "scene", "") or "")
+    if scene_name:
+        try:
+            from . import profile as profile_mod
+            folder = profile_mod.scene_dir(paths, scene_name)
+            active = profile_mod.load_active(folder) if folder else None
+        except Exception:
+            active = None
+    result = ask_ai.pack(data, inferred, scene=scene_name,
+                         channel=channel, profile=active)
     # JSON 里不能有 bytes：infer 的 sep/header 转成可读形式
     info = dict(result.get("infer") or {})
     if isinstance(info.get("sep"), (bytes, bytearray)):

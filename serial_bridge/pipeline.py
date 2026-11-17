@@ -106,21 +106,28 @@ def _rows_from_text(text):
 
 
 def _render_fields(active, lines, budget):
-    """用 confirmed profile 解析 + 渲染字段摘要（20:35 第 1 件）。
+    """用 confirmed profile 解析 + 渲染字段摘要。
 
-    失败时返回 {"parse":"failed","reason":...}，调用方保留"抽行"结果。
+    14:30（A1）：状态拆四态 ok / partial / no-match / failed。
+      · no-match —— 这段样本里没有 profile 认识的帧（例如 V 的回包），**不是失败**
+      · failed   —— 分帧方式不支持、解析抛异常、字段全是非数值
     """
-    from . import fieldview
+    from . import fieldview, parse_state
 
     splitter = active.get("splitter") or {}
     mode = str(splitter.get("mode") or "lines")
     if mode != "lines":
-        return {"parse": "failed", "reason": "profile 的 splitter.mode=%s，本轮只接了 lines" % mode}
+        return {"parse": "failed",
+                "reason": "profile 的 splitter.mode=%s，本轮只接了 lines" % mode}
     result = fieldview.render(lines, active.get("frames") or [], budget)
+    state = parse_state.state_of(result, total_rows=len(lines))
     if not result.get("text"):
-        return {"parse": "failed", "reason": result.get("reason") or "字段摘要为空"}
-    return {"parse": "ok", "text": result["text"], "frames": result.get("frames", 0),
-            "reason": ""}
+        return {"parse": state, "reason": result.get("reason") or "字段摘要为空",
+                "parsed_rows": result.get("parsed_rows", 0),
+                "total_rows": result.get("total_rows", len(lines))}
+    return {"parse": state, "text": result["text"], "frames": result.get("frames", 0),
+            "reason": "", "parsed_rows": result.get("parsed_rows", 0),
+            "total_rows": result.get("total_rows", len(lines))}
 
 
 def _to_processed(payload, paths, scene):
