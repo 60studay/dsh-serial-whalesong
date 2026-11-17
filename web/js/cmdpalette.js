@@ -118,6 +118,14 @@ export function initCommandPalette(deps) {
   function paint() {
     panel.innerHTML = '';
     active = -1;
+    // B4：三层结构 —— 容器（不滚动）/ 头部 / 滚动列表 / 页脚 / 自绘竖条
+    const list = document.createElement('div');
+    list.className = 'palette-list';
+    const track = document.createElement('div');
+    track.className = 'palette-track';
+    const thumb = document.createElement('div');
+    thumb.className = 'palette-thumb';
+    track.appendChild(thumb);
     // 11:00：顶部固定一行说明"这是全部还是兜底"——
     // 用户在 STC8G 场景看到 6 条会以为坏了，其实是该场景没有命令表、回退到白名单
     const head = document.createElement('div');
@@ -135,11 +143,12 @@ export function initCommandPalette(deps) {
       head.textContent = '命令表 · ' + rows.length + ' 条';
     }
     panel.appendChild(head);
+    panel.appendChild(list);
     if (!shown.length) {
       const empty = document.createElement('div');
       empty.className = 'palette-empty';
       empty.textContent = '没有匹配的命令';
-      panel.appendChild(empty);
+      list.appendChild(empty);
       panel.hidden = false;
       return;
     }
@@ -154,9 +163,20 @@ export function initCommandPalette(deps) {
       cmd.textContent = row.cmd;
       const desc = document.createElement('span');
       desc.className = 'palette-desc';
-      desc.textContent = row.desc || '';
-      line.appendChild(cmd);
-      line.appendChild(desc);
+      // B2（14:30）：命令与说明之间要有分隔，否则读起来像 "A进 RUNNING"
+      if (row.desc) {
+        const sep = document.createElement('span');
+        sep.className = 'palette-sep';
+        sep.textContent = '—';
+        line.appendChild(cmd);
+        line.appendChild(sep);
+        desc.textContent = row.desc;
+        line.appendChild(desc);
+      } else {
+        desc.textContent = row.desc || '';
+        line.appendChild(cmd);
+        line.appendChild(desc);
+      }
       if (isDangerous(row.cmd)) {
         const flag = document.createElement('span');
         flag.className = 'palette-danger';
@@ -168,15 +188,33 @@ export function initCommandPalette(deps) {
       });
       line.addEventListener('click', function () { pick(row); });
       line.addEventListener('dblclick', function () { fire(row, line); });
-      panel.appendChild(line);
+      list.appendChild(line);
     });
     // 11:00：超过可见 4 行时，右下角提示"还有 N 条"（滚动条也会常显）
     if (shown.length > VISIBLE_ROWS) {
       const more = document.createElement('div');
       more.className = 'palette-more';
       more.textContent = '↓ 还有 ' + (shown.length - VISIBLE_ROWS) + ' 条（共 ' + shown.length + ' 条）';
-      panel.appendChild(more);
+      list.appendChild(more);
     }
+    panel.appendChild(track);
+    const syncThumb = function () {
+      const total = list.scrollHeight;
+      const view = list.clientHeight;
+      if (!total || total <= view + 1) {
+        track.hidden = true;
+        return;
+      }
+      track.hidden = false;
+      const ratio = Math.max(0.12, view / total);
+      const height = Math.max(18, Math.round(ratio * (view - 8)));
+      thumb.style.height = height + 'px';
+      const max = total - view;
+      const offset = max > 0 ? (list.scrollTop / max) : 0;
+      thumb.style.top = Math.round(4 + offset * Math.max(0, view - 8 - height)) + 'px';
+    };
+    list.addEventListener('scroll', syncThumb);
+    setTimeout(syncThumb, 0);
     panel.hidden = false;
   }
 

@@ -97,7 +97,8 @@ def parse_commands(text):
         parts = [part.strip() for part in raw.split("|")]
         while len(parts) < 4:
             parts.append("")
-        out.append({"id": parts[0], "cmd": parts[1], "note": parts[2], "expect": parts[3]})
+        out.append({"id": clean_cell(parts[0]), "cmd": clean_cell(parts[1]),
+                    "note": clean_cell(parts[2]), "expect": clean_cell(parts[3])})
     return out
 
 
@@ -284,12 +285,24 @@ def parse_markdown_commands(text):
     for cells in rows:
         padded = cells + [""] * (4 - len(cells))
         out.append({
-            "id": padded[0],
-            "cmd": padded[0],
-            "note": padded[1] if len(padded) > 1 else "",
-            "expect": padded[2] if len(padded) > 2 else "",
+            "id": clean_cell(padded[0]),
+            "cmd": clean_cell(padded[0]),
+            "note": clean_cell(padded[1]) if len(padded) > 1 else "",
+            "expect": clean_cell(padded[2]) if len(padded) > 2 else "",
         })
     return out
+
+
+def clean_cell(text):
+    """把单元格里的 Markdown 痕迹去掉：`反引号`、**粗体**、__粗体__。
+
+    B1/B3（2026-11-18 14:30）：命令表里写 `A` 进 RUNNING 是给人看的，
+    但页面/工具把它当纯文本显示，反引号和星号就直接露出来了。
+    """
+    out = str(text or "")
+    out = out.replace("`", "")
+    out = out.replace("**", "").replace("__", "")
+    return out.strip()
 
 
 def commands_of(text):

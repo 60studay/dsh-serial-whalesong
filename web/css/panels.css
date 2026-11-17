@@ -370,11 +370,9 @@ body.has-bg-img::before { display: none; }
        父容器 .composer 已经改成 position: relative。 */
     position: absolute; left: 0; right: 0; bottom: calc(100% + 4px); top: auto;
     z-index: 60;
-    /* 11:00：固定 4 行可见，超出滚动；滚动条**常显**（用户要求"看得出能滚"） */
-    max-height: calc(28px * 4 + 26px + 18px);
-    overflow-y: auto;
-    scrollbar-width: thin;
-    scrollbar-color: var(--line) transparent;
+    /* B4（14:30）：外层只做定位，**不滚动**；滚动交给里面的 .palette-list，
+       自绘竖条才不会跟着内容滚走（截图里要能看见）。 */
+    padding-right: 12px;
     background: color-mix(in srgb, var(--panel) calc(var(--panel-alpha, 1) * 72%), transparent);
     -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
     border: 1px solid var(--line); border-bottom: none;
@@ -417,6 +415,7 @@ body.has-bg-img::before { display: none; }
     background: color-mix(in srgb, var(--panel) 92%, var(--fg) 8%);
   }
   #cmdPalette .palette-row.best .palette-cmd { font-weight: 600; }
+  #cmdPalette .palette-sep { color: var(--line); }
   #cmdPalette .palette-cmd { font-family: var(--mono, monospace); color: var(--fg); }
   #cmdPalette .palette-desc {
     color: var(--muted); font-size: 12px; flex: 1;
@@ -426,5 +425,15 @@ body.has-bg-img::before { display: none; }
   #cmdPalette .palette-confirm {
     margin-left: auto; background: var(--danger); color: #fff; border: none;
     padding: 3px 8px; border-radius: 4px; cursor: pointer; font-size: 12px;
+  }
+  /* B4：自绘滚动条（原生 overlay 滚动条在截图里看不见） */
+  #cmdPalette .palette-track {
+    position: absolute; top: 26px; right: 3px; bottom: 8px; width: 8px;
+    border-radius: 4px; background: color-mix(in srgb, var(--muted) 12%, transparent);
+    pointer-events: none;
+  }
+  #cmdPalette .palette-thumb {
+    position: absolute; right: 2px; width: 6px; border-radius: 3px;
+    background: var(--muted, #888); opacity: .65;
   }
   #cmdPalette .palette-empty { padding: 8px 10px; color: var(--muted); }
