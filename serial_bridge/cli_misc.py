@@ -316,19 +316,21 @@ def cmd_raw(paths, args):
         return _ok({k: v for k, v in got.items() if k != "chunks"} |
                    {"chunks": [{k: v for k, v in c.items() if k != "bytes"} for c in got["chunks"]]})
     text = "".join(c["bytes"].decode("utf-8", "replace") for c in got["chunks"])
-    # 13:15 第 2 条：抽帧（auto 规则：<20 全给；20~200 抽 20；>200 抽 30）
-    total = len(got["chunks"])
+    # 13:15 第 2 条 + 15:35 修正：抽帧按**行**（=帧），不按读批次。
+    # chunks 只是磁盘读批次，一个批次里可能有几十行 —— 按它抽等于没抽。
+    rows = raw_view.lines_of(got["chunks"])
+    total = len(rows)
     max_frames = str(getattr(args, "max_frames", "auto") or "auto").strip().lower()
     want = raw_view.want_frames(total, max_frames)
     note = ""
     picked_text = text
     if want and want < total:
-        indexes, reasons = raw_view.pick_frames(got["chunks"], want)
-        picked_text = "".join(got["chunks"][i]["bytes"].decode("utf-8", "replace")
-                              for i in indexes)
+        indexes, reasons = raw_view.pick_frames(rows, want)
+        picked_text = "\n".join(rows[i]["bytes"].decode("utf-8", "replace") for i in indexes)
         why = "、".join("%s %d" % (k, v) for k, v in reasons.items())
-        note = "抽帧：共 %d 帧，取 %d 帧（%s）" % (total, len(indexes), why or "按需")
-    return _ok({"channel": channel, "bytes": got["bytes"], "chunks": total,
+        note = "抽帧：共 %d 行，取 %d 行（%s）" % (total, len(indexes), why or "按需")
+    return _ok({"channel": channel, "bytes": got["bytes"], "chunks": len(got["chunks"]),
+                "lines": total,
                 "truncated": got["truncated"], "ts_source": got["ts_source"],
                 "max_error_ms": got["max_error_ms"],
                 **({"sampled": note} if note else {}),

@@ -63,6 +63,16 @@ def main():
     # ⑥ 帧数少时不抽（命令行不打印"抽帧"）
     check("⑥ 少量帧 want=全部", cli_misc.want_frames(4) == 4)
 
+    # ⑧ 按**行**抽（15:35 修正：不能按读批次）
+    chunks = [{"bytes": "\n".join("L%d" % i for i in range(30)).encode(), "ts": 1000},
+              {"bytes": "\n".join("L%d" % i for i in range(30, 60)).encode(), "ts": 3000}]
+    rows = cli_misc.lines_of(chunks)
+    check("⑧ 批次摊成行", len(rows) == 60, len(rows))
+    check("⑧ 行带批次时间戳", rows[0]["ts"] == 1000 and rows[-1]["ts"] == 3000)
+    idx, _ = cli_misc.pick_frames(rows, 20)
+    check("⑧ 60 行取 <=20 行", len(idx) <= 20, len(idx))
+    check("⑧ 含首尾行", 0 in idx and 59 in idx)
+
     print("=" * 70)
     print("PASS %d / FAIL %d" % (len(PASS), len(FAIL)))
     if FAIL:

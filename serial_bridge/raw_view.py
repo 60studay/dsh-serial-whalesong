@@ -6,6 +6,22 @@
 """
 
 
+def lines_of(chunks):
+    """把读批次（chunks）摊成**行**，并给每行标时间戳（用于 gap 判断）。
+
+    15:35 修正：抽帧的单位必须是"行/帧"，不是"读批次" —— 一个批次里常有几十行。
+    时间戳：批次起点用它的 ts，同批次内的后续行沿用同一个 ts（gap 只看批次边界）。
+    """
+    rows = []
+    for chunk in chunks or []:
+        ts = int(chunk.get("ts") or 0)
+        text = chunk["bytes"].decode("utf-8", "replace")
+        for line in text.split("\n"):
+            if line.strip():
+                rows.append({"bytes": line.encode("utf-8"), "ts": ts})
+    return rows
+
+
 def want_frames(total, spec="auto"):
     """auto 规则：<20 全给；20~200 抽 20；>200 抽 30。spec 是数字就用它。"""
     text = str(spec or "auto").strip().lower()
