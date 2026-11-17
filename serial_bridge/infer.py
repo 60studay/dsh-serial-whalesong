@@ -80,6 +80,51 @@ def _period_of(data, limit=64):
     return best
 
 
+def _fields_positions(lines):
+    """lines 模式下按**字段序号**统计（不是字节偏移）。
+
+    2026-11-17 17:30 对面指出的语义错误：`$P,35,0,-1` 的 changing=[0..6] 是
+    "字节偏移在变"，拿它去生成 profile 会把字节偏移当字段位置，规则直接写歪。
+    现在：按分隔符切列，报第几列恒定/在变；第 0 列是标签（$P/CH1…），跳过但单独标出来。
+    """
+    rows = []
+    sep = "," if any(b"," in line for line in lines) else None
+    for line in lines:
+        text = line.decode("utf-8", "replace").strip()
+        if not text:
+            continue
+        parts = text.split(sep) if sep else text.split()
+        rows.append([p.strip() for p in parts])
+    if not rows:
+        return {"mode": "fields", "constant": [], "changing": [], "tag_column": None}
+    # 混着 "OK VER ..." 这种没有分隔符的行时，min() 会把列数压成 1 —— 用**最常见列数**
+    # （真实设备就是 CSV 遥测 + 少量状态行混在一起）
+    counts = {}
+    for row in rows:
+        counts[len(row)] = counts.get(len(row), 0) + 1
+    width = max(counts.items(), key=lambda item: (item[1], item[0]))[0]
+    rows = [row for row in rows if len(row) == width]
+    # 一条流里常混着多种报文（$P / $M）。按第 0 列分组，各算各的 ——
+    # 混在一起算会得出"所有列都在变"，等于没信息（真机就是这样）。
+    groups = {}
+    for row in rows:
+        groups.setdefault(row[0], []).append(row)
+    main_tag, main_rows = max(groups.items(), key=lambda item: len(item[1]))
+    constant, changing = [], []
+    for index in range(1, width):          # 跳过第 0 列（标签）
+        if len({row[index] for row in main_rows}) == 1:
+            constant.append(index)
+        else:
+            changing.append(index)
+    per_tag = {}
+    for tag, group in groups.items():
+        per_tag[tag] = {"count": len(group),
+                        "changing": [i for i in range(1, width)
+                                     if len({r[i] for r in group}) > 1]}
+    return {"mode": "fields", "constant": constant, "changing": changing,
+            "columns": width, "tag_column": 0, "tag": main_tag, "tags": per_tag}
+
+
 def _positions(frames):
     """逐偏移统计"这一位是否恒定"（帧头是常定的，数据位会变）。"""
     if not frames:
@@ -114,7 +159,7 @@ def infer(data):
                 "confidence": 0.9 if steady else 0.75,
                 "reason": "可打印率 %.0f%%，%s 出现 %d 次，行数 %d"
                           % (ratio * 100, sep, data.count(sep), len(lines)),
-                "positions": _positions([line for line in lines])}
+                "positions": _fields_positions(lines)}
 
     # ② 帧头（间隔稳定）
     headers = _header_candidates(data)

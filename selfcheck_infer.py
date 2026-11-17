@@ -87,6 +87,13 @@ def main():
     check("⑪ describe 能读", "文本行" in infer.describe(infer.infer(ascii_lines())),
           infer.describe(infer.infer(ascii_lines())))
 
+    # ⑫ lines 模式的 positions 必须是**字段序号**，不是字节偏移（17:30 对面指出）
+    pos = infer.infer(ascii_lines())["positions"]
+    check("⑫ lines 标了 mode=fields", pos.get("mode") == "fields", pos)
+    check("⑫ changing=[1]", pos.get("changing") == [1], pos)
+    check("⑫ constant=[2,3]", pos.get("constant") == [2, 3], pos)
+    check("⑫ 标出标签列", pos.get("tag_column") == 0, pos)
+
     print("=" * 70)
     print("PASS %d / FAIL %d   （正确 %d/8 类）" % (len(PASS), len(FAIL), correct))
     if FAIL:
