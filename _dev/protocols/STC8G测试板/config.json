@@ -87,5 +87,12 @@
     "发 V 看版本号对不对：回 OK VER 且版本匹配才说明链路是通的（当前 v4）"
   ],
   "match_location": "1-9",
-  "//match_location": "1.102：不写死口号。COM7 那块板子插在 USB 位置 1-9（hwid 里 LOCATION=1-9）；换 USB 口时会明确报 location_changed，而不是静默错配。"
+  "//match_location": "1.102：不写死口号。COM7 那块板子插在 USB 位置 1-9（hwid 里 LOCATION=1-9）；换 USB 口时会明确报 location_changed，而不是静默错配。",
+  "protocol_fingerprint": {
+    "baud": 115200,
+    "expect": [
+      "OK VER stc8g-lab",
+      "OK PONG"
+    ]
+  }
 }

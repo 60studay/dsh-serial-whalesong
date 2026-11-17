@@ -1,0 +1,78 @@
+{
+  "profile_version": 2,
+  "status": "confirmed",
+  "splitter": {
+    "mode": "lines",
+    "sep": "\r\n"
+  },
+  "frames": [
+    {
+      "match": {
+        "tag": "$M"
+      },
+      "fields": [
+        {
+          "index": 1,
+          "name": "f1",
+          "kind": "constant",
+          "source": "inferred"
+        },
+        {
+          "index": 2,
+          "name": "f2",
+          "kind": "constant",
+          "source": "inferred"
+        },
+        {
+          "index": 3,
+          "name": "f3",
+          "kind": "changing",
+          "source": "inferred"
+        }
+      ],
+      "samples": 150,
+      "source": "inferred"
+    },
+    {
+      "match": {
+        "tag": "$P"
+      },
+      "fields": [
+        {
+          "index": 1,
+          "name": "f1",
+          "kind": "changing",
+          "source": "inferred"
+        },
+        {
+          "index": 2,
+          "name": "f2",
+          "kind": "constant",
+          "source": "inferred"
+        },
+        {
+          "index": 3,
+          "name": "f3",
+          "kind": "constant",
+          "source": "inferred"
+        }
+      ],
+      "samples": 149,
+      "source": "inferred"
+    }
+  ],
+  "provenance": {
+    "source": "inferred",
+    "by": "infer v1",
+    "at": "2026-11-17T19:32:58",
+    "sample_sha256": "625ac71157c85f8839ace65ba7a096e1ed33816d1f73600df0b1702675f5a6ab",
+    "sample_head_hex": "24 4d 2c 2d",
+    "lines": 300,
+    "confidence": 0.9
+  },
+  "confirmed": {
+    "by": "inferred-auto",
+    "at": "2026-11-17T19:32:59",
+    "note": "COM7 上的 STC8G 测试板（自动推断，未人工命名）"
+  }
+}
