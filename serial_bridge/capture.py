@@ -247,6 +247,34 @@ class _Lock:
             pass
 
 
+LAST_NAME = "last.json"
+
+
+def root_path(paths):
+    """capture 根目录的**绝对路径**（对面 13:15 第 4 条：/status 要能一眼对账）。"""
+    try:
+        paths = _paths(paths)
+        return os.path.abspath(_root(paths)) if paths else ""
+    except Exception:
+        return ""
+
+
+def _last_path(paths, channel):
+    return os.path.join(channel_dir(paths, channel), LAST_NAME)
+
+
+def last_span(paths, channel):
+    """最近一次落盘的时间窗与索引行号（给 send/read/wait 的 ts_from/ts_to/raw_ref）。"""
+    try:
+        paths = _paths(paths)
+        with open(_last_path(paths, channel), encoding="utf-8-sig") as handle:
+            data = json.load(handle) or {}
+        return {"channel": str(channel), "ts_ms": int(data.get("ts_ms") or 0),
+                "line": int(data.get("line") or 0), "bytes": int(data.get("bytes") or 0)}
+    except (OSError, ValueError):
+        return {"channel": str(channel), "ts_ms": 0, "line": 0, "bytes": 0}
+
+
 def record(paths, channel, data, ts=None):
     """把一段原始字节追加进 capture。返回写入字节数；关着/只读/出错都返回 0。
 
@@ -288,6 +316,14 @@ def record(paths, channel, data, ts=None):
                 # 这一行只有三个整数，split 一下就行（判据要求 <100ms）。
                 handle.write("%d,%d,%d\n" % (offset, len(payload), int(stamp * 1000)))
         log_call(paths, channel, size, "written")
+        # 记"最近一段"的元数据：send/read/wait 的 ts_from/ts_to/raw_ref 靠它
+        try:
+            prev = last_span(paths, channel)
+            with open(_last_path(paths, channel), "w", encoding="utf-8") as handle:
+                json.dump({"ts_ms": int(stamp * 1000), "line": int(prev.get("line") or 0) + 1,
+                           "bytes": len(payload)}, handle)
+        except OSError:
+            pass
         return len(payload)
     except Exception as exc:
         log_call(paths, channel, size, "error", repr(exc))

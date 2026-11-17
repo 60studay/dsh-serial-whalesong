@@ -62,6 +62,7 @@ def decorate(payload, paths, scene=""):
         return _to_processed(out, paths, scene)
     if mode == "shadow":
         _write_shadow(payload, paths, scene)
+        _attach_span(out, payload, paths)      # 13:15 第 1 条：shadow 也带时间窗
         return out
     return out
 
@@ -109,10 +110,12 @@ def _to_processed(payload, paths, scene):
         out["response_hex"] = ""
         out["rx_hex"] = ""
     out["bytes"] = payload.get("bytes")
+    # 时间窗元数据（对面 13:15 第 1 条）：ts_from/ts_to + raw_ref 行号区间
+    _attach_span(out, payload, paths)
     out["view"] = {"mode": view["mode"], "lossy": view["lossy"],
                    "omitted": view["omitted"] or {}, "overflow": view.get("overflow") or ""}
     if raw_ref:
-        out["raw_ref"] = raw_ref
+        out["window_ref"] = raw_ref     # 压缩视图的全文文件（raw_ref 现在指 capture 行号区间）
     return out
 
 
@@ -138,6 +141,28 @@ def _write_shadow(payload, paths, scene):
                                      "legacy_len": len(text), "view_len": len(view["text"]),
                                      "lossy": view["lossy"], "omitted": view["omitted"] or {},
                                      "view": view["text"]}, ensure_ascii=False) + "\n")
+    except Exception:
+        pass
+
+
+def _attach_span(out, payload, paths):
+    """ts_from / ts_to / raw_ref（capture 行号区间）。取自 capture 的 last.json。
+
+    legacy 模式下**不加**这三个字段（对面 13:15 让我们二选一）：
+    我们选"只在 processed/shadow 加"，因为 legacy 的"零新增字段"是硬判据、
+    有 parity 自检在守；processed 本来就带 view，多三个元数据不冲突。
+    """
+    try:
+        from . import capture
+        channel = str((payload or {}).get("port") or (payload or {}).get("channel") or "")
+        span = capture.last_span(paths, channel) if channel else {}
+        ts_ms = int(span.get("ts_ms") or 0)
+        if not ts_ms:
+            return
+        out["ts_from"] = ts_ms
+        out["ts_to"] = ts_ms + 5                     # 单段落盘：给 5ms 余量便于区间取回
+        out["raw_ref"] = {"channel": channel, "line_from": span.get("line") or 0,
+                          "line_to": span.get("line") or 0}
     except Exception:
         pass
 
