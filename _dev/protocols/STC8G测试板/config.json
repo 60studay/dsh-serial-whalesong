@@ -65,7 +65,7 @@
         "name": "版本不符",
         "when": {
           "type": "regex",
-          "value": "OK VER (?!stc8g-lab v4)"
+          "value": "OK VER (?!stc8g-lab v5)"
         },
         "then": {
           "notify": "固件不是v4"

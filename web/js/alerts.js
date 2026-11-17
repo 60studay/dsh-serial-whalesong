@@ -54,10 +54,12 @@ export function filterAlerts(raw) {
     if (ts <= floor) return;
     var rule = String(a.rule || '?');
     if (dismissed[rule]) return;      // 关过的 rule：再拦也不弹
-    // 12:10：合并键改成 rule + reason（不同原因不互相吞），且不再要求两条相邻
+    // 12:10：合并键改成 rule + reason（不同原因不互相吞），且不再要求两条相邻。
+    // 注意要**从后往前**找：同一规则会堆积多条，从前往后会永远匹配到最旧那条，
+    // 它的时间戳早就超出窗口了 —— 于是每来一条都新建一行（实测就是这样）。
     var reasonKey = String(a.reason || '');
     var prev = null;
-    for (var i = 0; i < kept.length; i += 1) {
+    for (var i = kept.length - 1; i >= 0; i -= 1) {
       if (String(kept[i].rule || '?') === rule && kept[i].reasonKey === reasonKey) {
         prev = kept[i];
         break;

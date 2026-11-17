@@ -21,7 +21,7 @@ import { initAiChat } from './js/aichat.js';
 import { createCountdown } from './js/countdown.js';
 import { renderGuard } from './js/renderguard.js';
 import { initControlToggle } from './js/controltoggle.js';
-import { filterAlerts, dismissRule, getDismissedTs, setDismissedTs } from './js/alerts.js';
+import { filterAlerts, dismissRule, getDismissedTs, setDismissedTs, alertKey } from './js/alerts.js';
 import { paintAlertBar, hideAlertBar } from './js/alertbar.js';
 
 /* 鲸歌网页逻辑 · 收发区 + 规则 + 启动（R2b 第一步之后剩下的部分）。
@@ -38,6 +38,8 @@ import { paintAlertBar, hideAlertBar } from './js/alertbar.js';
   var pageDead = false;
   var pollTimer = null;
   var lastAlertsRaw = [];
+var lastAlertLineKey = '';    // 12:10：时间轨道里那条告警对应的 key
+var lastAlertLineNode = null;  // 它的文本节点（计数增长时就地改）
 var lastChoicePrompt = '';
 var controlUntil = null;      // 1.44：人接管到什么时候（epoch 秒）
 var controlBy = '';
@@ -321,10 +323,22 @@ var pendingBox = null;   // 16:45 B1: 待回答问题那一行   // 16:45 B2: �
       pushEvent(ow === 'other' ? 'bad' : '', '串口' + (OWNER_TEXT[ow] || ow));
     }
     var alertCount = alerts.length;
-    if (alertCount > (lastStatus.alerts || 0)) {
+    if (alertCount) {
       var latest = alerts[alertCount - 1] || {};
       // blame 是人话（"AI 尝试发送「V」被拒（控制权在 human）"），rule 只作兜底
-      pushEvent('warn', '告警：' + (latest.blame || latest.rule || '?'));
+      var label = '告警：' + (latest.blame || latest.rule || '?') +
+        ((latest.count || 1) > 1 ? '（×' + latest.count + '）' : '');
+      var akey = alertKey(latest);
+      // 12:10：同一规则 10 秒内**只占一行**，计数增长时就地改成 ×N（不再逐条刷）
+      if (akey === lastAlertLineKey && lastAlertLineNode) {
+        lastAlertLineNode.textContent = label;
+      } else if (alertCount > (lastStatus.alerts || 0)) {
+        pushEvent('warn', label);
+        var list = $('timelineList');
+        var row = list && list.lastChild;
+        lastAlertLineNode = row ? row.lastChild : null;
+        lastAlertLineKey = akey;
+      }
     }
     var runNow = !!data.watch_running;
     if (lastStatus.running !== null && lastStatus.running !== runNow) {
