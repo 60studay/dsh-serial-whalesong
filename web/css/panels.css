@@ -373,6 +373,8 @@ body.has-bg-img::before { display: none; }
     /* B4（14:30）：外层只做定位，**不滚动**；滚动交给里面的 .palette-list，
        自绘竖条才不会跟着内容滚走（截图里要能看见）。 */
     padding-right: 12px;
+    max-height: calc(28px * 4 + 26px + 18px);   /* B4：整体也只露 4 行 */
+    overflow: hidden;
     background: color-mix(in srgb, var(--panel) calc(var(--panel-alpha, 1) * 72%), transparent);
     -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
     border: 1px solid var(--line); border-bottom: none;
