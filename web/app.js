@@ -22,6 +22,7 @@ import { createCountdown } from './js/countdown.js';
 import { renderGuard } from './js/renderguard.js';
 import { initControlToggle } from './js/controltoggle.js';
 import { filterAlerts, dismissRule, getDismissedTs, setDismissedTs } from './js/alerts.js';
+import { paintAlertBar, hideAlertBar } from './js/alertbar.js';
 
 /* 鲸歌网页逻辑 · 收发区 + 规则 + 启动（R2b 第一步之后剩下的部分）。
  * 基础设施在 js/core.js、配色和拖动在 js/layout.js，这里靠 import 用它们。
@@ -304,24 +305,8 @@ var pendingBox = null;   // 16:45 B1: 待回答问题那一行   // 16:45 B2: �
     var rawAlerts = data.alerts || [];
     lastAlertsRaw = rawAlerts;
     var alerts = filterAlerts(rawAlerts);
-    var bar = $('alertbar');
-  var alertbarTimer = null;   // A2：红条自动收起的计时器
-    if (alerts.length) {
-      var a = alerts[alerts.length - 1];
-      $('alertbarText').textContent = '⚠ ' + (a.time || '') + '  规则「' + (a.rule || '?') + '」触发：' +
-        (a.reason || '') + (a.action ? '  → 已执行 ' + a.action : '') +
-        ((a.count || 1) > 1 ? '（×' + a.count + '）' : '');
-      bar.classList.add('show');
-    // A2（用户）：规则触发的红条**挂 5 秒自动收起**，别一直杵在那儿；
-    // 状态轨道里那条"告警：<规则名>"记录保留，事后能查。
-    if (alertbarTimer) clearTimeout(alertbarTimer);
-    alertbarTimer = setTimeout(function () {
-      bar.classList.remove('show');
-      alertbarTimer = null;
-    }, 5000);
-    } else {
-      bar.classList.remove('show');
-    }
+    // 12:10：渲染搬进 js/alertbar.js（同类合并 / 静默 10 秒 / 连续命中的提示）
+    paintAlertBar(alerts, $);
 
     /* ── 把状态变化写进时间轨道（不混进串口数据区）── */
     if (lastStatus.control !== null && lastStatus.control !== st) {
@@ -577,8 +562,7 @@ var startedOnce = false;
     // "没有新的历史可载入"（用户实测：清空后载入历史什么都不出来）。
     frames.reset();
     $('timelineList').textContent = '';
-    if (alertbarTimer) { clearTimeout(alertbarTimer); alertbarTimer = null; }
-    $('alertbar').classList.remove('show');
+    hideAlertBar($);
     post('/alerts/clear', {}).then(function (data) {
       if (!data.ok) { pushEvent('bad', '清空告警失败：' + errLine(data.error)); return; }
       pushEvent('', '已清空回显/状态轨道/告警' +
@@ -593,8 +577,7 @@ var startedOnce = false;
     var nowTs = Date.now() / 1000;
     setDismissedTs(Math.max(latestTs, nowTs));
     (lastAlertsRaw || []).forEach(function (a) { dismissRule(a.rule, nowTs); });
-    if (alertbarTimer) { clearTimeout(alertbarTimer); alertbarTimer = null; }
-    $('alertbar').classList.remove('show');
+    hideAlertBar($);
     pushEvent('', '已关闭告警提示（日志仍保留）');
   });
   $('cmd').addEventListener('keydown', function (e) {

@@ -7,6 +7,8 @@
  */
 
 var MERGE_SECONDS = 10;
+export var MERGE_WINDOW_MS = 10000;   // 12:10：同类告警的合并/静默窗口
+export var FREQUENT_HINT_AT = 20;     // 12:10：连续命中这么多次就提示"规则可能写错"
 var DISMISS_TS_KEY = 'sb.alertDismissedTs';
 var DISMISS_RULE_KEY = 'sb.alertDismissedRules';
 
@@ -32,6 +34,17 @@ export function dismissRule(rule) {
   try { localStorage.setItem(DISMISS_RULE_KEY, JSON.stringify(map)); } catch (e) {}
 }
 
+export function frequentHint(alert) {
+  var count = (alert && alert.count) || 1;
+  if (count < FREQUENT_HINT_AT) return '';
+  return '这条规则连续 ' + count + ' 次都命中，可能条件写错了（比如版本号没跟着固件升级）';
+}
+
+export function alertKey(alert) {
+  if (!alert) return '';
+  return String(alert.rule || '?') + '|' + String(alert.reason || '');
+}
+
 export function filterAlerts(raw) {
   var floor = getDismissedTs();
   var dismissed = dismissedRules();
@@ -41,8 +54,16 @@ export function filterAlerts(raw) {
     if (ts <= floor) return;
     var rule = String(a.rule || '?');
     if (dismissed[rule]) return;      // 关过的 rule：再拦也不弹
-    var prev = kept.length ? kept[kept.length - 1] : null;
-    if (prev && String(prev.rule || '?') === rule && (ts - (prev.ts || 0)) <= MERGE_SECONDS) {
+    // 12:10：合并键改成 rule + reason（不同原因不互相吞），且不再要求两条相邻
+    var reasonKey = String(a.reason || '');
+    var prev = null;
+    for (var i = 0; i < kept.length; i += 1) {
+      if (String(kept[i].rule || '?') === rule && kept[i].reasonKey === reasonKey) {
+        prev = kept[i];
+        break;
+      }
+    }
+    if (prev && Math.abs(ts - (prev.ts || 0)) <= MERGE_SECONDS) {
       prev.count = (prev.count || 1) + 1;
       prev.ts = ts;
       prev.time = a.time || prev.time;
@@ -51,6 +72,7 @@ export function filterAlerts(raw) {
       return;
     }
     var copy = Object.assign({}, a);
+    copy.reasonKey = reasonKey;
     copy.count = 1;
     kept.push(copy);
   });
