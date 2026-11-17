@@ -293,18 +293,15 @@ def add_raw_parser(sub):
     raw.add_argument("--to-ms", type=int, default=0, help="结束毫秒时间戳（0=到现在）")
     raw.add_argument("--limit", type=int, default=0, help="最多取几段（0=不限）")
     raw.add_argument("--format", default="text", choices=["text", "json"])
-    # 13:15 第 2 条：抽帧，默认 auto（不传也不许把全量糊给人）
     raw.add_argument("--max-frames", default="auto",
                      help="auto=按帧数自动抽（<20 全给；20~200 抽 20；>200 抽 30）")
-    # 16:10 对面的建议：别让人自己算时间戳 —— 直接说"最近 N 行"
     raw.add_argument("--tail", type=int, default=0, help="只看最近 N 行（0=按时间区间）")
     return raw
 
 
 def cmd_raw(paths, args):
     """按时间区间取原始字节（跨天可查；带 ts_source / max_error_ms）。"""
-    from . import capture as capture_mod
-    from . import raw_view
+    from . import capture as capture_mod, raw_view
 
     channel = str(getattr(args, "channel", "") or "").strip()
     if not channel:
@@ -317,7 +314,6 @@ def cmd_raw(paths, args):
         return _ok({k: v for k, v in got.items() if k != "chunks"} |
                    {"chunks": [{k: v for k, v in c.items() if k != "bytes"} for c in got["chunks"]]})
     text = "".join(c["bytes"].decode("utf-8", "replace") for c in got["chunks"])
-    # 抽帧按**行**（=帧），不按读批次：chunks 里一批几十行，按它抽等于没抽（15:35 修正）
     rows = raw_view.lines_of(got["chunks"])
     tail = int(getattr(args, "tail", 0) or 0)
     if tail > 0:
@@ -459,7 +455,11 @@ def cmd_pipeline(paths, args):
     scene = str(getattr(args, "scene", "") or "")
     action = str(getattr(args, "action", "") or "get").strip().lower()
     if action == "set":
-        mode = pipeline_mod.set_mode(paths, getattr(args, "mode", ""), scene=scene)
+        try:
+            mode = pipeline_mod.set_mode(paths, getattr(args, "mode", ""), scene=scene)
+        except ValueError as exc:      # 19:45：切到已取消的 shadow 要给可读原因
+            from .errors import BridgeError
+            raise BridgeError("config", str(exc), hint=["可选：legacy / processed"])
         info = pipeline_mod.source_of(paths, scene)
         out = {"action": "set", "mode": mode, "scene": scene,
                "source": info["source"], "modes": list(pipeline_mod.MODES)}

@@ -18,7 +18,10 @@
 """
 from . import uiprefs
 
-MODES = ("legacy", "shadow", "processed")
+MODES = ("legacy", "processed")   # 2026-11-17 19:45：shadow 取消运行时模式
+# 有人还去切 shadow 时，必须明确告诉他"改用离线对拍"，别静默忽略
+SHADOW_GONE = ("shadow 已取消（改成离线对拍）：用 python bench/replay.py --channel COM7 回放，"
+               "线上只保留 legacy（回退开关）与 processed（正常模式）")
 DEFAULT_MODE = "legacy"
 KEY = "pipeline_mode"
 
@@ -65,6 +68,8 @@ def get_mode(paths, scene=""):
 def set_mode(paths, mode, scene=""):
     """切模式（热生效，不用重启）。返回写入后的当前模式。"""
     value = str(mode or "").strip()
+    if value == "shadow":
+        raise ValueError(SHADOW_GONE)
     if value not in MODES:
         raise ValueError("mode 只能是 %s，收到 %r" % (" / ".join(MODES), mode))
     name = str(scene or "").strip()

@@ -63,23 +63,20 @@ def main():
             full = io.open(os.path.join(root, ref), encoding="utf-8", newline="").read()
             check("② raw_ref 里是完整原文", full == case["response"], len(full))
 
-        # ③ shadow：AI 收到的仍是原文；日志里有对照
-        uiprefs.write_prefs(paths, {"pipeline_mode": "shadow"})
-        got = pipeline.decorate(case, paths, "车底盘")
-        check("③ shadow 返回的 response 与原文一致",
-              got["response"] == case["response"])
+        # ③ 19:45：shadow 已取消（运行时），切它必须报错；对照改用 bench/replay.py
+        try:
+            uiprefs.write_prefs(paths, {"pipeline_mode": "processed"})
+            pipeline.set_mode(paths, "shadow")
+            check("③ 切 shadow 被拒绝", False, "没有报错")
+        except ValueError as exc:
+            check("③ 切 shadow 被拒绝并指向 replay", "replay" in str(exc), str(exc))
+
+        # ④ processed 下不产生 shadow 日志（这条链路已经下线）
+        got2 = pipeline.decorate(case, paths, "车底盘")
+        check("④ processed 有 view", bool(got2.get("view")), got2.get("view"))
         folder = os.path.join(root, "shadow")
         files = os.listdir(folder) if os.path.isdir(folder) else []
-        check("③ 写了 shadow 日志", len(files) == 1, files)
-        if files:
-            row = json.loads(io.open(os.path.join(folder, files[0]), encoding="utf-8")
-                             .readline())
-            check("③ 日志里有 legacy/view 两个长度",
-                  row["legacy_len"] > row["view_len"], row)
-
-        # ④ 解析率 <100% -> 强制 full（窗口里 mode=full）
-        got2 = pipeline.decorate(case, paths, "车底盘")
-        check("④ shadow 下不压缩（AI 侧仍是原文）", got2["response"] == case["response"])
+        check("④ 不再写 shadow 日志", files == [], files)
     finally:
         shutil.rmtree(root, ignore_errors=True)
 

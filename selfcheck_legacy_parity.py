@@ -121,9 +121,9 @@ def main():
             actual.append({"in": case, "out": out})
 
         # ④b 非 legacy 才挂 mode 标记（这是"回退干净"的另一半）
-        pipeline.set_mode(paths, "shadow")
+        pipeline.set_mode(paths, "processed")
         tagged = pipeline.decorate(CASES[0], paths)
-        check("shadow 下挂 pipeline 标记", tagged.get("pipeline") == "shadow", tagged.get("pipeline"))
+        check("processed 下挂 pipeline 标记", tagged.get("pipeline") == "processed", tagged.get("pipeline"))
         pipeline.set_mode(paths, "legacy")
         check("切回 legacy 后不再挂", "pipeline" not in pipeline.decorate(CASES[0], paths))
 
