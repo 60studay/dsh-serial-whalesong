@@ -40,7 +40,7 @@ import urllib.error
 import urllib.request
 
 from . import cli_query, cli_web
-from . import cli_identify, cli_infer, cli_profile, cli_shadow
+from . import cli_identify, cli_infer, cli_notes, cli_profile, cli_shadow
 from . import io as serial_io
 from . import session as session_mod
 from . import push as push_mod
@@ -580,7 +580,9 @@ def build_parser():
     notes_cmd.add_argument("--scene", required=True)
     notes_cmd.add_argument("--since", type=int, default=0)
     notes_cmd.add_argument("--target", default="")
-    notes_cmd.set_defaults(func=cli_misc.cmd_notes)
+    notes_cmd.add_argument("--all", action="store_true",
+                           help="读全部历史（默认只回未读；每条正文截到 200 字）")
+    notes_cmd.set_defaults(func=cli_notes.cmd_notes)
 
     send = sub.add_parser("send")
     send.add_argument("--scene", default="",
@@ -673,7 +675,7 @@ def main(argv=None):
         "scene-update": cli_misc.cmd_scene_update,
         "scene-delete": cli_misc.cmd_scene_delete,
         "probe-novel": cli_misc.cmd_probe_novel,
-        "notes": cli_misc.cmd_notes,
+        "notes": cli_notes.cmd_notes,
     }[args.action_name]
     try:
         return handler(paths, args)
