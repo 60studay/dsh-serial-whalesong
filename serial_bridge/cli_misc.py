@@ -293,7 +293,58 @@ def add_raw_parser(sub):
     raw.add_argument("--to-ms", type=int, default=0, help="结束毫秒时间戳（0=到现在）")
     raw.add_argument("--limit", type=int, default=0, help="最多取几段（0=不限）")
     raw.add_argument("--format", default="text", choices=["text", "json"])
+    # 13:15 第 2 条：抽帧，默认 auto（不传也不许把全量糊给人）
+    raw.add_argument("--max-frames", default="auto",
+                     help="auto=按帧数自动抽（<20 全给；20~200 抽 20；>200 抽 30）")
     return raw
+
+
+def _want_frames(total, spec="auto"):
+    """auto 规则：<20 全给；20~200 抽 20；>200 抽 30。spec 是数字就用它。"""
+    text = str(spec or "auto").strip().lower()
+    if text == "auto":
+        return total if total < 20 else (20 if total <= 200 else 30)
+    try:
+        return int(text)
+    except ValueError:
+        return total
+
+
+def _pick_frames(chunks, want):
+    """抽帧：必取首帧、末帧、gap 前后、错误词、长度突变，再按需补满 want 个。"""
+    if want <= 0 or len(chunks) <= want:
+        return list(range(len(chunks))), {}
+    picked = {0, len(chunks) - 1}
+    reasons = {"first_last": 2}
+    error_words = ("ERR", "FAIL", "ERROR", "TIMEOUT", "NO RESPONSE")
+    for index, chunk in enumerate(chunks):
+        text = chunk["bytes"].decode("utf-8", "replace")
+        if any(word in text.upper() for word in error_words):
+            picked.add(index)
+            reasons["errors"] = reasons.get("errors", 0) + 1
+    lengths = [len(c["bytes"]) for c in chunks]
+    for index in range(1, len(lengths)):
+        if lengths[index] != lengths[index - 1]:
+            picked.add(index)
+            reasons["length_change"] = reasons.get("length_change", 0) + 1
+    gaps = []
+    for index in range(1, len(chunks)):
+        delta = int(chunks[index].get("ts") or 0) - int(chunks[index - 1].get("ts") or 0)
+        if delta > 1500:                         # 1.5 秒没说话 = 一段结束
+            picked.update({index - 1, index})
+            gaps.append(index)
+    if gaps:
+        reasons["gaps"] = len(gaps)
+    # 还差多少就等距补，保证排序后均匀
+    need = want - len(picked)
+    if need > 0:
+        step = max(1, len(chunks) // need)
+        for index in range(0, len(chunks), step):
+            picked.add(index)
+            if len(picked) >= want:
+                break
+        reasons["even"] = len(picked)
+    return sorted(picked)[:want], reasons
 
 
 def cmd_raw(paths, args):
@@ -311,9 +362,23 @@ def cmd_raw(paths, args):
         return _ok({k: v for k, v in got.items() if k != "chunks"} |
                    {"chunks": [{k: v for k, v in c.items() if k != "bytes"} for c in got["chunks"]]})
     text = "".join(c["bytes"].decode("utf-8", "replace") for c in got["chunks"])
-    return _ok({"channel": channel, "bytes": got["bytes"], "chunks": len(got["chunks"]),
+    # 13:15 第 2 条：抽帧（auto 规则：<20 全给；20~200 抽 20；>200 抽 30）
+    total = len(got["chunks"])
+    max_frames = str(getattr(args, "max_frames", "auto") or "auto").strip().lower()
+    want = _want_frames(total, max_frames)
+    note = ""
+    picked_text = text
+    if want and want < total:
+        indexes, reasons = _pick_frames(got["chunks"], want)
+        picked_text = "".join(got["chunks"][i]["bytes"].decode("utf-8", "replace")
+                              for i in indexes)
+        why = "、".join("%s %d" % (k, v) for k, v in reasons.items())
+        note = "抽帧：共 %d 帧，取 %d 帧（%s）" % (total, len(indexes), why or "按需")
+    return _ok({"channel": channel, "bytes": got["bytes"], "chunks": total,
                 "truncated": got["truncated"], "ts_source": got["ts_source"],
-                "max_error_ms": got["max_error_ms"], "text": text})
+                "max_error_ms": got["max_error_ms"],
+                **({"sampled": note} if note else {}),
+                "text": picked_text})
 
 
 def add_capture_parser(sub):
