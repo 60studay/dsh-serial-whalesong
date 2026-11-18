@@ -22,6 +22,14 @@ def cmd_listen(paths, args):
         return cli_base._ok(listener.status(root))
     if action == "stop":
         return cli_base._ok(listener.stop(paths))
+    # Q1（对面 02:50）：CLI 进程是短命的，监听线程会随进程一起没了 ——
+    # 与其给一个"开了但立刻失效"的命令，不如直接挡回去。
+    from .errors import BridgeError
+    return cli_base._fail(BridgeError(
+        "config",
+        "常驻监听必须在长寿进程里开：请到页面「其他设置」里勾「常驻监听」。",
+        hint=["CLI 只支持 listen --action status / stop",
+              "页面：右侧底部 其他设置 -> 常驻监听（一直听串口）"]))
 
     scene_name = str(getattr(args, "scene", "") or "").strip()
     scene = load_scene(paths["common_config"], paths["protocol_root"], scene_name) if scene_name else None

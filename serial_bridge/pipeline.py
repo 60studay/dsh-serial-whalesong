@@ -152,7 +152,8 @@ def _render_fields(active, lines, budget):
     if mode != "lines":
         return {"parse": "failed",
                 "reason": "profile 的 splitter.mode=%s，本轮只接了 lines" % mode}
-    result = fieldview.render(lines, active.get("frames") or [], budget)
+    result = fieldview.render(lines, active.get("frames") or [], budget,
+                              text_lines=active.get("text_lines") or [])
     state = parse_state.state_of(result, total_rows=len(lines))
     if not result.get("text"):
         return {"parse": state, "reason": result.get("reason") or "字段摘要为空",

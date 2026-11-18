@@ -55,7 +55,51 @@ def _as_number(text):
         return None
 
 
-def render(records, frames=None, budget=DEFAULT_BUDGET):
+
+def _text_block(records, text_lines, limit=6):
+    """把"文字行"（如 Motor ready, temp=42C）收成一段：每种留一条 + ×N。
+
+    为什么单独一段：混流设备的数据帧和状态行混在一起，
+    以前"只认 profile 认识的报文类型"会把状态行整段丢掉 —— 用户看不到设备说了什么。
+    """
+    import re as _re
+
+    if not text_lines:
+        return "", 0, []
+    patterns = []
+    for item in text_lines:
+        try:
+            patterns.append(_re.compile(str(item)))
+        except _re.error:
+            continue
+    if not patterns:
+        return "", 0, []
+    buckets = {}
+    for record in records or []:
+        try:
+            line = (record.decode("utf-8", "replace")
+                    if isinstance(record, bytes) else str(record))
+        except Exception:
+            continue
+        line = line.strip()
+        if not line:
+            continue
+        if not any(p.search(line) for p in patterns):
+            continue
+        buckets[line] = buckets.get(line, 0) + 1
+    if not buckets:
+        return "", 0, []
+    total = sum(buckets.values())
+    kept = sorted(buckets.items(), key=lambda kv: (-kv[1], kv[0]))[:limit]
+    out = ["文字行（%d 种 / %d 条）：" % (len(buckets), total)]
+    for line, times in kept:
+        out.append("  %s ×%d" % (line, times))
+    if len(buckets) > len(kept):
+        out.append("  …（还有 %d 种没展开）" % (len(buckets) - len(kept)))
+    return "\n".join(out), total, sorted(buckets)
+
+
+def render(records, frames=None, budget=DEFAULT_BUDGET, text_lines=None):
     """把解析出的记录渲染成"按报文一行"的字段摘要。
 
     records: [bytes|str]（每帧一行）；frames: profile 里的 frames[]（给字段名/索引）
@@ -81,7 +125,12 @@ def render(records, frames=None, budget=DEFAULT_BUDGET):
             continue
         tag = cols[0].lstrip("$")
         groups.setdefault(tag, []).append(cols)
+    text_block, text_count, text_groups = _text_block(rows_all, text_lines)
     if not groups:
+        if text_count:
+            return {"text": text_block, "tags": [], "frames": 0,
+                    "parsed_rows": 0, "total_rows": len(rows_all),
+                    "reason": "", "text_count": text_count}
         return {"text": "", "tags": [], "frames": 0,
                 "reason": "没有可解析成字段的行（分隔符/字段对不上）"}
     # 有 profile 时**只认已知报文类型**：否则 "OK TELEM 1" 这种状态行会被当成
@@ -90,6 +139,10 @@ def render(records, frames=None, budget=DEFAULT_BUDGET):
         known = {tag.lstrip("$") for tag in named}
         groups = {tag: rows for tag, rows in groups.items() if tag in known}
         if not groups:
+            if text_count:          # 纯文字行样本：文字段就是全部内容
+                return {"text": text_block, "tags": [], "frames": 0,
+                        "parsed_rows": 0, "total_rows": len(rows_all),
+                        "reason": "", "text_count": text_count}
             return {"text": "", "tags": [], "frames": 0,
                     "parsed_rows": 0, "total_rows": len(rows_all),
                     "reason": "样本里没有 profile 认识的报文类型"}
@@ -121,5 +174,8 @@ def render(records, frames=None, budget=DEFAULT_BUDGET):
     if len(text) > budget:                     # 单行也超：截断并明说
         text = text[:budget] + "…"
     parsed_rows = sum(len(v) for v in groups.values())
-    return {"text": text, "tags": sorted(groups), "frames": len(groups),
-            "parsed_rows": parsed_rows, "total_rows": len(rows_all), "reason": ""}
+    if text_block:
+        text = text + "\n" + text_block
+    return {"text": text, "tags": sorted(list(groups) + list(text_groups)), "frames": len(groups),
+            "parsed_rows": parsed_rows, "total_rows": len(rows_all), "reason": "",
+            "text_count": text_count}

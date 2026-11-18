@@ -172,50 +172,71 @@ def start(paths, cfg, device, scene="", idle_gap_s=0.5):
                  "device": device, "frames": 0, "bytes": 0,
                  "pid": os.getpid()}
         _write_state(runtime_root, dict(state, enabled=True))
+        ser = None
         gap_start = None
+
+        def close_port():
+            nonlocal ser
+            if ser is not None:
+                try:
+                    ser.close()
+                except Exception:
+                    pass
+                ser = None
+
         while not event.is_set():
             if os.path.isfile(_pause_path(runtime_root)):
                 if gap_start is None:
                     gap_start = time.time()
-                # 关键：drain 的 keep 机制会把握着的口留着，必须显式放开
-                try:
-                    from . import io as _io
-                    _io.release_kept_port()
-                except Exception:
-                    pass
+                close_port()
                 state["active"] = False
                 _write_state(runtime_root, dict(state, enabled=True))
-                time.sleep(0.05)
+                time.sleep(0.02)
                 continue
             if gap_start is not None:
                 record_gap(runtime_root, gap_start, time.time())
                 gap_start = None
             state["active"] = True
+            if ser is None:
+                try:
+                    ser = serial_io.open_port(cfg, device)
+                    ser.timeout = 0.2
+                except Exception as exc:
+                    state["active"] = False
+                    state["last_error"] = str(exc)[:160]
+                    _write_state(runtime_root, dict(state, enabled=True))
+                    time.sleep(0.5)
+                    continue
             _write_state(runtime_root, dict(state, enabled=True))
             try:
-                result = serial_io.drain(cfg, device, duration_ms=int(idle_gap_s * 1000))
-                raw = result.get("raw") or b""
-                text = result.get("rx_text") or ""
-                if raw:
-                    try:
-                        capture.record(paths, device, raw, passive=True)
-                    except TypeError:
-                        capture.record(paths, device, raw)
-                    state["bytes"] += len(raw)
-                    state["frames"] += 1
-                    _write_state(runtime_root, dict(state, enabled=True))
-                if text:
-                    try:
-                        from . import push as push_mod
-                        push_mod.push_frame(paths, scene, "", text, source="passive", port=device)
-                    except Exception:
-                        pass
+                waiting = getattr(ser, "in_waiting", 0) or 0
+                chunk = ser.read(waiting if waiting > 0 else 1)
             except Exception as exc:
-                # 口被别人抢走/设备拔掉：不当异常抛出，标成让开，稍后重试
+                state["last_error"] = str(exc)[:160]
+                close_port()
                 state["active"] = False
-                state["last_error"] = str(exc)[:120]
                 _write_state(runtime_root, dict(state, enabled=True))
-                time.sleep(0.5)
+                time.sleep(0.3)
+                continue
+            if not chunk:
+                continue
+            state["bytes"] += len(chunk)
+            state["frames"] += 1
+            _write_state(runtime_root, dict(state, enabled=True))
+            try:
+                capture.record(paths, device, chunk, passive=True)
+            except Exception:
+                pass
+            try:
+                from . import push as push_mod
+                text_out = serial_io._decode_rx(cfg, chunk)
+                if text_out:
+                    push_mod.push_frame(paths, scene, "", text_out,
+                                        source="passive", port=device)
+            except Exception:
+                pass
+
+        close_port()
         state["active"] = False
         _write_state(runtime_root, dict(state, enabled=True))
 
