@@ -629,7 +629,7 @@ var startedOnce = false;
   /* ── 启动 ─────────────────────────────────────────────── */
   // AI 通道（AI ⇄ AI 留言板）已冻结（用户 11-07 决定"到时候再用"）。
   // 标签藏起来之后还每 2 秒轮询就是纯浪费，还会在标题上跳未读数 —— 一起停掉。
-  var CHANNEL_ENABLED = false;
+  var CHANNEL_ENABLED = true;
 
   function startChannel() {
     if (!CHANNEL_ENABLED) return;
