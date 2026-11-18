@@ -7,7 +7,7 @@ import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from serial_bridge import guard, notes, raw_view, stats  # noqa: E402
+from serial_bridge import notes, raw_view, review, stats  # noqa: E402
 
 PASS = []
 FAIL = []
@@ -48,7 +48,7 @@ def main():
         check("E1 AI 侧来源", rec2.get("source") == "cli", rec2.get("source"))
 
         # E2：值守结束写复盘清单
-        folder = guard.write_review(root, "测试场", reason="stop",
+        folder = review.write_review(root, "测试场", reason="stop",
                                     extra={"值守时长": "3.0 分钟"})
         check("E2 复盘文件生成", bool(folder) and os.path.isfile(folder), folder)
         body = open(folder, encoding="utf-8").read() if folder else ""

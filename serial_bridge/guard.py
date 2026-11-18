@@ -146,27 +146,6 @@ def active(runtime_root):
 
 
 
-def write_review(runtime_root, scene, reason="", extra=None):
-    """E2（14:30）：值守结束留一份复盘清单（review/<日期>-<场景>.md）。"""
-    import os
-    import time as _t
-    try:
-        day = _t.strftime("%Y-%m-%d")
-        folder = os.path.join(str(runtime_root), "review")
-        os.makedirs(folder, exist_ok=True)
-        safe = "".join(ch for ch in str(scene or "scene") if ch not in '\\/:*?"<>|')[:40]
-        path = os.path.join(folder, "%s-%s.md" % (day, safe))
-        lines = ["# 值守复盘 · %s" % (scene or "?"), "",
-                 "- 结束时间：%s" % _t.strftime("%Y-%m-%d %H:%M:%S"),
-                 "- 结束原因：%s" % (reason or "到期/手动"), ""]
-        lines += ["- %s：%s" % (k, v) for k, v in (extra or {}).items()]
-        with open(path, "a", encoding="utf-8", newline="\n") as handle:
-            handle.write("\n".join(lines) + "\n")
-        return path
-    except Exception:
-        return ""
-
-
 def _mark_finish(data, reason, runtime_root=""):
     """值守结束时留一个"该收尾了"的标记：谁也别在状态查询里叫醒，交给 tick()。
 
@@ -179,14 +158,15 @@ def _mark_finish(data, reason, runtime_root=""):
     try:
         started = float(data.get("started_at") or 0)
         minutes = round((time.time() - started) / 60.0, 1) if started else 0
-        write_review(runtime_root or data.get("_runtime_root") or "",
-                     data.get("scene") or "",
-                     reason=reason,
-                     extra={"值守时长": "%s 分钟" % minutes,
-                            "开始于": time.strftime(
-                                "%Y-%m-%d %H:%M:%S",
-                                time.localtime(started)) if started else "?",
-                            "结束方式": "%s" % (reason or "?")})
+        from . import review as review_mod
+        review_mod.write_review(runtime_root or data.get("_runtime_root") or "",
+                                data.get("scene") or "",
+                                reason=reason,
+                                extra={"值守时长": "%s 分钟" % minutes,
+                                       "开始于": time.strftime(
+                                           "%Y-%m-%d %H:%M:%S",
+                                           time.localtime(started)) if started else "?",
+                                       "结束方式": "%s" % (reason or "?")})
     except Exception:
         pass
 
