@@ -190,7 +190,14 @@ export function initCommandPalette(deps) {
     if (shown.length > VISIBLE_ROWS) {
       const more = document.createElement('div');
       more.className = 'palette-more';
-      more.textContent = '↓ 还有 ' + (shown.length - VISIBLE_ROWS) + ' 条（共 ' + shown.length + ' 条）';
+      more.textContent = '↕ 还有 ' + (shown.length - VISIBLE_ROWS) + ' 条（共 ' + shown.length + ' 条）· 可滚';
+      // B4（用户：截图要能看到竖条）——原生滚动条在 chromium 是 overlay、截不到。
+      // 把一根实实在在的竖条放进**常显的页脚**里，截图一定看得到。
+      const rail = document.createElement('span');
+      rail.className = 'palette-rail';
+      rail.title = '可以滚动';
+      // 放在文字**前面**：页脚是右对齐的，放后面会被裁到面板外
+      more.insertBefore(rail, more.firstChild);
       list.appendChild(more);
     }
     // 16:20（用户实测"还是划不动"）：不再自绘竖条，也不再做"外层转发给内层"。

@@ -136,7 +136,7 @@ def active(runtime_root):
         data["active"] = False
         data["ended_at"] = time.time()
         data["ended_by"] = "expired"
-        _mark_finish(data, "expired")
+        _mark_finish(data, "expired", runtime_root)
         try:
             _write_file(state_path(runtime_root), data)
         except OSError:
@@ -167,7 +167,7 @@ def write_review(runtime_root, scene, reason="", extra=None):
         return ""
 
 
-def _mark_finish(data, reason):
+def _mark_finish(data, reason, runtime_root=""):
     """值守结束时留一个"该收尾了"的标记：谁也别在状态查询里叫醒，交给 tick()。
 
     为什么不在 active() 里直接叫醒：/status 每秒都被页面轮询，在这里叫会疯狂注入。
@@ -179,7 +179,8 @@ def _mark_finish(data, reason):
     try:
         started = float(data.get("started_at") or 0)
         minutes = round((time.time() - started) / 60.0, 1) if started else 0
-        write_review(data.get("_runtime_root") or "", data.get("scene") or "",
+        write_review(runtime_root or data.get("_runtime_root") or "",
+                     data.get("scene") or "",
                      reason=reason,
                      extra={"值守时长": "%s 分钟" % minutes,
                             "开始于": time.strftime(
@@ -225,7 +226,7 @@ def touch(runtime_root, by="human"):
 def stop(runtime_root, by="human"):
     data = raw(runtime_root)
     data.update({"active": False, "ended_at": time.time(), "ended_by": by or "human"})
-    _mark_finish(data, "stop")
+    _mark_finish(data, "stop", runtime_root)
     _write_file(state_path(runtime_root), data)
     # 结束了就不再算"正在再试一次"（放到 guard_surface 里，这里延迟取）
     try:
