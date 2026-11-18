@@ -25,6 +25,14 @@ const TEMPLATE = `
         <input type="number" id="retHistoryMb" min="1" max="10000" step="1" style="width:90px">
       </div></div>
     <div class="hint" id="retUsage">占用读取中…</div>
+    <div class="field" style="margin-top:10px"><span>常驻监听（一直听串口，默认关）</span>
+      <div class="row" style="gap:8px;align-items:center">
+        <label style="display:flex;gap:6px;align-items:center">
+          <input type="checkbox" id="listenOn"> 开启
+        </label>
+        <span class="hint" id="listenState" style="flex:1">—</span>
+      </div>
+    </div>
     <div class="row" style="justify-content:flex-end;gap:8px;margin-top:10px">
       <button class="ghost" id="btnRetPrune">立即清理</button>
       <button class="ghost" id="btnRetDropTheme">删除外观图片</button>
@@ -79,6 +87,21 @@ export function initOtherSettings(deps) {
       $('retHistoryDays').value = cfg.history_days ?? 180;
       $('retHistoryMb').value = cfg.history_max_mb ?? 20;
       paintUsage(data.usage || {});
+      refreshListen();
+    }).catch(() => {});
+  }
+
+
+  function paintListen(state) {
+    const box = $('listenOn');
+    const line = $('listenState');
+    if (box) box.checked = !!state.enabled;
+    if (line) line.textContent = state.line || '—';
+  }
+
+  function refreshListen() {
+    return post('/listen', { action: 'status' }).then((data) => {
+      if (data && data.ok && data.listen) paintListen(data.listen);
     }).catch(() => {});
   }
 
@@ -87,6 +110,14 @@ export function initOtherSettings(deps) {
     button.addEventListener('click', function () { show(true); load(); });
   }
   $('btnRetClose')?.addEventListener('click', close);
+  $('listenOn')?.addEventListener('change', function () {
+    const on = !!$('listenOn').checked;
+    post('/listen', { action: on ? 'on' : 'off' }).then((data) => {
+      if (data && data.ok) paintListen(data.listen || {});
+      pushEvent('', on ? '常驻监听已开启' : '常驻监听已关闭');
+    });
+  });
+
   $('btnRetSave')?.addEventListener('click', function () {
     const patch = {};
     Object.keys(FIELDS).forEach((id) => {

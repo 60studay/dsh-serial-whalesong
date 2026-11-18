@@ -32,6 +32,7 @@ from .guard_surface import (  # noqa: F401  （re-export：调用方仍然只认
 )
 
 DEFAULT_MINUTES = 5
+QUIET_SELFRUN_SECONDS = 120      # S2：自开值守短于 2 分钟且没人说话 -> 不叫醒
 NOTE_NAG_S = 60.0          # 超过这么久没读 notes，就催 AI 去看
 
 YOUR_JOB = ("Guard is active: listen to the user, put their command on the serial port, "
@@ -157,10 +158,12 @@ def _mark_finish(data, reason, runtime_root=""):
         return
     started = float(data.get("started_at") or 0)
     owner = str(data.get("started_by") or "")
-    # S2（对面 23:55）：**AI 自己开的、且这段时间没人说过话**的值守到点结束 ->
-    # 不写 pending_wake，tick 就不会叫醒（省一整轮上下文）。人开的仍然叫醒。
+    duration = (time.time() - started) if started else 0
+    # S2（对面 01:20 修订）：判据从"到点结束"改成"谁开的 + 多长 + 有没有人说话"——
+    #   AI 自己开的、短于 2 分钟、这段没人说过话 -> 不叫醒（reason 是 stop 也一样）
+    #   人自己开的 -> 无论多短都叫醒；超过 2 分钟的自开值守 -> 也叫醒（值得汇报）
     from .quiet import had_human_talk
-    quiet_selfrun = (str(reason) == "expired" and owner != "human"
+    quiet_selfrun = (owner != "human" and duration < QUIET_SELFRUN_SECONDS
                      and not had_human_talk(runtime_root or "", data.get("scene") or "",
                                             started))
     if not quiet_selfrun:

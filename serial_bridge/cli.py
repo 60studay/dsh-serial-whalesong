@@ -48,7 +48,7 @@ from . import push as push_mod
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 from . import cli_forward
 from . import diag
-from . import cli_clock, cli_kb, cli_prune
+from . import cli_clock, cli_kb, cli_prune, cli_listen
 from . import cli_misc
 from .cli_base import (BASE, Logger, _coerce, _emit, _fail, _guard_refuse, _guard_stop, _ok, _paths,
                        _scene, default_log_root)
@@ -322,9 +322,7 @@ def cmd_send(paths, args):
         from . import forward_view
         if forward_view.adopt_forwarded(data, forwarded)[1]:
             return _ok(cli_forward._require_reply(data, cfg))
-        # 1.72 补漏：**转发路径也要记住成功的口**。
-        # 只写在直发分支里，于是"页面开着时发成功"永远不会记 last_port，
-        # 歧义优先就永远不生效（真机复验时才发现）。
+        # 1.72 补漏：转发路径也要记住成功的口（否则页面开着时成功永远不记 last_port）
         try:
             if data.get("port"):
                 state.remember_port(data["port"])
@@ -333,6 +331,8 @@ def cmd_send(paths, args):
         return _ok_send(cli_forward._require_reply(data, cfg))
 
     resolved = cli_forward.resolve_or_ask(paths, scene.name, cfg)
+    from . import listener as _listener   # P1：发命令前让监听让口
+    _paused = _listener.request_pause(paths["runtime_root"])
 
     # 没有管家、又要求"发完就走"：写完立刻关，回显之后用 read 取
     if getattr(args, "no_wait", False):
@@ -621,7 +621,7 @@ def build_parser():
     guard.add_argument("--scene", default="", help="留空 = 唯一的场景")
     guard.add_argument("--by", default="ai")
     guard.add_argument("--note", default="", help="defer：值守结束后要办的活")
-    cli_misc.add_pipeline_parser(sub); cli_misc.add_raw_parser(sub); cli_misc.add_capture_parser(sub); cli_misc.add_trend_parser(sub); cli_shadow.add_shadow_parser(sub); cli_infer.add_infer_parser(sub); cli_profile.add_profile_parser(sub); cli_identify.add_identify_parser(sub); cli_ask.add_ask_parser(sub) ; cli_clock.add_clock_parser(sub); cli_kb.add_kb_parser(sub); cli_prune.add_prune_parser(sub)
+    cli_misc.add_pipeline_parser(sub); cli_misc.add_raw_parser(sub); cli_misc.add_capture_parser(sub); cli_misc.add_trend_parser(sub); cli_shadow.add_shadow_parser(sub); cli_infer.add_infer_parser(sub); cli_profile.add_profile_parser(sub); cli_identify.add_identify_parser(sub); cli_ask.add_ask_parser(sub) ; cli_clock.add_clock_parser(sub); cli_kb.add_kb_parser(sub); cli_prune.add_prune_parser(sub); cli_listen.add_listen_parser(sub)
     watch = sub.add_parser("watch")
     watch.add_argument("--scene", required=True)
     watch.add_argument("--action", default="status", choices=["start", "stop", "status"])
@@ -677,7 +677,7 @@ def main(argv=None):
         "scene-delete": cli_misc.cmd_scene_delete,
         "probe-novel": cli_misc.cmd_probe_novel,
         "notes": cli_notes.cmd_notes, "clock": cli_clock.cmd_clock, "kb": cli_kb.cmd_kb,
-        "prune": cli_prune.cmd_prune,
+        "prune": cli_prune.cmd_prune, "listen": cli_listen.cmd_listen,
     }[args.action_name]
     try:
         return handler(paths, args)

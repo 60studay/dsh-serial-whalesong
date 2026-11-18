@@ -325,10 +325,24 @@ class SerialMixin(object):
             from ..codec import normalize_mode
             cfg = dict(cfg)
             cfg["encoding"] = normalize_mode(encoding)
+        # P1：常驻监听握着口时，发命令前先让它让开，发完（finally）再放回去
         try:
-            result = serial_io.transact(
-                cfg, resolved["device"], command,
-                raw_bytes=payload_bytes if mode == "hex" else None)
+            from .. import listener as _listener
+            _root = self.paths["runtime_root"]
+            _paused = _listener.request_pause(_root)
+        except Exception:
+            _listener, _root, _paused = None, "", False
+        try:
+            try:
+                result = serial_io.transact(
+                    cfg, resolved["device"], command,
+                    raw_bytes=payload_bytes if mode == "hex" else None)
+            finally:
+                try:
+                    if _paused and _listener is not None:
+                        _listener.release_pause(_root)
+                except Exception:
+                    pass
         except BridgeError as exc:
             # 失败帧：只在"真的尝试过"之后才推（换行/占用的错误也得让用户看见）
             frame = self.loop._push_frame(

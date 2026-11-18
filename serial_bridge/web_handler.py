@@ -319,6 +319,8 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 return self._json(self.ctx["control"](action, str(body.get("actor") or "human")))
             if path == "/watch":
                 return self._json(self.ctx["set_watch"](body))
+            if path == "/listen":
+                return self._json(self.ctx["listen"](body))
             if path == "/retention":
                 return self._json(self.ctx["retention"](body))
             if path in ("/retention/usage",):

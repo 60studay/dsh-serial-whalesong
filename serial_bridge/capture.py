@@ -275,12 +275,26 @@ def last_span(paths, channel):
         return {"channel": str(channel), "ts_ms": 0, "line": 0, "bytes": 0}
 
 
-def record(paths, channel, data, ts=None):
+def record(paths, channel, data, ts=None, passive=False):
     """把一段原始字节追加进 capture。返回写入字节数；关着/只读/出错都返回 0。
 
     每次调用都会在 `capture/calls.jsonl` 记一行（含被拒原因），
     端到端不落盘时先用 `capture --action debug` 分清"没被调用"还是"被拒"。
     """
+    if passive:
+        # P1：被动监听收到的数据 —— 标一笔，事后能分清"设备自己吐的"和"我们问出来的"
+        try:
+            import io as _io, json as _json, os as _os, time as _t
+            row = {"channel": str(channel), "ts": round(ts or _t.time(), 3),
+                   "bytes": len(data or b"")}
+            folder = _root(paths)          # 已经是 <runtime_root>/capture
+            _os.makedirs(folder, exist_ok=True)
+            with _io.open(_os.path.join(folder, "_passive.jsonl"), "a",
+                          encoding="utf-8", newline="\n") as handle:
+                handle.write(_json.dumps(row, ensure_ascii=False) + "\n")
+        except Exception:
+            pass
+
     size = len(data or b"")
     if not data:
         return 0
