@@ -42,10 +42,24 @@ def notes_path(runtime_root, scene):
     return os.path.join(runtime_root, "notes", "%s.jsonl" % safe_name(scene))
 
 
+SOURCES = ("page-user", "page-script", "cli", "agent")
+
+
+def normalize_source(source, actor="human"):
+    """把来源收敛成四类；旧调用没传 source 时按 actor 猜（human -> page-user）。"""
+    value = str(source or "").strip().lower()
+    if value in SOURCES:
+        return value
+    return "page-user" if str(actor or "").lower() == "human" else "agent"
+
+
 def append(runtime_root, scene, text, actor="ai", target="human", need="info",
            options=None, source=""):
+    # E1（17:10）：只有**人亲手打的**（page-user）才算"用户在说话"；
+    # 脚本调 /send、CLI、AI 自己写的都不许把值守叫醒（否则脚本一刷就当成人在喊）。
+    source = normalize_source(source, actor)
     # 人在说话 -> 值守顺延（别让他在忙的时候值守到点关掉）
-    if str(actor) == "human":
+    if str(actor) == "human" and source == "page-user":
         try:
             from . import guard as guard_mod
             guard_mod.touch(runtime_root)
@@ -74,7 +88,7 @@ def append(runtime_root, scene, text, actor="ai", target="human", need="info",
             "ts": round(time.time(), 3),
             "actor": actor,
             # E1（14:30）：这条是谁送进来的 —— human / cli / tool / script / ai
-            "source": str(source or ("human" if actor == "human" else "ai")),
+            "source": source,
             "target": target,
             "text": body,
         }

@@ -61,13 +61,14 @@ class PortMixin(object):
         from .. import user_wait
         return {"ok": user_wait.cancel(self.paths["runtime_root"])}
 
-    def add_note(self, text, target="human", actor="human", need="info", options=None):
+    def add_note(self, text, target="human", actor="human", need="info", options=None,
+                 source="page-user"):
         """记一条传话。只落盘；页面自己轮询显示（状态轨道）。"""
         from .. import notes as notes_mod
         try:
             record = notes_mod.append(self.paths["runtime_root"], self.scene_name,
                                       text, actor=actor, target=target, need=need,
-                                      options=options)
+                                      options=options, source=source)
         except ValueError as exc:
             return {"ok": False, "error": {"kind": "config", "message": str(exc)}}
         # 19:35 第一步（测试方）：人的话**也进帧流**，source=human。
@@ -96,11 +97,22 @@ class PortMixin(object):
                  "origin": item.get("origin") or "sample",
                  "enabled": item["name"] in enabled} for item in scenes]
         # 组 3（第 8 件）：两个场景指向同一个口 → 提示"通常选一个就够"
+        # D3（17:10）：只统计**会参与自动匹配**的场景（示例场景 auto_match=false 不算），
+        # 否则插一块板就会显示"7 个场景指向 COM7"。
         same_port_hint = ""
         try:
+            from ..config import load_scene as _load_scene
             from ..ports import resolve_port
             seen = {}
             for item in rows:
+                try:
+                    scene_cfg = _load_scene(self.paths["common_config"],
+                                            self.paths["protocol_root"], item["name"])
+                    raw = dict(getattr(scene_cfg, "cfg", {}) or {})
+                except Exception:
+                    raw = {}
+                if raw.get("auto_match") is False:
+                    continue
                 try:
                     resolved = resolve_port(dict(scene_gate_seen_cfg(self.paths, item["name"])))
                     device = str(resolved.get("device") or "")

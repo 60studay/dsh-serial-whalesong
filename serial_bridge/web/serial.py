@@ -113,7 +113,8 @@ class SerialMixin(object):
                 from .. import notes as notes_mod
                 _said_note = notes_mod.append(
                     self.paths["runtime_root"], self.scene.name, command,
-                    actor="human", target="ai", need="info")
+                    actor="human", target="ai", need="info",
+                    source="page-user" if from_page else "page-script")
             except Exception:
                 _said_note = None
 
@@ -286,7 +287,8 @@ class SerialMixin(object):
                 from .. import notes as notes_mod
                 notes_mod.append(self.paths["runtime_root"], self.scene.name,
                                  "%s（未发出：%s）" % (command, _brief_error(exc)),
-                                 actor="human", target="ai", need="info")
+                                 actor="human", target="ai", need="info",
+                                 source="page-user" if from_page else "page-script")
             except Exception:
                 pass
             raise
@@ -326,7 +328,8 @@ class SerialMixin(object):
                 from .. import notes as notes_mod
                 notes_mod.append(self.paths["runtime_root"], self.scene.name,
                                  "%s（未发出：%s）" % (command, _brief_error(exc)),
-                                 actor="human", target="ai", need="info")
+                                 actor="human", target="ai", need="info",
+                                 source="page-user" if from_page else "page-script")
             except Exception:
                 pass
             raise

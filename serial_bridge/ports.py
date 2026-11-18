@@ -192,6 +192,11 @@ def guess_port(cfg, ports=None):
     ports = scan_ports() if ports is None else ports
     real = real_ports(ports)
 
+    # D3（17:10）：示例场景（config 里 auto_match=false）不参与自动匹配 ——
+    # 它们写的是 match="CH340"，一插板就变成"7 个场景抢 COM7"。
+    if cfg.get("auto_match") is False:
+        return None
+
     hits = _match_by_serial(real, cfg.get("match_serial"))
     if len(hits) == 1:
         return _guess(hits[0], "match_serial")

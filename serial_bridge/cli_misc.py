@@ -231,7 +231,7 @@ def cmd_guard(paths, args):
         try:
             from . import notes as notes_mod
             notes_mod.append(root, "", "AI 开了值守（%d 分钟）—— 我会保持端口、等你配合；说“别守了”我就停" % minutes,
-                             actor="ai", target="human", need="info")
+                             actor="ai", target="human", need="info", source="agent")
         except Exception:
             pass
         return _ok({"action": "start", "guard": info})

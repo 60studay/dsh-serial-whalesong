@@ -407,7 +407,7 @@ def cmd_send(paths, args):
                 notes_mod.append(paths["runtime_root"], scene.name,
                                  "%s 候选：%s（回一句口号就行；说「等待」我就继续等）"
                                  % (question, " / ".join(options)),
-                                 actor="ai", target="human", need="action")
+                                 actor="ai", target="human", need="action", source="agent")
                 raise BridgeError(
                     "need_port_choice", question + " 候选：" + " / ".join(options),
                     hint=["just answer with a port name (e.g. COM7)", "or click \"wait a bit longer\" on that row in the page"],

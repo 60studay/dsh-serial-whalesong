@@ -147,14 +147,9 @@ def active(runtime_root):
 
 
 def write_review(runtime_root, scene, reason="", extra=None):
-    """E2（14:30）：值守结束时留一份复盘清单（logs/review/<日期>-<场景>.md）。
-
-    为什么：值守期间发生的事（聊了几轮、触发过哪些告警、我在等什么）
-    以前只散在日志里，事后要翻三处。这里一次写成一段人话。
-    """
+    """E2（14:30）：值守结束留一份复盘清单（review/<日期>-<场景>.md）。"""
     import os
     import time as _t
-
     try:
         day = _t.strftime("%Y-%m-%d")
         folder = os.path.join(str(runtime_root), "review")
@@ -360,15 +355,19 @@ def tick(runtime_root, scene=""):
         # 起点取"补偿水位"和"我读到哪"里更靠后的那个：否则补偿会把**我已经读过**的
         # 老留言再投一遍（2026-11-15 23:3x 实测：补投把两条端到端测试留言又发了一次）
         floor = max(_compensate_seq(runtime_root), int(notes_mod.last_read_seq(runtime_root) or 0))
+        # E1（17:10）：只有人亲手打的（page-user）才算"你说过"。
+        # 脚本调 /send（page-script）、CLI、AI 自己写的不进补投。
         unread = [r for r in notes_mod.listing(runtime_root, scene_name, since=floor, target="ai")
-                  if str(r.get("actor") or "") == "human"]
+                  if str(r.get("actor") or "") == "human"
+                  and str(r.get("source") or "page-user") == "page-user"]
     except Exception:
         unread = []
     if not unread:
         return {"did": "no-unread"}
     seq = max(int(r.get("seq") or 0) for r in unread)
     said = "；".join(str(r.get("text") or "")[:40] for r in unread[-3:])
-    text = "（补投）值守中你说过、但我这一轮没读到的话：%s" % said
+    sources = "/".join(sorted({str(r.get("source") or "page-user") for r in unread}))
+    text = "（补投 · 来源 %s）值守中你说过、但我这一轮没读到的话：%s" % (sources, said)
     _set_compensate_seq(runtime_root, seq)
     audit(runtime_root, kind="note-compensate", seq=seq, count=len(unread), target=target)
     try:

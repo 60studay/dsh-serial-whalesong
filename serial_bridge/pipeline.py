@@ -99,10 +99,35 @@ def decorate(payload, paths, scene=""):
     return out
 
 
-def _rows_from_text(text):
-    """把一段文本按行变成 window 需要的 records。"""
-    lines = [line for line in str(text or "").splitlines() if line.strip()]
-    return [{"raw": line.encode("utf-8")} for line in lines]
+_TAILS = {}          # 通道 -> 上一批末尾没收到换行的那一段（D2b）
+_TAIL_MAX = 4096     # 残行最多留这么多字节，防设备一直不发换行把内存吃光
+
+
+def split_complete(text):
+    """按行切，只返回**完整行**（以 \n 结尾），并给出末尾残行。
+
+    为什么不能 splitlines()：末尾半帧 "$M,-1,15,-1" 没有换行，
+    splitlines 也会把它当一行 -> 字段摘要把 -1 当真实值（假突变）。
+    """
+    raw = str(text or "")
+    if not raw:
+        return [], ""
+    parts = raw.split("\n")
+    tail = parts.pop() if raw[-1] != "\n" else ""
+    lines = [line for line in parts if line.strip()]
+    return lines, tail
+
+
+def _rows_from_text(text, channel=""):
+    """把一段文本按行变成 window 需要的 records（D2b：残行不入帧）。"""
+    key = str(channel or "")
+    carry = _TAILS.pop(key, "") if key else ""
+    joined = (carry + text) if carry else text
+    lines, tail = split_complete(joined)
+    if key and tail:
+        _TAILS[key] = tail[-_TAIL_MAX:]      # 留给下一批拼接
+    rows = [{"raw": line.encode("utf-8")} for line in lines]
+    return rows, (1 if tail else 0)
 
 
 def _render_fields(active, lines, budget):
@@ -138,7 +163,8 @@ def _to_processed(payload, paths, scene):
     from . import window as window_mod
 
     text = str(payload.get("response") or payload.get("rx_text") or "")
-    rows = _rows_from_text(text)
+    channel = str(payload.get("channel") or payload.get("port") or "")
+    rows, pending = _rows_from_text(text, channel)
     summary = {"frames": len(rows), "parsed": len(rows)}
     # 预算：既守 600 上限，也守"至少压到 1/5"（短回包 600 就够不到 1/5）
     budget = max(120, min(600, len(text) // 5))
@@ -187,6 +213,7 @@ def _to_processed(payload, paths, scene):
     _attach_span(out, payload, paths)
     out["view"] = {"mode": view["mode"], "lossy": view["lossy"],
                    "omitted": view["omitted"] or {}, "overflow": view.get("overflow") or "",
+                   "pending_lines": pending,
                    "parse": fields_view.get("parse", "no-profile"),
                    **({"parse_reason": fields_view["reason"]} if fields_view.get("reason") else {})}
     if raw_ref:

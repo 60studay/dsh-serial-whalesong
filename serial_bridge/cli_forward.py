@@ -552,7 +552,7 @@ def resolve_or_ask(paths, scene, cfg):
                                  evidence=evidence, scene=scene)
             notes_mod.append(paths["runtime_root"], scene,
                              "%s 候选：%s（回一句口号就行）" % (question, " / ".join(options)),
-                             actor="ai", target="human", need="action")
+                             actor="ai", target="human", need="action", source="agent")
         except BridgeError:
             raise
         except Exception:

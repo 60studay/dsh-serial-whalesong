@@ -41,9 +41,9 @@ def main():
         plain = raw_view.lines_of([{"bytes": b"OK VER stc8g-lab v5\n", "ts": 1}])
         check("D2 文本行原样", plain and plain[0]["bytes"] == b"OK VER stc8g-lab v5", plain)
 
-        # E1：notes 带 source
-        rec = notes.append(root, "测试场", "你好", actor="human", target="ai", source="tool")
-        check("E1 source 落盘", rec.get("source") == "tool", rec.get("source"))
+        # E1：notes 带 source（17:10 收窄成四类；旧值 tool 归到 page-user）
+        rec = notes.append(root, "测试场", "你好", actor="human", target="ai", source="page-user")
+        check("E1 source 落盘", rec.get("source") == "page-user", rec.get("source"))
         rec2 = notes.append(root, "测试场", "AI 说", actor="ai", source="cli")
         check("E1 AI 侧来源", rec2.get("source") == "cli", rec2.get("source"))
 
