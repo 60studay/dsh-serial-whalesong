@@ -35,7 +35,9 @@ export function dismissRule(rule) {
 }
 
 export function frequentHint(alert) {
-  var count = (alert && alert.count) || 1;
+  // 18:55：服务端给了 streak（整条命中链的长度）就以它为准 ——
+  // 前端合并只能看到 /status 返回的那几条，最多 5，永远到不了 20
+  var count = Math.max((alert && alert.count) || 1, (alert && alert.streak) || 0);
   if (count < FREQUENT_HINT_AT) return '';
   return '这条规则连续 ' + count + ' 次都命中，可能条件写错了（比如版本号没跟着固件升级）';
 }

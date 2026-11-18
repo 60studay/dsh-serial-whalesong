@@ -617,6 +617,51 @@ class SharedState(object):
         except Exception:
             pass
 
+    def read_alerts_with_streak(self, limit=5, window=10.0, scan=200):
+        """返回最近 limit 条告警，每条带 streak（同类连续命中次数）。
+
+        为什么要在服务端算：对面 2026-11-18 的判据是"连续 20 次命中要提示规则可能写错"，
+        而 /status 只给 5 条 —— 前端怎么合并都到不了 20。这里把整条"命中链"数出来，
+        再把结果挂到返回的每条上，前端直接用。
+        """
+        try:
+            with open(self.alerts_path, encoding="utf-8") as handle:
+                lines = handle.readlines()[-max(1, int(scan)):]
+        except OSError:
+            return []
+        rows = []
+        for line in lines:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                rows.append(json.loads(line))
+            except ValueError:
+                continue
+        # 每种 (rule, reason) 到"最新一条"为止的连续次数。
+        # 注意：链一旦断了就锁定（done），否则后面更旧的行会把 count 重置成 1，
+        # 结果永远是"最老那一小段"的长度（第一版就是这个错，测得 streak 一直是 6）。
+        streak = {}
+        for row in reversed(rows):
+            key = (str(row.get("rule") or "?"), str(row.get("reason") or ""))
+            stamp = float(row.get("ts") or 0)
+            prev = streak.get(key)
+            if prev and prev.get("done"):
+                continue
+            if prev is None:
+                streak[key] = {"count": 1, "ts": stamp, "done": False}
+            elif abs(prev["ts"] - stamp) <= float(window):
+                prev["count"] += 1
+                prev["ts"] = stamp
+            else:
+                prev["done"] = True
+        for row in rows:
+            key = (str(row.get("rule") or "?"), str(row.get("reason") or ""))
+            info = streak.get(key)
+            if info:
+                row["streak"] = info["count"]
+        return rows[-max(1, int(limit)):] if rows else []
+
     def read_alerts(self, limit=20):
         try:
             with open(self.alerts_path, encoding="utf-8") as handle:

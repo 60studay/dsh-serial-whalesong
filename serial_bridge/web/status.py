@@ -168,7 +168,8 @@ class StatusMixin(object):
             "control_until": current.get("control_until"),
             # 14:15 ④：字段只留一个名字，control_by 是 changed_by 的旧别名，已删
         "control_changed_by": current.get("changed_by") or "",
-            "alerts": self.state.read_alerts(5),
+            # 18:55：带 streak 的版本（前端"连续 20 次命中"提示要用）
+            "alerts": self.state.read_alerts_with_streak(5),
             "port": current.get("port") or "",
         # 16:45 B2：接了的端口（含别名与"最近归哪个场景"），页面一行 chip 用它
         "ports_detected": _ports_detected(self.paths),
