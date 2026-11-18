@@ -1,0 +1,14 @@
+{
+  "_comment": "F2（2026-11-18 台账）：默认只暴露 9 个核心工具，其余靠 toolProfile:\"full\" 打开。改这里不用改代码；自检 selfcheck_tool_profile.py 会核对每个名字都真实存在。",
+  "core": [
+    "serial_list",
+    "serial_send",
+    "serial_read",
+    "serial_wait",
+    "serial_notes",
+    "serial_say",
+    "serial_guard",
+    "serial_info",
+    "serial_clock"
+  ]
+}

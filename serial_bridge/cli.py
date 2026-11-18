@@ -48,6 +48,7 @@ from . import push as push_mod
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 from . import cli_forward
 from . import diag
+from . import cli_clock
 from . import cli_misc
 from .cli_base import (BASE, Logger, _coerce, _emit, _fail, _guard_refuse, _guard_stop, _ok, _paths,
                        _scene, default_log_root)
@@ -80,8 +81,7 @@ def cmd_send(paths, args):
     from . import pipeline as _pm
     _ok_send = lambda p: _ok(_pm.decorate_safe(p, paths, str(getattr(args, "scene", "") or "")))
 
-    # 1.35：**场景可省**。只给 --com 时造一个临时场景，用完就丢 ——
-    # 场景是"长期config"，不该是"入场券"（对面 14:30 的判据）。
+    # 1.35：场景可省。只给 --com 时造临时场景，用完就丢（场景不是入场券）
     _where_location = cli_forward.resolve_where(paths, getattr(args, "where", ""))
     adhoc_com = str(getattr(args, "com", "") or "").strip()
     adhoc_baud = int(getattr(args, "baud", 0) or 0)
@@ -278,10 +278,8 @@ def cmd_send(paths, args):
                                 com=str(getattr(args, "com", "") or ""),
                                 baud=int(getattr(args, "baud", 0) or 0))
     if forwarded is None:
-        # 有网页记录但连不上 = 那个页面已经失效。这条命令只在日志里，**页面上不会出现**
-        # （用户 A 方案：所有智能体用同一个场景 + 确认页面在跑；这里至少给一句明确提示，
-        # 而不是让人以为"我发了它没收到"）。
-        # 页面记录在、连不上 = 实例已死：顺手收尸，并明确告诉调用方"可以直接重试"
+        # 页面记录在、连不上 = 实例已死：顺手收尸，并告诉调用方"可以直接重试"
+        # （这台页面发过的命令只在日志里，页面上不会出现，所以要明说）
         try:
             from . import web_service
             _, cleaned = web_service.live_instance(paths, scene.name)
@@ -635,6 +633,7 @@ def build_parser():
     daemon.add_argument("--port", type=int, default=0)
     daemon.add_argument("--idle", type=int, default=0, help="空闲多少秒自动退出")
 
+    cli_clock.add_clock_parser(sub)
     cli_web.add_parsers(sub)
 
     return parser
@@ -679,6 +678,7 @@ def main(argv=None):
         "scene-delete": cli_misc.cmd_scene_delete,
         "probe-novel": cli_misc.cmd_probe_novel,
         "notes": cli_notes.cmd_notes,
+        "clock": cli_clock.cmd_clock,
     }[args.action_name]
     try:
         return handler(paths, args)

@@ -32,6 +32,7 @@ import { register as registerWaitTools } from './tools/wait.js';
 import { register as registerRawTools } from './tools/raw.js';
 import { register as registerWebTools } from './tools/web.js';
 import { register as registerSceneTools } from './tools/scene.js';
+import { register as registerClockTools } from './tools/clock.js';
 
 const execFileAsync = promisify(execFile);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -480,7 +481,24 @@ export function apply(ctx, config = {}) {
     }
   } catch (_) { /* 没有 systemPrompt 服务就跳过 */ }
 
-  const toolCtx = { register, runCli, sceneParam, logRoot, autoOpen };
+  // F2（台账 2026-11-18）：默认只暴露 9 个核心工具。
+  // 名单在 tools/tool-profile.json；toolProfile: "full" 才注册全部 ——
+  // 目的很实在：19 个工具的 schema 每轮都要进上下文，只留日常用的那几个。
+  const CORE_TOOLS = (() => {
+    try {
+      return new Set(readJson(path.join(HERE, 'tools', 'tool-profile.json')).core || []);
+    } catch (_) {
+      return null;      // 读不到就不限制（宁多勿缺）
+    }
+  })();
+  const toolProfile = String(config.toolProfile || 'core').toLowerCase();
+  const onlyCore = toolProfile !== 'full' && CORE_TOOLS && CORE_TOOLS.size > 0;
+  const registerTool = (def) => {
+    if (onlyCore && !CORE_TOOLS.has(def?.name)) return undefined;
+    return register(def);
+  };
+
+  const toolCtx = { register: registerTool, runCli, sceneParam, logRoot, autoOpen };
   registerGuardTools(toolCtx);
   registerWaitTools(toolCtx);
   registerRawTools(toolCtx);
@@ -492,6 +510,7 @@ export function apply(ctx, config = {}) {
   registerDaemonTools(toolCtx);
   registerWebTools(toolCtx);
 registerSceneTools(toolCtx);
+  registerClockTools(toolCtx);
 
   // 设置页那一个开关的后端入口（没有 webServer 的宿主里自动跳过）。
   registerPrefsApi(ctx, { runCli });
