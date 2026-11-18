@@ -116,6 +116,20 @@ def run_evidence(cmd, timeout=30):
     }
 
 
+
+TEST_AUTHORS = ("selfcheck", "self-test", "selftest")
+TEST_PREFIXES = ("自检写的一条对话", "带证据的声明", "自检", "test message")
+
+
+def is_test_message(msg):
+    """这条是不是自检/测试写进去的（S4：默认不显示）。"""
+    author = str((msg or {}).get("from") or "").strip().lower()
+    if author in TEST_AUTHORS:
+        return True
+    body = str((msg or {}).get("claim") or "").strip()
+    return any(body.startswith(prefix) for prefix in TEST_PREFIXES)
+
+
 class Channel(object):
     """一个追加写的 JSONL 留言板。线程安全；跨进程靠"一行一次写"。"""
 
@@ -146,8 +160,8 @@ class Channel(object):
                 out.append(item)
         return out
 
-    def list(self, since=0, limit=100):
-        """取 seq > since 的消息，最多 limit 条（按 seq 升序）。"""
+    def list(self, since=0, limit=100, include_tests=False):
+        """取 seq > since 的消息（默认**不返回自检/测试消息**，S4）。"""
         try:
             since = int(since or 0)
         except (TypeError, ValueError):
@@ -158,6 +172,8 @@ class Channel(object):
             limit = 100
         items = self._load()
         fresh = [m for m in items if int(m.get("seq") or 0) > since]
+        if not include_tests:
+            fresh = [m for m in fresh if not is_test_message(m)]
         last_seq = items[-1]["seq"] if items else 0
         return {
             "channel": self.name,

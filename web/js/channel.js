@@ -118,8 +118,20 @@ function appendMessages(list) {
   box.scrollTop = box.scrollHeight;
 }
 
+export function bindShowAll() {
+  var box = $('chanShowAll');
+  if (!box) return;
+  box.addEventListener('change', function () { resetChannel(); });
+}
+
+function showAll() {
+  var box = $('chanShowAll');
+  return !!(box && box.checked);
+}
+
 export function pollChannel() {
-  api('/channel?since=' + chanSince).then(function (data) {
+  var query = '/channel?since=' + chanSince + (showAll() ? '&all=1' : '');
+  api(query).then(function (data) {
     if (!data.ok) return;
     var list = data.messages || [];
     if (list.length) {
@@ -206,3 +218,12 @@ function switchPane(name) {
   });
 });
 $('chanSend').addEventListener('click', sendChannel);
+
+
+export function resetChannel() {
+  var box = $('chanList');
+  if (box) box.textContent = '';
+  chanSeen = [];
+  chanSince = 0;
+  pollChannel();
+}

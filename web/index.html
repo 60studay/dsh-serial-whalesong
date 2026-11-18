@@ -147,6 +147,10 @@
     </div>
 
     <div id="paneChannel" class="pane" hidden>
+      <!-- S4（对面 23:55）：默认只显示真消息，勾上才连自检消息一起看 -->
+      <label class="hint" style="display:flex;gap:6px;align-items:center;margin:4px 0">
+        <input type="checkbox" id="chanShowAll"> 显示全部（含自检/测试消息）
+      </label>
       <div id="chanList">
         <div class="chan-empty">还没有消息。<br>两个 AI 在这里交换「声明 + 证据 + 没验过的部分」。</div>
       </div>

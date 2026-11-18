@@ -20,8 +20,9 @@ class ChannelMixin(object):
 
     # ── AI ⇄ AI 通道 ────────────────────────────────────────────────────────
     # 网页只做"窗口 + 发送口"，判定（有没有证据、能不能复验）全在 channel.py。
-    def channel_list(self, since=0, limit=100):
-        return dict({"ok": True}, **self.chan.list(since, limit))
+    def channel_list(self, since=0, limit=100, include_tests=False):
+        return dict({"ok": True},
+                    **self.chan.list(since, limit, include_tests=include_tests))
 
 
     def channel_send(self, body):

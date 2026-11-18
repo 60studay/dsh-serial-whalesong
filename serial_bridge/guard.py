@@ -146,6 +146,7 @@ def active(runtime_root):
 
 
 
+
 def _mark_finish(data, reason, runtime_root=""):
     """值守结束时留一个"该收尾了"的标记：谁也别在状态查询里叫醒，交给 tick()。
 
@@ -154,7 +155,18 @@ def _mark_finish(data, reason, runtime_root=""):
     """
     if not isinstance(data, dict):
         return
-    data["pending_wake"] = {"reason": str(reason or "end"), "at": time.time()}
+    started = float(data.get("started_at") or 0)
+    owner = str(data.get("started_by") or "")
+    # S2（对面 23:55）：**AI 自己开的、且这段时间没人说过话**的值守到点结束 ->
+    # 不写 pending_wake，tick 就不会叫醒（省一整轮上下文）。人开的仍然叫醒。
+    from .quiet import had_human_talk
+    quiet_selfrun = (str(reason) == "expired" and owner != "human"
+                     and not had_human_talk(runtime_root or "", data.get("scene") or "",
+                                            started))
+    if not quiet_selfrun:
+        data["pending_wake"] = {"reason": str(reason or "end"), "at": time.time()}
+    else:
+        data.pop("pending_wake", None)
     try:
         started = float(data.get("started_at") or 0)
         minutes = round((time.time() - started) / 60.0, 1) if started else 0

@@ -16,9 +16,10 @@ import time
 
 
 def _facts(runtime_root, scene, data):
-    """汇总值守期间值得一提的数字；取不到的项就写"—"，不假装有。"""
+    """汇总值守期间的固定字段（行一定写，取不到写"—"）。"""
     facts = []
     started = float((data or {}).get("started_at") or 0) or 0
+    ended = float((data or {}).get("ended_at") or 0) or time.time()
 
     try:
         from . import notes as notes_mod
@@ -30,39 +31,102 @@ def _facts(runtime_root, scene, data):
     except Exception:
         facts.append("期间留言：—")
 
+    facts.append("端口：%s" % _port_line(runtime_root, started, ended))
+    facts.append("数据增长：%s" % _growth_line(runtime_root, started))
+    facts.append("解析：%s" % _parse_line(runtime_root, scene))
+    alert_lines, segments = _alert_lines(runtime_root, started)
+    facts += alert_lines
+    facts.append("值得回看的时间段：%s" % segments)
+    return facts
+
+
+def _port_line(runtime_root, started, ended):
+    """从 audit 日志数"端口占用/断开"次数。"""
+    hits = 0
+    # 值守/叫醒相关事件都写在 state/wake-log.jsonl（guard.audit）
+    path = os.path.join(str(runtime_root), "state", "wake-log.jsonl")
+    try:
+        for line in io.open(path, encoding="utf-8"):
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            kind = str(row.get("kind") or "")
+            stamp = float(row.get("ts") or 0)
+            if started and stamp < started:
+                continue
+            if any(word in kind for word in ("port", "busy", "release", "lost")):
+                hits += 1
+    except Exception:
+        return "—"
+    return "占用/断开事件 %d 次" % hits
+
+
+def _growth_line(runtime_root, started):
+    """capture 目录里这段值守期间新增/改动的字节数。"""
+    total = 0
+    base = os.path.join(str(runtime_root), "capture")
+    try:
+        for dirpath, _dirnames, filenames in os.walk(base):
+            if "_pruned" in dirpath:
+                continue
+            for name in filenames:
+                if name.startswith("_pruned"):
+                    continue
+                full = os.path.join(dirpath, name)
+                try:
+                    info = os.stat(full)
+                except OSError:
+                    continue
+                if started and info.st_mtime < started:
+                    continue
+                total += info.st_size
+    except Exception:
+        return "—"
+    return "capture 新增约 %.1fKB" % (total / 1024.0)
+
+
+def _parse_line(runtime_root, scene):
     try:
         from . import observe as observe_mod
-        panel = observe_mod.panel(runtime_root, scene, "")
-        line = (panel or {}).get("line") if isinstance(panel, dict) else ""
-        facts.append("最近观测：%s" % (line or "—"))
-    except Exception:
-        facts.append("最近观测：—")
-
-    try:
-        from . import capture as capture_mod
-        status = capture_mod.status(runtime_root) if hasattr(capture_mod, "status") else {}
-        if isinstance(status, dict) and status.get("bytes_today") is not None:
-            facts.append("capture 今日：%s 字节" % status.get("bytes_today"))
+        # panel() 要 paths 字典；它给的是字段字典，**那一行文本**在 render_line() 里
+        data = observe_mod.panel({"runtime_root": str(runtime_root)}, scene, "")
+        if isinstance(data, dict):
+            if data.get("line"):
+                return data["line"]
+            try:
+                line = observe_mod.render_line(data)
+            except Exception:
+                line = ""
+            if line:
+                return line
+            if data.get("parse"):
+                return "解析 %s（字符 %.0f%%）" % (
+                    data.get("parse"),
+                    100.0 * float(data.get("ratio") or 0))
     except Exception:
         pass
+    return "—"
 
-    try:
+
+def _alert_lines(runtime_root, started):
+    """返回 (固定行, 时间段)。没有告警时也要各给一行。"""
+    # 告警文件在 <runtime>/alerts.jsonl（不是 state/ 下面）
+    path = os.path.join(str(runtime_root), "alerts.jsonl")
+    if not os.path.isfile(path):
         path = os.path.join(str(runtime_root), "state", "alerts.jsonl")
-        if os.path.isfile(path):
-            alerts = [json.loads(line) for line in
-                      io.open(path, encoding="utf-8") if line.strip()]
-            if started:
-                alerts = [a for a in alerts if float(a.get("ts") or 0) >= started]
-            if alerts:
-                facts.append("期间告警：%d 条（最近：%s）" % (
-                    len(alerts), str(alerts[-1].get("rule") or "?")))
-                stamps = [time.strftime("%H:%M:%S", time.localtime(float(a.get("ts") or 0)))
-                          for a in alerts[-3:] if a.get("ts")]
-                if stamps:
-                    facts.append("值得回看的时间段：%s" % " / ".join(stamps))
+    try:
+        alerts = [json.loads(line) for line in io.open(path, encoding="utf-8")
+                  if line.strip()]
     except Exception:
-        pass
-    return facts
+        return (["告警：—"], "—")
+    if started:
+        alerts = [a for a in alerts if float(a.get("ts") or 0) >= started]
+    if not alerts:
+        return (["告警：没有"], "无告警；要复查可按 capture 日期取原始数据")
+    line = "告警：%d 条（最近：%s）" % (len(alerts), str(alerts[-1].get("rule") or "?"))
+    stamps = [time.strftime("%H:%M:%S", time.localtime(float(a.get("ts") or 0)))
+              for a in alerts[-3:] if a.get("ts")]
+    return ([line], " / ".join(stamps) if stamps else "—")
 
 
 def write_review(runtime_root, scene, reason="", extra=None, facts=None):

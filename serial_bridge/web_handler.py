@@ -208,7 +208,10 @@ class BridgeHandler(BaseHTTPRequestHandler):
             if path == "/channel":
                 since = int((query.get("since") or ["0"])[0])
                 limit = int((query.get("limit") or ["100"])[0])
-                return self._json(self.ctx["channel_list"](since, limit))
+                # S4（对面 23:55）：默认只看真消息；?all=1 才连自检消息一起给
+                every = (query.get("all") or ["0"])[0] in ("1", "true", "yes")
+                return self._json(self.ctx["channel_list"](since, limit,
+                                                           include_tests=every))
             if path == "/favicon.ico":
                 # 标签页图标也用同一只鲸鱼：用户一眼能在标签栏认出"这是鲸歌"，
                 # 配合"[已失效]"前缀，失效标签更好认。

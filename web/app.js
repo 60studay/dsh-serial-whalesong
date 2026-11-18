@@ -1,7 +1,7 @@
 import { $, api, post, errText, errLine, pushEvent, pushEventRaw, nowText } from '../js/core.js';
 import { autoGrow } from '../js/layout.js';
 import { loadRules, onRulesSaved } from './js/rules.js';
-import { pollChannel } from './js/channel.js';
+import { pollChannel, bindShowAll } from './js/channel.js';
 // 1.19 拆出去的两块（原来都在这个文件里，各 115 / 136 行）
 import { startViewerHeartbeat, setProbePorts } from './js/viewer.js';
 import { initPortPicker } from './js/pickport.js';
@@ -628,12 +628,11 @@ var startedOnce = false;
   });
 
   /* ── 启动 ─────────────────────────────────────────────── */
-  // AI 通道（AI ⇄ AI 留言板）已冻结（用户 11-07 决定"到时候再用"）。
-  // 标签藏起来之后还每 2 秒轮询就是纯浪费，还会在标题上跳未读数 —— 一起停掉。
-  var CHANNEL_ENABLED = true;
+  var CHANNEL_ENABLED = true;   // F4 打开；要再关掉：置 false（标签在 index.html 里）
 
   function startChannel() {
     if (!CHANNEL_ENABLED) return;
+    bindShowAll();          // S4：勾「显示全部」时清空重拉
     pollChannel();
     setInterval(pollChannel, 2000);
   }
