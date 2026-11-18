@@ -124,7 +124,11 @@ class SerialMixin(object):
                     note_source = "page-script"
                 _said_note = notes_mod.append(
                     self.paths["runtime_root"], self.scene.name, command,
-                    actor="human", target="ai", need="info",
+                    # 21:40（真机撞见）：CLI/agent 发的命令以前也记成 actor=human，
+                    # 于是 serial_wait 把我自己发的 "V" 当成"用户说的话"回给我 ——
+                    # 谁发的就记谁：人打的才是 human。
+                    actor="ai" if note_source in ("cli", "agent") else "human",
+                    target="ai", need="info",
                     source=note_source)
             except Exception:
                 _said_note = None
