@@ -33,6 +33,7 @@ import { register as registerRawTools } from './tools/raw.js';
 import { register as registerWebTools } from './tools/web.js';
 import { register as registerSceneTools } from './tools/scene.js';
 import { register as registerClockTools } from './tools/clock.js';
+import { register as registerKbTools } from './tools/kb.js';
 
 const execFileAsync = promisify(execFile);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -511,6 +512,7 @@ export function apply(ctx, config = {}) {
   registerWebTools(toolCtx);
 registerSceneTools(toolCtx);
   registerClockTools(toolCtx);
+  registerKbTools(toolCtx);
 
   // 设置页那一个开关的后端入口（没有 webServer 的宿主里自动跳过）。
   registerPrefsApi(ctx, { runCli });
