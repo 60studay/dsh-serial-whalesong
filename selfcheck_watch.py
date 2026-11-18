@@ -86,7 +86,19 @@ def alerts():
         return []
 
 
-def main():
+
+def _skip_if_busy(exc):
+    """端口被别人占着是环境问题，不是代码失败 —— SKIP。"""
+    kind = str(getattr(exc, "kind", "") or "")
+    if kind in ("port_busy", "no_device", "location_changed"):
+        print("SKIP: 当前环境拿不到串口（%s）。" % (kind or "unknown"))
+        print("  原因: %s" % getattr(exc, "message", exc))
+        print("  关掉页面实例（webctl --action close）或拔掉其它程序后重跑。")
+        return True
+    return False
+
+
+def _main():
     scene = load_scene(os.path.join(HERE, "config.json"), PROTO, SCENE)
     cfg = scene.cfg
     from serial_bridge.ports import resolve_port
@@ -102,7 +114,12 @@ def main():
     # 链路存活探针：USB 插着不代表蓝牙链路通（HC-05 可能卡在 CONNECTING）。
     # 设备不回话时把本测试标成 SKIP，避免把硬件问题误报成代码失败。
     from serial_bridge import io as serial_io
-    probe = serial_io.transact(cfg, device, "P")
+    try:
+        probe = serial_io.transact(cfg, device, "P")
+    except BridgeError as exc:
+        if _skip_if_busy(exc):
+            return 0
+        raise
     if probe["empty"]:
         print("SKIP: 串口能打开，但设备没有任何回显（蓝牙链路可能没建立）。")
         print("  检查：底盘是否上电 / 从机 HC-05 是否在范围 / AT+STATE? 是否为 CONNECTED")
@@ -248,6 +265,16 @@ def _sample_text_for_first_rule(scene):
         if when.get("type") in ("contains", "equals") and when.get("value"):
             return "prefix %s suffix" % when["value"]
     return ""
+
+
+def main():
+    """外层包装：环境不满足（口被占/没设备）一律 SKIP，不冒 traceback。"""
+    try:
+        return _main()
+    except BridgeError as exc:
+        if _skip_if_busy(exc):
+            return 0
+        raise
 
 
 if __name__ == "__main__":

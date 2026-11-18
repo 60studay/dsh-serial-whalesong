@@ -49,7 +49,19 @@ def check(name, cond, detail=""):
         print("  FAIL %s %s" % (name, detail))
 
 
-def main():
+
+def _skip_if_busy(exc):
+    """端口被别人占着是环境问题，不是代码失败 —— SKIP。"""
+    kind = str(getattr(exc, "kind", "") or "")
+    if kind in ("port_busy", "no_device", "location_changed"):
+        print("SKIP: 当前环境拿不到串口（%s）。" % (kind or "unknown"))
+        print("  原因: %s" % getattr(exc, "message", exc))
+        print("  关掉页面实例（webctl --action close）或拔掉其它程序后重跑。")
+        return True
+    return False
+
+
+def _main():
     scene = load_scene(os.path.join(HERE, "config.json"), PROTO, SCENE)
     cfg = scene.cfg
     from serial_bridge.ports import resolve_port
@@ -95,7 +107,12 @@ def main():
                 return 0
 
         before = log_size()
-        sio.drain(cfg, device, duration_ms=800)
+        try:
+            sio.drain(cfg, device, duration_ms=800)
+        except BridgeError as exc:
+            if _skip_if_busy(exc):
+                return 0
+            raise
         after = log_size()
         check("drain 不写日志（%d → %d）" % (before, after), before == after)
 
@@ -150,6 +167,16 @@ def main():
             print("  - %s" % item)
         return 1
     return 0
+
+
+def main():
+    """外层包装：环境不满足（口被占/没设备）一律 SKIP，不冒 traceback。"""
+    try:
+        return _main()
+    except BridgeError as exc:
+        if _skip_if_busy(exc):
+            return 0
+        raise
 
 
 if __name__ == "__main__":

@@ -35,7 +35,11 @@ DEFAULTS = {"auto_open_browser": True, "human_hold_seconds": 3,
             # 趋势缓冲（任务 9 接线）：默认关；开着时每条收发顺手 push 数值字段
             "trend_enabled": False,
             # 命令面板（B2，2026-11-18 08:25）：输入框聚焦时弹出命令列表；默认开，可关
-            "cmdpalette_enabled": True}
+            "cmdpalette_enabled": True,
+            # 保留策略（对面 20:20 / 用户 20:35）：数字，单位见 serial_bridge/retention.py
+            "retention_capture_max_mb": 100, "retention_window_days": 7,
+            "retention_window_max": 500, "retention_trend_days": 30,
+            "retention_history_days": 180, "retention_history_max_mb": 20}
 _BOOL_KEYS = frozenset(["auto_open_browser", "capture_enabled", "trend_enabled",
                         "cmdpalette_enabled"])
 # 1.89：显示/发送的字符集。只认这三档（GB18030 归在 gbk 名下）
@@ -43,7 +47,11 @@ _CHOICE_KEYS = {"text_encoding": ("auto", "utf-8", "gbk"),
                 "pipeline_mode": ("legacy", "processed")}
 # 场景级覆盖：`pipeline_mode.<场景名>`，白名单里放不下（场景名是用户建的），按前缀认
 _SCENE_PREFIXES = ("pipeline_mode.",)
-_INT_KEYS = frozenset(["human_hold_seconds", "session_keep_ms"])
+# 保留策略（对面 20:20 / 用户 20:35）：六个数字键，单位和默认值见 retention.DEFAULTS
+_RETENTION_KEYS = frozenset(["retention_capture_max_mb", "retention_window_days",
+                             "retention_window_max", "retention_trend_days",
+                             "retention_history_days", "retention_history_max_mb"])
+_INT_KEYS = frozenset(["human_hold_seconds", "session_keep_ms"]) | _RETENTION_KEYS
 # 1.49：整数键的范围（越界明确报错，不静默夹紧 —— 用户要的是"能填数字"，不是"猜"
 _INT_RANGES = {"human_hold_seconds": (1, 120)}
 
