@@ -41,8 +41,25 @@ def cmd_ask(paths, args):
             active = profile_mod.load_active(folder) if folder else None
         except Exception:
             active = None
+    # 新需求【2】（对面 02:50）：先按阈值判"要不要问"，再决定怎么问
+    from . import confidence
+    decision = confidence.decide(inferred, paths["runtime_root"], channel=channel, data=data)
+    if decision.get("action") == "accept":
+        return _ok({"action": "accept", "decision": decision,
+                    "message": "置信够高，直接采信，不用问（要建 draft 请用 profile --action draft）",
+                    "infer": {k: (v.decode("latin-1") if isinstance(v, (bytes, bytearray)) else v)
+                              for k, v in (inferred or {}).items()}})
+    if decision.get("action") == "skip":
+        return _ok({"action": "skip", "decision": decision,
+                    "message": decision.get("reason")})
     result = ask_ai.pack(data, inferred, scene=scene_name,
                          channel=channel, profile=active)
+    # 低置信要**明说**"这是低置信"，别让 AI 以为结论已经定了
+    if decision.get("band") == "low":
+        result["question"] = ("（低置信，请先确认或纠正）" + str(result.get("question") or ""))
+    result["decision"] = decision
+    confidence.mark_asked(paths["runtime_root"], decision, channel=channel,
+                          scene=scene_name)
     # JSON 里不能有 bytes：infer 的 sep/header 转成可读形式
     info = dict(result.get("infer") or {})
     if isinstance(info.get("sep"), (bytes, bytearray)):

@@ -174,6 +174,8 @@ def start(paths, cfg, device, scene="", idle_gap_s=0.5):
         _write_state(runtime_root, dict(state, enabled=True))
         ser = None
         gap_start = None
+        last_data = time.time()
+        last_bucket = time.time()
 
         def close_port():
             nonlocal ser
@@ -194,7 +196,15 @@ def start(paths, cfg, device, scene="", idle_gap_s=0.5):
                 time.sleep(0.02)
                 continue
             if gap_start is not None:
-                record_gap(runtime_root, gap_start, time.time())
+                ended = time.time()
+                record_gap(runtime_root, gap_start, ended)
+                try:
+                    from . import silence
+                    if ended - gap_start >= 1.0:
+                        silence.append(runtime_root, gap_start, ended, "listen_gap", device)
+                except Exception:
+                    pass
+                last_data = ended
                 gap_start = None
             state["active"] = True
             if ser is None:
@@ -219,9 +229,20 @@ def start(paths, cfg, device, scene="", idle_gap_s=0.5):
                 time.sleep(0.3)
                 continue
             if not chunk:
+                # 新需求【3】：在听、但这一桶没数据 -> 记一条 silence（不碰 capture）
+                try:
+                    now = time.time()
+                    if now - last_bucket >= 10.0:
+                        if now - last_data >= 10.0:
+                            from . import silence
+                            silence.append(runtime_root, last_bucket, now, "silence", device)
+                        last_bucket = now
+                except Exception:
+                    pass
                 continue
             state["bytes"] += len(chunk)
             state["frames"] += 1
+            last_data = time.time()
             _write_state(runtime_root, dict(state, enabled=True))
             try:
                 capture.record(paths, device, chunk, passive=True)
