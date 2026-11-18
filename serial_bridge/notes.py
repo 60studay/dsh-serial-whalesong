@@ -46,11 +46,26 @@ SOURCES = ("page-user", "page-script", "cli", "agent")
 
 
 def normalize_source(source, actor="human"):
-    """把来源收敛成四类；旧调用没传 source 时按 actor 猜（human -> page-user）。"""
+    """把来源收敛成四类；旧值（human/ai/web/tool）也收敛，**新写入不许出现 human**。"""
     value = str(source or "").strip().lower()
     if value in SOURCES:
         return value
+    # 旧值兼容：human/web -> page-user；ai -> agent；tool/script -> page-script
+    if value in ("human", "web", "page"):
+        return "page-user"
+    if value in ("tool", "script", "page-tool"):
+        return "page-script"
+    if value in ("ai", "agent"):
+        return "agent"
     return "page-user" if str(actor or "").lower() == "human" else "agent"
+
+
+def _compat_source(record):
+    """旧记录里的 source="human"/"web" 读出来当 page-user（不改盘，只影响本次调用）。"""
+    if isinstance(record, dict) and str(record.get("source") or "").lower() in ("human", "web"):
+        record = dict(record)
+        record["source"] = "page-user"
+    return record
 
 
 def append(runtime_root, scene, text, actor="ai", target="human", need="info",
@@ -82,7 +97,7 @@ def append(runtime_root, scene, text, actor="ai", target="human", need="info",
     path = notes_path(runtime_root, scene)
     with _LOCK:
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        rows = _read_rows(path)
+        rows = [_compat_source(r) for r in _read_rows(path)]
         record = {
             "seq": (rows[-1]["seq"] + 1) if rows else 1,
             "ts": round(time.time(), 3),

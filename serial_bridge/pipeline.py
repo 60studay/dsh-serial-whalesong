@@ -88,6 +88,14 @@ def decorate(payload, paths, scene=""):
     mode = get_mode(paths, scene)
     if mode == DEFAULT_MODE:
         return payload
+
+    # 21:10（对面实证：processed 被套了两遍）—— decorate 必须**幂等**。
+    # 第二遍会把"字段摘要"当成原始数据再压一次：parse 从 partial 变 no-match，
+    # 还会多写一个 window 文件。这里直接原样返回。
+    if str((payload or {}).get("pipeline") or "") in ("processed", "shadow"):
+        return payload
+    if isinstance((payload or {}).get("view"), dict) and "parse" in payload["view"]:
+        return payload
     out = dict(payload or {})
     out["pipeline"] = mode
     if mode == "processed":
@@ -190,7 +198,7 @@ def _to_processed(payload, paths, scene):
         import os
         import time as _t
         root = str(paths.get("runtime_root") or "")
-        if root:
+        if root and not payload.get("window_ref"):
             folder = os.path.join(root, "window")
             os.makedirs(folder, exist_ok=True)
             name = "w-%d-%d.txt" % (int(_t.time() * 1000), os.getpid())

@@ -113,6 +113,15 @@ class PortMixin(object):
                     raw = {}
                 if raw.get("auto_match") is False:
                     continue
+                # 21:10（对面：默认仍参与、文字游戏也被算进来）——
+                # 只统计**明确指向某个口**的场景：写了 match / match_location / com 之一。
+                # 什么都没写的场景（如"文字游戏"）只是"没有限制"，不算抢口。
+                explicit = bool(str(raw.get("match") or "").strip()
+                                or str(raw.get("match_location") or "").strip()
+                                or str(raw.get("com") or "").strip()
+                                or str(raw.get("match_vid_pid") or "").strip())
+                if not explicit:
+                    continue
                 try:
                     resolved = resolve_port(dict(scene_gate_seen_cfg(self.paths, item["name"])))
                     device = str(resolved.get("device") or "")
@@ -120,11 +129,20 @@ class PortMixin(object):
                     device = ""
                 if not device:
                     continue
-                seen.setdefault(device, []).append(item["name"])
-            dup = {dev: names for dev, names in seen.items() if len(names) > 1}
+                seen.setdefault(device, []).append((item["name"], raw))
+            dup = {dev: items for dev, items in seen.items() if len(items) > 1}
             if dup:
-                dev, names = sorted(dup.items())[0]
-                same_port_hint = "%s 同时被「%s」指向，通常选一个就够" % (dev, "、".join(names))
+                dev, items = sorted(dup.items())[0]
+                names = [name for name, _ in items]
+                by_location = all(str((cfg or {}).get("match_location") or "").strip()
+                                  for _, cfg in items)
+                if by_location:
+                    # 都按 USB 位置匹配：插哪块用哪个场景，不是配置写错
+                    same_port_hint = "%s 被「%s」按 USB 位置指向 —— 插哪块就用哪个场景。" % (
+                        dev, "、".join(names))
+                else:
+                    same_port_hint = "%s 同时被「%s」指向，通常选一个就够" % (
+                        dev, "、".join(names))
         except Exception:
             same_port_hint = ""
 

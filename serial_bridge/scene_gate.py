@@ -147,6 +147,26 @@ def require(runtime_root, scene):
     )
 
 
+PROTECTED_ORIGIN = ("user",)     # 21:10：用户自己建的场景，批量操作不许动
+
+
+def _origin_of(runtime_root, scene):
+    """场景来源（user/sample）；读不到就当 user，宁可不删。"""
+    try:
+        import os
+        import json
+        root = str(runtime_root or "")
+        for base in ("protocols", "_dev/protocols"):
+            path = os.path.join(root, "..", base, scene, "config.json")
+            path = os.path.normpath(path)
+            if os.path.isfile(path):
+                cfg = json.load(io.open(path, encoding="utf-8-sig"))
+                return str(cfg.get("origin") or "user")
+    except Exception:
+        pass
+    return "user"
+
+
 def set_enabled(runtime_root, names):
     """页面多选一次提交：整份替换（并记成用户显式选择）。
 
@@ -155,6 +175,14 @@ def set_enabled(runtime_root, names):
     """
     keep = [str(n).strip() for n in (names or [])
             if str(n).strip() and not str(n).strip().startswith(".")]
+    # 21:10（对面复核：车底盘被连带禁了）——origin=user 的场景是用户自己的，
+    # 批量替换时**必须保留**（已经在启用列表里的那些），否则一次提交就把主场景关掉。
+    before = set(enabled(runtime_root))
+    for scene in before:
+        if scene in keep:
+            continue
+        if _origin_of(runtime_root, scene) in PROTECTED_ORIGIN:
+            keep.append(scene)
     data = _load(runtime_root)
     data.pop("seeded", None)
     data.pop("explicit", None)

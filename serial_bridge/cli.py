@@ -312,16 +312,18 @@ def cmd_send(paths, args):
             "bytes": int(forwarded.get("bytes") or 0),
             "elapsed_ms": int(forwarded.get("elapsed_ms") or 0),
             "empty": not bool(forwarded.get("rx_text")),
-            # 明确标记"这条是网页实例发的"：port_source 现在可能是 override（带 --com），
-            # 不能再用它判断有没有走转发（自检踩过）。
+            # 明确标记"这条是网页实例发的"（port_source 可能是 override，不能拿它判断）
             "forwarded": True,
-            # 1.77：**新增字段必须过一次转发路径**。warn 级的危险提示（例如 AT+UART=）
-            # 在本地发送时能返回，经页面转发时漏了 —— 和 1.45 丢 --com 是同一类坑。
+            # 1.77：新增字段必须过一次转发路径（warn 级危险提示）
             **({"warning": (forwarded.get("warning") or _danger_warning)}
                if (forwarded.get("warning") or _danger_warning) else {}),
         }
         if accepted_only:
             data["note"] = "已交给网页发送（监视模式，回显在网页上）"
+        # 21:10：页面已压过一次（rx_text 是摘要）——采纳它的 view，不再 decorate
+        from . import forward_view
+        if forward_view.adopt_forwarded(data, forwarded)[1]:
+            return _ok(cli_forward._require_reply(data, cfg))
         # 1.72 补漏：**转发路径也要记住成功的口**。
         # 只写在直发分支里，于是"页面开着时发成功"永远不会记 last_port，
         # 歧义优先就永远不生效（真机复验时才发现）。

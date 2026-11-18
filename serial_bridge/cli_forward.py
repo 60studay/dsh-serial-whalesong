@@ -46,7 +46,9 @@ def _forward_to_web(paths, scene_name, command, actor, com="", baud=0):
         "text": command,
         "mode": "text",
         "actor": actor,
-        "source": "ai" if actor == "ai" else "web",
+        # 21:10（对面：CLI 发的必须是 cli，不是 human/web）——
+        # 页面据此决定这条 note 的 source：cli / agent / page-script。
+        "source": "cli" if actor != "ai" else "agent",
         # 1.45：`--com/--baud` 是**这一次调用**的覆盖，转发给页面时也必须带过去，
         # 否则实例拿着场景重新解析 → 双 CH340 时歧义 → 命令明明有口却发不出去。
         "com": com or "",
