@@ -10,6 +10,7 @@ import { initSidebar } from './js/sidebar.js';
 import { initTips } from './js/tips.js';
 import { createConsoleView } from './js/console-view.js';
 import { createFrameView } from './js/frames.js';
+import { bindEchoToggle } from './js/echo-toggle.js';
 import { initNotes } from './js/notes.js';
 import { initComposer } from './js/composer.js';
 import { initCommandPalette } from './js/cmdpalette.js';
@@ -567,6 +568,9 @@ var startedOnce = false;
   if ($('btnHistory')) {
     $('btnHistory').addEventListener('click', function () { frames.loadHistory(50); });
   }
+
+  // 21:50（用户）：回显区内容切换 —— 「看原始」↔「看处理」
+  bindEchoToggle({ $: $, pushEvent: pushEvent });
 
   $('btnClear').addEventListener('click', function () {
     consoleEl.textContent = '';

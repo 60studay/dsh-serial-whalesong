@@ -288,6 +288,31 @@ def _attach_span(out, payload, paths):
         pass
 
 
+def preview(text, paths, scene="", budget=600):
+    """把一段回包压成"处理后"的样子，**不落 window 文件**（页面切换按钮用）。
+
+    为什么单独一个函数：页面要能"点一下切原始 / 再点切回处理后"，
+    但每帧都走 decorate 会写一堆 window 文件（21:10 那次二次压缩的教训）。
+    """
+    if not text:
+        return ""
+    if get_mode(paths, scene) == DEFAULT_MODE:
+        return ""
+    try:
+        from . import fieldview, profile as profile_mod
+        folder = profile_mod.scene_dir(paths, scene)
+        active = profile_mod.load_active(folder) if folder else None
+        if not active:
+            return ""
+        lines, _tail = split_complete(text)
+        # 真实回包是 \r\n；也兼容只有 \n 的样本（去掉行尾 \r，免得 tag 对不上）
+        rows = [line.rstrip("\r").encode("utf-8") for line in lines]
+        result = fieldview.render(rows, active.get("frames") or [], budget)
+        return str(result.get("text") or "")
+    except Exception:
+        return ""
+
+
 def decorate_safe(payload, paths, scene=""):
     """给 cli 调用的薄包装：流水线本身出问题绝不能影响一次发送。
 

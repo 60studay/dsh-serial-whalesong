@@ -390,6 +390,26 @@ class StatusMixin(object):
         return self._finish_poll(result, force)
 
 
+    def _decorate_frames(self, result):
+        """给每帧挂一份"处理后"文本（页面切换按钮用），不动 rx 原文。
+
+        用户 21:50：回显区要能一键在"处理后（字段摘要）↔ 原始回包"之间切。
+        所以 frames 必须同时带两份：rx = 原文，view = 处理后（processed 才有）。
+        """
+        try:
+            from .. import pipeline
+            frames = (result or {}).get("frames") or []
+            for frame in frames:
+                if not isinstance(frame, dict) or not frame.get("rx"):
+                    continue
+                body = pipeline.preview(str(frame.get("rx") or ""), self.paths,
+                                        self.scene.name)
+                if body:
+                    frame["view"] = body
+        except Exception:
+            pass
+        return result
+
     def _finish_poll(self, result, force):
         """手动「读一次」的收尾：真开口 drain 一帧，**只往结果里加，不取走别人的帧**。
 
@@ -397,6 +417,7 @@ class StatusMixin(object):
         就顺手把 auto_frames 取走了，另一个标签/测试脚本再也看不到那几帧。
         现在帧永远按游标读，force 只负责"额外读一次串口"。
         """
+        result = self._decorate_frames(result)
         if not force:
             return result
         if getattr(self.loop, "running", False):

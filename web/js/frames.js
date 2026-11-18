@@ -7,8 +7,9 @@
  *    · 连点「载入历史」不会重复追加（1.58）
  *    · 「清空」调 reset() 忘掉记忆，历史才能重新画出来（1.59）
  */
-export function createFrameView(opts) {
-  var appendTx = opts.appendTx;
+import { showRawEcho, echoTextOf } from './echo-mode.js';
+
+export function createFrameView(opts) {  var appendTx = opts.appendTx;
   var append = opts.append;
   var appendNote = opts.appendNote;
   var pushEvent = opts.pushEvent;
@@ -62,7 +63,8 @@ export function createFrameView(opts) {
       if (dispMode() === 'hex') {
         if (f.hex) append(f.hex + '\n', f.ts, f.port);
       } else if (f.rx) {
-        append(f.rx, f.ts, f.port);
+        // 21:50：按「看原始 / 看处理」选择显示哪一份（view 由服务端在 processed 下给出）
+        append(echoTextOf(f, showRawEcho()), f.ts, f.port);
       } else if (f.error && f.error.kind) {
       // 组 1（23:20）：被拦的帧说清原因，别一律写"设备没回话"
       appendNote('被拦：' + (reasonText(f.error.kind) || f.error.message || f.error.kind));
@@ -74,7 +76,8 @@ export function createFrameView(opts) {
     if (dispMode() === 'hex') {
       if (data.rx_hex) append(data.rx_hex + '\n');
     } else if (data.rx_text) {
-      append(data.rx_text);
+      // 21:50：「看原始」时优先用服务端给的原文（rx_text_raw），否则用处理后的 rx_text
+      append(showRawEcho() ? (data.rx_text_raw || data.rx_text) : data.rx_text);
     }
   }
 
@@ -115,7 +118,7 @@ export function createFrameView(opts) {
       added += 1;
       appendTx(f.from_log ? 'log' : (f.source || 'auto'), f.tx, f.ts);
       if (dispMode() === 'hex') { if (f.hex) append(f.hex + '\n', f.ts, f.port, f.from_log); }
-      else if (f.rx) append(f.rx, f.ts, f.port, f.from_log);
+      else if (f.rx) append(echoTextOf(f, showRawEcho()), f.ts, f.port, f.from_log);
     });
     if (!auto) {
       // 1.83：条数口径写清（去重后 / 原始）
@@ -140,7 +143,7 @@ export function createFrameView(opts) {
         added += 1;
         appendTx(f.source || 'auto', f.tx, f.ts);
         if (dispMode() === 'hex') { if (f.hex) append(f.hex + '\n', f.ts, f.port); }
-        else if (f.rx) append(f.rx, f.ts, f.port);
+        else if (f.rx) append(echoTextOf(f, showRawEcho()), f.ts, f.port);
       });
       pushEvent('', added
         ? '已载入 ' + added + ' 条历史（重复的已跳过）'

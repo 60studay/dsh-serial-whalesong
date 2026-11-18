@@ -30,6 +30,9 @@ def _decorate_for_page(payload, server, raw_text):
         from .. import pipeline
         out = pipeline.decorate_safe(payload, server.paths, server.scene.name)
         if isinstance(out, dict) and out.get("view"):
+            # 21:50：原文留一份（页面「看原始」按钮要它），处理后放 response/rx_text
+            if raw_text and not out.get("rx_text_raw"):
+                out["rx_text_raw"] = raw_text
             # 统一字段：视图同时放 response 与 rx_text（页面/工具读哪个都对）
             out["response"] = out.get("response") or out["rx_text"]
             out["rx_text"] = out.get("response")
