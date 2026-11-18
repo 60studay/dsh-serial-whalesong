@@ -21,6 +21,7 @@ export function bindEchoToggle(deps) {
   button.addEventListener('click', function () {
     setShowRawEcho(!showRawEcho());
     sync();
+    try { document.dispatchEvent(new CustomEvent('whalesong:echo-mode')); } catch (e) {}
     pushEvent('', showRawEcho()
       ? '回显：之后的内容按「原始回包」显示'
       : '回显：之后的内容按「处理后」显示（字段摘要）');

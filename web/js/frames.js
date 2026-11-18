@@ -17,6 +17,33 @@ export function createFrameView(opts) {  var appendTx = opts.appendTx;
   var dispMode = opts.dispMode;
   var divider = opts.divider || function () {};
   var seen = {};
+  var rendered = [];        // 22:50：已经画过的内容（供「看原始/看处理」切完立刻重画）
+  var onClear = opts.onClear || function () {};
+
+  function remember(entry) {
+    rendered.push(entry);
+    if (rendered.length > 400) rendered.shift();
+  }
+
+  /** 按当前口径把已经画过的内容重画一遍（切换按钮用）。 */
+  function redraw() {
+    if (!rendered.length) return;
+    onClear();
+    rendered.forEach(function (entry) {
+      if (entry.kind === 'tx') {
+        appendTx(entry.who, entry.cmd, entry.ts);
+        return;
+      }
+      if (entry.note) { appendNote(entry.note); return; }
+      if (entry.frame) {
+        // 有原始帧就**按当前口径重算**（这才是"同一行变原文"）
+        append(echoTextOf(entry.frame, showRawEcho()), entry.ts, entry.port, entry.fromLog);
+        return;
+      }
+      if (entry.text) append(entry.text, entry.ts, entry.port, entry.fromLog);
+    });
+  }
+
 
 
   /** 把错误 kind 翻成人话（只列常见的几种，其余落回 message）。 */
@@ -60,11 +87,14 @@ export function createFrameView(opts) {  var appendTx = opts.appendTx;
       if (f.kind === 'note') return;
       if (f.kind === 'system') return;
       appendTx(f.source || 'auto', f.tx, f.ts);
+      remember({ kind: 'tx', who: f.source || 'auto', cmd: f.tx, ts: f.ts });
       if (dispMode() === 'hex') {
         if (f.hex) append(f.hex + '\n', f.ts, f.port);
       } else if (f.rx) {
         // 21:50：按「看原始 / 看处理」选择显示哪一份（view 由服务端在 processed 下给出）
-        append(echoTextOf(f, showRawEcho()), f.ts, f.port);
+        var body = echoTextOf(f, showRawEcho());
+        remember({ kind: 'text', text: body, ts: f.ts, port: f.port, frame: f });
+        append(body, f.ts, f.port);
       } else if (f.error && f.error.kind) {
       // 组 1（23:20）：被拦的帧说清原因，别一律写"设备没回话"
       appendNote('被拦：' + (reasonText(f.error.kind) || f.error.message || f.error.kind));
@@ -77,7 +107,9 @@ export function createFrameView(opts) {  var appendTx = opts.appendTx;
       if (data.rx_hex) append(data.rx_hex + '\n');
     } else if (data.rx_text) {
       // 21:50：「看原始」时优先用服务端给的原文（rx_text_raw），否则用处理后的 rx_text
-      append(showRawEcho() ? (data.rx_text_raw || data.rx_text) : data.rx_text);
+      var shown = showRawEcho() ? (data.rx_text_raw || data.rx_text) : data.rx_text;
+      remember({ kind: 'text', text: shown });
+      append(shown);
     }
   }
 
@@ -151,5 +183,8 @@ export function createFrameView(opts) {  var appendTx = opts.appendTx;
     });
   }
 
-  return { applyPoll: applyPoll, loadHistory: loadHistory, reset: reset };
+  document.addEventListener('whalesong:echo-mode', redraw);
+  window.addEventListener('whalesong:echo-mode', redraw);
+
+  return { applyPoll: applyPoll, loadHistory: loadHistory, reset: reset, redraw: redraw };
 }

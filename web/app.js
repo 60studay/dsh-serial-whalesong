@@ -71,7 +71,8 @@ var pendingBox = null;   // 16:45 B1: 待回答问题那一行   // 16:45 B2: �
     pushEvent: pushEvent,
     api: api,
     dispMode: function () { return dispMode; },
-    divider: function (text) { consoleView.divider(text); }
+    divider: function (text) { consoleView.divider(text); },
+    onClear: function () { consoleEl.textContent = ''; consoleView.resetRx(); }   // 切换重画用
   });
 
   /* ── 显示 ─────────────────────────────────────────────── */
