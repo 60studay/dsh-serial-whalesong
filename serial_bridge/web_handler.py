@@ -316,6 +316,10 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 return self._json(self.ctx["control"](action, str(body.get("actor") or "human")))
             if path == "/watch":
                 return self._json(self.ctx["set_watch"](body))
+            if path == "/retention":
+                return self._json(self.ctx["retention"](body))
+            if path in ("/retention/usage",):
+                return self._json(self.ctx["retention"]({}))
             if path == "/prefs":
                 # 2026-11-18 08:25：页面要能改偏好（命令面板开关等）。
                 # 以前页面 post('/prefs') 一直 404 —— 字符集那个开关其实没生效过。

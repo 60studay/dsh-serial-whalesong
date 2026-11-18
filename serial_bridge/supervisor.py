@@ -43,9 +43,9 @@ from .web.rules import RulesMixin
 from .web.channel import ChannelMixin
 from .web.serial import SerialMixin
 from .web.ports import PortMixin
+from .web.retention_api import RetentionMixin   # 其他设置弹窗的 /retention
 
-
-class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin):
+class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, RetentionMixin):
     def __init__(self, paths, scene_name, port=None, mode="light"):
         self.paths = paths
         self.scene_name = scene_name
@@ -582,6 +582,7 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin):
             "channel_list": self.channel_list,
             "channel_send": self.channel_send,
             "channel_verify": self.channel_verify,
+            "retention": self.retention,
             "request_shutdown": self.request_shutdown,
         }
         url = "http://127.0.0.1:%d" % self.port

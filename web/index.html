@@ -301,7 +301,11 @@
 
     <!-- 外观（2.2）：用户要求"别占侧栏地方，塞个按钮，点开再设" —— 这里只留入口，
          真正的设置在下面那个弹窗里。 -->
-    <button class="ghost" id="btnOpenTheme">外观…</button>
+    <!-- 用户 20:50：这一横分成两个按钮，杂项一律进「其他设置」 -->
+    <div class="row" style="gap:8px">
+      <button class="ghost" id="btnOpenTheme" style="flex:1">外观设置</button>
+      <button class="ghost" id="btnOpenOther" style="flex:1">其他设置</button>
+    </div>
 
     <div class="divider"></div>
     <button class="ghost" id="btnPausePort">暂停并释放串口</button>

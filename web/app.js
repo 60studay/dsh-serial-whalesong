@@ -11,6 +11,7 @@ import { initTips } from './js/tips.js';
 import { createConsoleView } from './js/console-view.js';
 import { createFrameView } from './js/frames.js';
 import { bindEchoToggle } from './js/echo-toggle.js';
+import { initOtherSettings } from './js/settings-other.js';
 import { initNotes } from './js/notes.js';
 import { initComposer } from './js/composer.js';
 import { initCommandPalette } from './js/cmdpalette.js';
@@ -571,7 +572,7 @@ var startedOnce = false;
   }
 
   // 21:50（用户）：回显区内容切换 —— 「看原始」↔「看处理」
-  bindEchoToggle({ $: $, pushEvent: pushEvent });
+  bindEchoToggle({ $: $, pushEvent: pushEvent }); initOtherSettings({ $: $, api: api, post: post, pushEvent: pushEvent });
 
   $('btnClear').addEventListener('click', function () {
     consoleEl.textContent = '';
@@ -696,5 +697,4 @@ initComposer({ $, post, pushEvent, errLine });
     startPolling();
     startViewerHeartbeat({ onDead: markPageDead });
     initTheme();
-    startChannel();
   });
