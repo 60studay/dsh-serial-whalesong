@@ -1,0 +1,162 @@
+# -*- coding: utf-8 -*-
+"""P4：段摘要（1000 行 / 5 分钟一段）。
+
+回答的问题只有一个：**"这一段时间有没有异常"**，且要能在不看原始字节的情况下回答。
+
+每段输出（一行，尽量短）：
+  <起始时间> 行数/字节  tags  P: tick 1000→1300 Δ300 | val -1 平  错 0  源 active
+  · 字段趋势：数值列给"起→止 Δ"或"平/抖"
+  · 错误数：ERROR/FAIL/FAULT/NAK/错误/失败
+  · 源：active（我们问的）/ passive（设备自己吐的）/ mixed
+
+为什么是 1000 行 / 5 分钟：1000 行是"人一次能扫完"的量；5 分钟是"一小时 12 段、
+一屏能放"的粒度（对面 12:55 的判据是空闲一小时约 36 段 / <20KB，段长可调）。
+"""
+import io
+import re
+import time
+
+SEG_MS = 300000
+MAX_LINES = 1000
+ERROR_WORDS = re.compile(r"error|fail|fault|nak|错误|失败", re.IGNORECASE)
+TAG_LINE = re.compile(r"^\$?([A-Za-z][A-Za-z0-9]{0,7})[,;\t ]")
+
+
+def _hms(ms):
+    return time.strftime("%H:%M:%S", time.localtime(int(ms) / 1000.0))
+
+
+def _trend(values):
+    """一串数字 -> "起→止 Δn" 或 "平" / "抖"。
+
+    只给三个事实：起、止、是否单调；不做统计学的花样（人看摘要要的是"变没变"）。
+    """
+    nums = [v for v in values if v is not None]
+    if not nums:
+        return ""
+    if len(set(nums)) == 1:
+        return "平 %s" % (("%g" % nums[0]) if nums[0] != int(nums[0]) else "%d" % nums[0])
+    first, last = nums[0], nums[-1]
+    delta = last - first
+    rising = all(nums[i] <= nums[i + 1] for i in range(len(nums) - 1))
+    falling = all(nums[i] >= nums[i + 1] for i in range(len(nums) - 1))
+    arrow = "↑" if rising and delta > 0 else ("↓" if falling and delta < 0 else "~")
+    return "%g→%g %s%g" % (first, last, arrow, delta)
+
+
+def _num(text):
+    try:
+        return float(text)
+    except (TypeError, ValueError):
+        return None
+
+
+def summarize_segment(lines, source="active"):
+    """把一段的行集合成一行摘要（lines 是 str 列表）。"""
+    tags = {}
+    errors = 0
+    for line in lines:
+        text = line.strip()
+        if not text:
+            continue
+        errors += len(ERROR_WORDS.findall(text))
+        match = TAG_LINE.match(text)
+        if not match:
+            continue
+        tag = "$" + match.group(1)
+        cols = re.split(r"[,;\t ]+", text)
+        tags.setdefault(tag, {"rows": 0, "cols": []})
+        slot = tags[tag]
+        slot["rows"] += 1
+        for index, cell in enumerate(cols[1:], start=1):
+            value = _num(cell)
+            if value is None:
+                continue
+            while len(slot["cols"]) < index:
+                slot["cols"].append([])
+            slot["cols"][index - 1].append(value)
+    parts = []
+    for tag in sorted(tags):
+        slot = tags[tag]
+        trends = [_trend(col) for col in slot["cols"]]
+        trends = [item for item in trends if item and not item.startswith("平")][:3]
+        if not trends:
+            trends = [item for item in (_trend(col) for col in slot["cols"]) if item][:2]
+        parts.append("%s×%d %s" % (tag, slot["rows"], " / ".join(trends) or "无数值"))
+    return {"lines": len(lines), "errors": errors, "source": source,
+            "tags": tags, "text": "；".join(parts)}
+
+
+def build(paths, channel, from_ms=0, to_ms=0, seg_ms=SEG_MS, max_lines=MAX_LINES):
+    """按段汇总，返回 {segments[], counts, bytes_estimate}。"""
+    from . import capture
+
+    want = max(60000, int(seg_ms or SEG_MS))
+    got = capture.read_any(paths, channel, from_ms, to_ms, 0, include_passive=True)
+    chunks = got.get("chunks") or []
+    if not chunks:
+        return {"channel": channel, "seg_ms": want, "segments": [],
+                "note": "这段时间没有数据（可用 silence 看是没数据还是让口了）",
+                "counts": {"segments": 0}}
+    # 先按段分桶（被动段只贡献 source 标记，不重复算字节）
+    buckets = {}
+    for chunk in chunks:
+        ts_ms = int(chunk.get("ts_ms") or 0)
+        key = ts_ms // want
+        slot = buckets.setdefault(key, {"t0": key * want, "chunks": [],
+                                        "sources": set()})
+        source = str(chunk.get("source") or "active")
+        slot["sources"].add("passive" if source == "passive" else "active")
+        if source != "passive":
+            slot["chunks"].append(chunk)
+    out = []
+    for key in sorted(buckets):
+        slot = buckets[key]
+        lines = []
+        for chunk in slot["chunks"]:
+            text = (chunk.get("bytes") or b"").decode("utf-8", "replace")
+            lines += [item for item in re.split(r"\r?\n", text) if item.strip()]
+        raw_lines = len(lines)
+        sampled = False
+        if raw_lines > max_lines:
+            # 段内等距取样（保留首尾，中间均匀抽）—— 段的时间标签不能因为"行多"而变
+            step = raw_lines / float(max_lines)
+            lines = [lines[min(raw_lines - 1, int(i * step))] for i in range(max_lines)]
+            sampled = True
+        info = summarize_segment(lines, source=_source_of(slot["sources"]))
+        info["t0"] = slot["t0"]
+        info["t1"] = slot["t0"] + want
+        info["label"] = _hms(slot["t0"])
+        info["bytes"] = sum(len((c.get("bytes") or b"")) for c in slot["chunks"])
+        info["raw_lines"] = raw_lines
+        info["sampled"] = sampled
+        out.append(info)
+    total_bytes = sum(item["bytes"] for item in out)
+    return {"channel": channel, "seg_ms": want, "segments": out,
+            "counts": {"segments": len(out),
+                       "lines": sum(item["lines"] for item in out),
+                       "errors": sum(item["errors"] for item in out),
+                       "bytes": total_bytes,
+                       "verdict": ("有异常" if any(i["errors"] for i in out) else "没有异常")}}
+
+
+def _source_of(sources):
+    if sources == {"active", "passive"}:
+        return "mixed"
+    return "passive" if "passive" in sources else "active"
+
+
+def render(data, limit=0):
+    """把段摘要渲染成多行文本（每段一行，便于"扫一眼看有没有异常"）。"""
+    segments = data.get("segments") or []
+    if limit:
+        segments = segments[-int(limit):]
+    out = []
+    for item in segments:
+        head = "%s %4d行" % (item.get("label") or "?", item.get("lines") or 0)
+        if item.get("sampled"):
+            head += "（原 %d 行，等距取样）" % (item.get("raw_lines") or 0)
+        out.append("%s %s 错%d %s" % (head, item.get("text") or "无数值",
+                                      item.get("errors") or 0,
+                                      item.get("source") or "?"))
+    return "\n".join(out)
