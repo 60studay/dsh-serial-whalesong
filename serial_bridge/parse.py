@@ -246,7 +246,7 @@ def parse_text_fields(record_text, fields=None, positional=None):
 
     两种方式都要有（对面 03:25 顺手提的那条）：
         fields     按名字：`T=100` / `T:100`
-        positional 按位置：`$P,35,0,-1` -> positional=("P", "yaw", "pitch", "roll")
+        positional 按位置：`<标签>,1,2,3` -> positional=("<标签>", "f1", "f2", "f3")
                    第一列当标签，后面按 index 取；标签可以写成 "$P" 或 "P"
     缺失字段返回 None（**不填 0**，统计时分母要减掉它）。
     """

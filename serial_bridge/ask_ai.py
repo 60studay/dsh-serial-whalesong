@@ -96,7 +96,7 @@ def pack(data, inferred=None, scene="", channel="", profile=None):
         "how_to_answer": (
             "把答案写成 JSON，用 `bridge.py profile --action draft --scene <场景> --from <文件>` 导入；"
             "字段形状：{\"splitter\":{\"mode\":\"lines\",\"sep\":\"\\r\\n\"},"
-            "\"frames\":[{\"match\":{\"tag\":\"$P\"},\"fields\":[{\"index\":1,\"name\":\"yaw\"}]}],"
+            "\"frames\":[{\"match\":{\"tag\":\"<标签>\"},\"fields\":[{\"index\":1,\"name\":\"<字段名>\"}]}],"
             "\"notes\":\"为什么这么判\"}"
         ),
     }
