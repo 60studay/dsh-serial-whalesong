@@ -77,3 +77,32 @@ def samples_from(chunks, window_s=2.0):
 
 def mode_note(result):
     return str((result or {}).get("note") or "")
+
+
+def load_guard(runtime_root, state_file="read-rate.json"):
+    """从 state/read-rate.json 恢复 RateGuard（跨进程连续判断）。"""
+    import io as _io, json as _json, os as _os
+
+    path = _os.path.join(str(runtime_root or "."), "state", state_file)
+    data = {}
+    try:
+        with _io.open(path, encoding="utf-8") as handle:
+            data = _json.load(handle) or {}
+    except (OSError, ValueError):
+        data = {}
+    guard = RateGuard(mode=str(data.get("mode") or "legacy"))
+    guard._since = float(data.get("since") or 0)
+    guard._pending = str(data.get("pending") or "")
+    return guard, path
+
+
+def save_guard(guard, path):
+    import io as _io, json as _json, os as _os
+
+    try:
+        _os.makedirs(_os.path.dirname(path), exist_ok=True)
+        with _io.open(path, "w", encoding="utf-8", newline="\n") as handle:
+            _json.dump({"mode": guard.mode, "since": guard._since,
+                        "pending": guard._pending}, handle, ensure_ascii=False)
+    except OSError:
+        pass

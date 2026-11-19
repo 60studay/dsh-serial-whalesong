@@ -285,9 +285,30 @@ def cmd_raw(paths, args):
     to_ms = int(getattr(args, "to_ms", 0) or 0)
     limit = int(getattr(args, "limit", 0) or 0)
     got = capture_mod.read_any(paths, channel, from_ms, to_ms, limit)
+    # A（对面 01:45 第三次提醒）：把实际读速喂给 RateGuard，决定本次读法
+    read_mode, mode_note = "legacy", ""
+    try:
+        from . import rate as _rate
+        guard, guard_path = _rate.load_guard(paths["runtime_root"])
+        lps, bps = _rate.samples_from(got.get("chunks") or [])
+        decided = guard.feed(lps, bps)
+        _rate.save_guard(guard, guard_path)
+        read_mode, mode_note = decided["mode"], decided["note"]
+        if decided.get("switched"):
+            try:
+                from . import events as _events
+                _events.append(paths["runtime_root"], "read_mode_switch",
+                               decided["note"], time.time(), time.time(),
+                               channel=channel, extra={"from": "rate"})
+            except Exception:
+                pass
+    except Exception:
+        pass
     if str(getattr(args, "format", "text")) == "json":
         return _ok({k: v for k, v in got.items() if k != "chunks"} |
-                   {"chunks": [{k: v for k, v in c.items() if k != "bytes"} for c in got["chunks"]]})
+                   {"read_mode": locals().get("read_mode", "legacy"),
+                    "chunks": [{k: v for k, v in c.items() if k != "bytes"}
+                               for c in got["chunks"]]})
     text = "".join(c["bytes"].decode("utf-8", "replace") for c in got["chunks"])
     rows = raw_view.lines_of(got["chunks"])
     tail = int(getattr(args, "tail", 0) or 0)
@@ -327,7 +348,9 @@ def cmd_raw(paths, args):
             sum(int(c.get("passive_bytes") or 0) for c in got["chunks"]
                 if c.get("source") == "passive"))
         note = (note + "；" + passive_note) if note else passive_note
-    return _ok({"channel": channel, "bytes": got["bytes"], "chunks": len(got["chunks"]),
+    return _ok({"channel": channel, "read_mode": read_mode,
+                **({"mode_note": mode_note} if mode_note else {}),
+                "bytes": got["bytes"], "chunks": len(got["chunks"]),
                 "counts": counts, "lines": total,
                 "truncated": got["truncated"], "ts_source": got["ts_source"],
                 "max_error_ms": got["max_error_ms"],
