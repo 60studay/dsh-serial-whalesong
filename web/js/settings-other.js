@@ -25,6 +25,7 @@ const TEMPLATE = `
         <input type="number" id="retHistoryMb" min="1" max="10000" step="1" style="width:90px">
       </div></div>
     <div class="hint" id="retUsage">占用读取中…</div>
+    <div class="hint" id="budgetLine">读取预算读取中…</div>
     <div class="field" style="margin-top:10px"><span>常驻监听（一直听串口，默认关）</span>
       <div class="row" style="gap:8px;align-items:center">
         <label style="display:flex;gap:6px;align-items:center">
@@ -34,6 +35,7 @@ const TEMPLATE = `
       </div>
     </div>
     <div class="row" style="justify-content:flex-end;gap:8px;margin-top:10px">
+      <button class="ghost" id="btnBudgetReset">清空读取预算</button>
       <button class="ghost" id="btnRetPrune">立即清理</button>
       <button class="ghost" id="btnRetDropTheme">删除外观图片</button>
       <button class="ghost" id="btnRetClose">取消</button>
@@ -87,6 +89,8 @@ export function initOtherSettings(deps) {
       $('retHistoryDays').value = cfg.history_days ?? 180;
       $('retHistoryMb').value = cfg.history_max_mb ?? 20;
       paintUsage(data.usage || {});
+      const bl = $('budgetLine');
+      if (bl && data.budget) bl.textContent = (data.budget.line || '—') + '（每天 00:00 归零）';
       refreshListen();
     }).catch(() => {});
   }
@@ -133,6 +137,13 @@ export function initOtherSettings(deps) {
       } else {
         pushEvent('bad', '保存失败：' + ((data && data.error && data.error.message) || '未知'));
       }
+    });
+  });
+  $('btnBudgetReset')?.addEventListener('click', function () {
+    post('/retention', { action: 'budget_reset' }).then((data) => {
+      const bl = $('budgetLine');
+      if (bl && data && data.budget) bl.textContent = data.budget.line;
+      pushEvent('', '读取预算已清空');
     });
   });
   $('btnRetPrune')?.addEventListener('click', function () {

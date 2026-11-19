@@ -16,6 +16,9 @@ class RetentionMixin(object):
             return {"ok": True, "line": retention._retention_line(result),
                     "result": result, "usage": retention.usage(root),
                     "settings": retention.settings(self.paths)}
+        if action == "budget_reset":
+            from .. import budget
+            return {"ok": True, "budget": budget.reset(root)}
         if action == "drop_theme":
             removed = 0
             import os
@@ -30,7 +33,9 @@ class RetentionMixin(object):
                     except OSError:
                         pass
             return {"ok": True, "removed": removed, "usage": retention.usage(root)}
+        from .. import budget as _budget
         return {"ok": True, "usage": retention.usage(root),
+                "budget": _budget.status(root),
                 "settings": retention.settings(self.paths),
                 "warn": retention.warn_line(retention.usage(root),
                                             retention.settings(self.paths))}
