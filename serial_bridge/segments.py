@@ -16,6 +16,10 @@ import io
 import re
 import time
 
+DENSE_LINES = 200
+HIGH_LPS = 12.0
+JUMP_ABS = 10000.0
+DENSE_PER_HOUR = 30
 SEG_MS = 300000
 MAX_LINES = 1000
 ERROR_WORDS = re.compile(r"error|fail|fault|nak|错误|失败", re.IGNORECASE)
@@ -45,6 +49,34 @@ def _trend(values):
 
 
 def _num(text):
+    try:
+        return float(text)
+    except (TypeError, ValueError):
+        return None
+
+
+def _dense_reason(info, seconds):
+    """这一段为什么值得加密（返回原因串；空串 = 平静）。"""
+    reasons = []
+    if int(info.get("errors") or 0) > 0:
+        reasons.append("错误词 %d 次" % int(info["errors"]))
+    lps = (info.get("lines") or 0) / float(seconds or 1)
+    if lps > HIGH_LPS:
+        reasons.append("高频 %.0f 行/秒" % lps)
+    text = str(info.get("text") or "")
+    import re
+    jumps = [abs(float(value)) for value in
+             re.findall(r"[~\u2191\u2193]\s*(-?\d+(?:\.\d+)?)", text)]
+    if jumps and max(jumps) > JUMP_ABS:
+        reasons.append("字段跳变 %.0f" % max(jumps))
+    return "；".join(reasons)
+
+
+def _dense_quota_left(runtime_root, channel, t0_ms, dense_used=0):
+    """这个小时还能加密几段（默认 30）。"""
+    return max(0, DENSE_PER_HOUR - int(dense_used or 0))
+
+
     try:
         return float(text)
     except (TypeError, ValueError):
@@ -121,6 +153,7 @@ def build(paths, channel, from_ms=0, to_ms=0, seg_ms=SEG_MS, max_lines=MAX_LINES
         if source != "passive":
             slot["chunks"].append(chunk)
     out = []
+    dense_count = [0]
     for key in sorted(buckets):
         slot = buckets[key]
         lines = []
@@ -141,6 +174,32 @@ def build(paths, channel, from_ms=0, to_ms=0, seg_ms=SEG_MS, max_lines=MAX_LINES
         info["bytes"] = sum(len((c.get("bytes") or b"")) for c in slot["chunks"])
         info["raw_lines"] = raw_lines
         info["sampled"] = sampled
+        # P5：不对劲就加密成 200 行一段（并写明为什么），平静时不加密
+        seconds = max(1.0, (info["t1"] - info["t0"]) / 1000.0)
+        why = _dense_reason(info, seconds)
+        if why:
+            if dense_count[0] < DENSE_PER_HOUR:
+                step = DENSE_LINES
+                idx = 0
+                for start in range(0, max(1, raw_lines), step):
+                    piece = lines[start:start + step] if sampled else lines[start:start + step]
+                    if not piece:
+                        continue
+                    sub = summarize_segment(piece, source=info["source"])
+                    sub["t0"] = info["t0"] + int(idx * step * seconds * 1000 / max(1, raw_lines))
+                    sub["t1"] = info["t1"]
+                    sub["label"] = _hms(sub["t0"])
+                    sub["bytes"] = 0
+                    sub["raw_lines"] = len(piece)
+                    sub["sampled"] = False
+                    sub["dense"] = True
+                    sub["why"] = why
+                    out.append(sub)
+                    dense_count[0] += 1
+                    idx += 1
+                continue
+            info["dense_capped"] = True
+            info["why"] = why
         out.append(info)
     total_bytes = sum(item["bytes"] for item in out)
     return {"channel": channel, "seg_ms": want, "segments": out,
@@ -148,7 +207,9 @@ def build(paths, channel, from_ms=0, to_ms=0, seg_ms=SEG_MS, max_lines=MAX_LINES
                        "lines": sum(item["lines"] for item in out),
                        "errors": sum(item["errors"] for item in out),
                        "bytes": total_bytes,
-                       "verdict": ("有异常" if any(i["errors"] for i in out) else "没有异常")}}
+                       "verdict": ("有异常"
+                                   if any(i["errors"] or i.get("dense") for i in out)
+                                   else "没有异常")}}
 
 
 def _source_of(sources):
@@ -165,6 +226,10 @@ def render(data, limit=0):
     out = []
     for item in segments:
         head = "%s %4d行" % (item.get("label") or "?", item.get("lines") or 0)
+        if item.get("dense"):
+            head += "〔加密：%s〕" % (item.get("why") or "")
+        if item.get("dense_capped"):
+            head += "〔已到每小时上限，保持普通段：%s〕" % (item.get("why") or "")
         if item.get("sampled"):
             head += "（原 %d 行，等距取样）" % (item.get("raw_lines") or 0)
         out.append("%s %s 错%d %s" % (head, item.get("text") or "无数值",
