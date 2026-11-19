@@ -19,7 +19,7 @@ import time
 SEG_MS = 300000
 MAX_LINES = 1000
 ERROR_WORDS = re.compile(r"error|fail|fault|nak|错误|失败", re.IGNORECASE)
-TAG_LINE = re.compile(r"^\$?([A-Za-z][A-Za-z0-9]{0,7})[,;\t ]")
+TAG_LINE = re.compile(r"^\$([A-Za-z][A-Za-z0-9]{0,7})[,;\t ]")
 
 
 def _hms(ms):
@@ -54,6 +54,7 @@ def _num(text):
 def summarize_segment(lines, source="active"):
     """把一段的行集合成一行摘要（lines 是 str 列表）。"""
     tags = {}
+    texts = {}
     errors = 0
     for line in lines:
         text = line.strip()
@@ -62,6 +63,12 @@ def summarize_segment(lines, source="active"):
         errors += len(ERROR_WORDS.findall(text))
         match = TAG_LINE.match(text)
         if not match:
+            # 认不出的行**不造标签**（"OK TELEM 1" 不是 $OK 报文）；
+            # 按模板合并成 text 一类，样例留原文
+            from .fieldview import template_of
+            key = template_of(text)
+            slot = texts.setdefault(key, {"times": 0, "sample": text})
+            slot["times"] += 1
             continue
         tag = "$" + match.group(1)
         cols = re.split(r"[,;\t ]+", text)
@@ -83,8 +90,12 @@ def summarize_segment(lines, source="active"):
         if not trends:
             trends = [item for item in (_trend(col) for col in slot["cols"]) if item][:2]
         parts.append("%s×%d %s" % (tag, slot["rows"], " / ".join(trends) or "无数值"))
+    for key in sorted(texts)[:2]:
+        slot = texts[key]
+        sample = slot["sample"] if len(slot["sample"]) <= 40 else slot["sample"][:40] + "…"
+        parts.append("text×%d \"%s\"" % (slot["times"], sample))
     return {"lines": len(lines), "errors": errors, "source": source,
-            "tags": tags, "text": "；".join(parts)}
+            "tags": tags, "texts": texts, "text": "；".join(parts)}
 
 
 def build(paths, channel, from_ms=0, to_ms=0, seg_ms=SEG_MS, max_lines=MAX_LINES):

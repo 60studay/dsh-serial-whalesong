@@ -15,6 +15,61 @@ import os
 import time
 
 
+
+def _channel_of(runtime_root, scene):
+    """这段值守是哪个通道（优先监听状态里的 device，其次 last_port）。"""
+    try:
+        import json as _json
+        import os as _os
+        path = _os.path.join(str(runtime_root), "state", "listen.json")
+        if _os.path.isfile(path):
+            row = _json.loads(io.open(path, encoding="utf-8").read() or "{}")
+            if row.get("device"):
+                return str(row["device"])
+    except Exception:
+        pass
+    try:
+        from . import state as state_mod
+        port = state_mod.last_port() if hasattr(state_mod, "last_port") else ""
+        if port:
+            return str(port)
+    except Exception:
+        pass
+    return ""
+
+
+def _best_segments(runtime_root, scene, started, ended, limit=3):
+    """挑"最值得看"的几段：先看错误，再看字段抖动，最后看体量。"""
+    channel = _channel_of(runtime_root, scene)
+    if not channel:
+        return [], ""
+    try:
+        from . import segments
+        data = segments.build({"runtime_root": str(runtime_root)}, channel,
+                              int(started * 1000), int(ended * 1000))
+    except Exception:
+        return [], ""
+    rows = data.get("segments") or []
+    if not rows:
+        return [], ""
+
+    def score(item):
+        text = str(item.get("text") or "")
+        import re
+        jumps = [abs(float(value)) for value in re.findall(r"[~↑↓]-?\d+(?:\.\d+)?", text)]
+        return (int(item.get("errors") or 0), max(jumps) if jumps else 0,
+                int(item.get("bytes") or 0))
+
+    ranked = sorted(rows, key=score, reverse=True)[:limit]
+    out = []
+    for item in ranked:
+        stamp = time.strftime("%H:%M:%S", time.localtime(float(item.get("t0") or 0) / 1000.0))
+        end = time.strftime("%H:%M:%S", time.localtime(float(item.get("t1") or 0) / 1000.0))
+        reason = "错 %d 次" % int(item.get("errors") or 0) if item.get("errors")             else "数值抖动/体量最大"
+        out.append("%s~%s（%s，%d 行）" % (stamp, end, reason, int(item.get("lines") or 0)))
+    return out, channel
+
+
 def _facts(runtime_root, scene, data):
     """汇总值守期间的固定字段（行一定写，取不到写"—"）。"""
     facts = []
@@ -37,6 +92,16 @@ def _facts(runtime_root, scene, data):
     alert_lines, segments = _alert_lines(runtime_root, started)
     facts += alert_lines
     facts.append("值得回看的时间段：%s" % segments)
+    # 13:05 收口：最值得看的 3 段（带时间窗，能直接喂 serial_raw）
+    try:
+        best, channel = _best_segments(runtime_root, scene, started, ended)
+        if best:
+            facts.append("最值得看的 3 段：%s（通道 %s；直接用 serial_raw --from/--to 复查）"
+                         % ("；".join(best), channel or "?"))
+        else:
+            facts.append("最值得看的 3 段：这段没有可用段摘要（可能没开 capture）")
+    except Exception:
+        facts.append("最值得看的 3 段：—")
     return facts
 
 
