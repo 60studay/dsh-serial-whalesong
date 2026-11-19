@@ -49,7 +49,7 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 from . import cli_forward
 from . import diag
 from . import cli_clock, cli_kb, cli_prune, cli_listen, cli_silence
-from . import cli_directory, cli_segments, cli_events, cli_tap
+from . import cli_directory, cli_segments, cli_events, cli_tap, cli_raw
 from . import cli_misc
 from .cli_base import (BASE, Logger, _coerce, _emit, _fail, _guard_refuse, _guard_stop, _ok, _paths,
                        _scene, default_log_root)
@@ -663,7 +663,7 @@ def main(argv=None):
         "control": cli_query.cmd_control,
         "wait": cli_misc.cmd_wait,
         "guard": cli_misc.cmd_guard,
-        "pipeline": cli_misc.cmd_pipeline, "raw": cli_misc.cmd_raw, "capture": cli_misc.cmd_capture, "trend": cli_misc.cmd_trend, "shadow": cli_shadow.cmd_shadow, "infer": cli_infer.cmd_infer, "profile": cli_profile.cmd_profile, "identify": cli_identify.cmd_identify, "ask": cli_ask.cmd_ask,
+        "pipeline": cli_misc.cmd_pipeline, "raw": cli_raw.cmd_raw, "capture": cli_misc.cmd_capture, "trend": cli_misc.cmd_trend, "shadow": cli_shadow.cmd_shadow, "infer": cli_infer.cmd_infer, "profile": cli_profile.cmd_profile, "identify": cli_identify.cmd_identify, "ask": cli_ask.cmd_ask,
         "watch": cli_misc.cmd_watch,
         "web": cli_web.cmd_web,
         "daemon": cmd_daemon,

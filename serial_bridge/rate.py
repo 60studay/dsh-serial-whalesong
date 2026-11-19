@@ -26,6 +26,9 @@ class RateGuard:
         self.hold_s = hold_s
         self._since = 0.0
         self._pending = ""
+        self.last_high_at = 0.0
+        self.last_low_at = 0.0
+        self.last_seen_at = 0.0
 
     def _want(self, lines_per_sec, bytes_per_sec):
         if self.mode == "legacy":
@@ -35,26 +38,39 @@ class RateGuard:
                             and bytes_per_sec < self.exit_bps) else ""
 
     def feed(self, lines_per_sec, bytes_per_sec, now=None):
-        """喂一次观测；返回 {"mode": 当前模式, "switched": bool, "note": str}。"""
-        now = float(now if now is not None else time.time())
-        want = self._want(float(lines_per_sec or 0), float(bytes_per_sec or 0))
-        if not want:
-            self._pending, self._since = "", 0.0
-            return {"mode": self.mode, "switched": False, "note": ""}
-        if want != self._pending:
-            self._pending, self._since = want, now
-            return {"mode": self.mode, "switched": False,
-                    "note": "准备切到 %s（等 %.1f 秒）" % (want, self.hold_s)}
-        if now - self._since >= self.hold_s:
-            old = self.mode
-            self.mode = want
-            self._pending, self._since = "", 0.0
-            return {"mode": self.mode, "switched": True,
-                    "note": "读法切换 %s -> %s（%.1f 行/秒, %.0f B/秒）"
-                            % (old, self.mode, lines_per_sec, bytes_per_sec)}
-        return {"mode": self.mode, "switched": False,
-                "note": "继续观察 %.1f/%.1f 秒" % (now - self._since, self.hold_s)}
+        """喂一次观测；返回 {"mode", "switched", "note"}。
 
+        降级用**时间戳锚点**（对面 03:55）：CLI 每次是独立瞬时进程，
+        "连续 3 秒观察"永远等不到 —— 所以改成
+          · 本批速率 > 阈值 -> processed，记 last_high_at
+          · now - last_high_at > hold_s **且** 本批 < 半阈值 -> legacy，记 last_low_at
+        """
+        now = float(now if now is not None else time.time())
+        lps = float(lines_per_sec or 0)
+        bps = float(bytes_per_sec or 0)
+        note = ""
+        if self.mode == "legacy":
+            if lps > self.enter_lps or bps > self.enter_bps:
+                if not self.last_high_at or now - self.last_high_at > self.hold_s:
+                    self.mode = "processed"
+                    self.last_high_at = now
+                    note = "读法切换 legacy -> processed（%.1f 行/秒, %.0f B/秒）" % (lps, bps)
+                else:
+                    self.last_high_at = max(self.last_high_at, now - self.hold_s)
+                    note = ""
+            else:
+                self.last_high_at = 0.0
+        else:
+            low = lps < self.exit_lps and bps < self.exit_bps
+            high_anchor = float(self.last_high_at or 0)
+            if low and (not high_anchor or now - high_anchor > self.hold_s):
+                self.mode = "legacy"
+                self.last_low_at = now
+                note = "读法切换 processed -> legacy（%.1f 行/秒, %.0f B/秒）" % (lps, bps)
+            elif lps > self.enter_lps or bps > self.enter_bps:
+                self.last_high_at = now
+        self.last_seen_at = now
+        return {"mode": self.mode, "switched": bool(note), "note": note}
 
 def samples_from(chunks, window_s=2.0):
     """从 chunks（[{ts_ms, bytes}]）算 (行/秒, 字节/秒)，滑动窗口用最近 window_s。"""
@@ -93,6 +109,9 @@ def load_guard(runtime_root, state_file="read-rate.json"):
     guard = RateGuard(mode=str(data.get("mode") or "legacy"))
     guard._since = float(data.get("since") or 0)
     guard._pending = str(data.get("pending") or "")
+    guard.last_high_at = float(data.get("last_high_at") or 0)
+    guard.last_low_at = float(data.get("last_low_at") or 0)
+    guard.last_seen_at = float(data.get("last_seen_at") or 0)
     return guard, path
 
 
@@ -103,6 +122,10 @@ def save_guard(guard, path):
         _os.makedirs(_os.path.dirname(path), exist_ok=True)
         with _io.open(path, "w", encoding="utf-8", newline="\n") as handle:
             _json.dump({"mode": guard.mode, "since": guard._since,
-                        "pending": guard._pending}, handle, ensure_ascii=False)
+                        "pending": guard._pending,
+                        "last_high_at": round(guard.last_high_at, 3),
+                        "last_low_at": round(guard.last_low_at, 3),
+                        "last_seen_at": round(guard.last_seen_at, 3)},
+                       handle, ensure_ascii=False)
     except OSError:
         pass
