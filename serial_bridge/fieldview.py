@@ -56,11 +56,23 @@ def _as_number(text):
 
 
 
-def _text_block(records, text_lines, limit=6):
-    """把"文字行"（如 Motor ready, temp=42C）收成一段：每种留一条 + ×N。
+def template_of(line):
+    """把一行里的数字归一成 #（今日单子第 3 条）。
 
-    为什么单独一段：混流设备的数据帧和状态行混在一起，
-    以前"只认 profile 认识的报文类型"会把状态行整段丢掉 —— 用户看不到设备说了什么。
+    例：`Motor ready, temp=42C` -> `Motor ready, temp=#C`
+        `tick 1000 / 1001`     -> `tick # / #`
+    带符号小数一起归一（-1294 / -1294.5 都是 #），否则温度/电压这种永远合不起来。
+    """
+    import re as _re
+
+    return _re.sub(r"-?\d+(?:\.\d+)?", "#", str(line or ""))
+
+
+def _text_block(records, text_lines, limit=6):
+    """把"文字行"（如 Motor ready, temp=42C）收成一段：每种模板留一条 + ×N。
+
+    今日单子第 3 条：**先按模板（数字归一成 #）合并计数**，再挑前 N 种展开；
+    每种给一个原文示例，免得只剩 "#" 看不懂是什么。
     """
     import re as _re
 
@@ -86,14 +98,19 @@ def _text_block(records, text_lines, limit=6):
             continue
         if not any(p.search(line) for p in patterns):
             continue
-        buckets[line] = buckets.get(line, 0) + 1
+        key = template_of(line)
+        slot = buckets.setdefault(key, {"times": 0, "sample": line})
+        slot["times"] += 1
     if not buckets:
         return "", 0, []
-    total = sum(buckets.values())
-    kept = sorted(buckets.items(), key=lambda kv: (-kv[1], kv[0]))[:limit]
-    out = ["文字行（%d 种 / %d 条）：" % (len(buckets), total)]
-    for line, times in kept:
-        out.append("  %s ×%d" % (line, times))
+    total = sum(slot["times"] for slot in buckets.values())
+    kept = sorted(buckets.items(), key=lambda kv: (-kv[1]["times"], kv[0]))[:limit]
+    out = ["文字行（%d 种模板 / %d 条）：" % (len(buckets), total)]
+    for key, slot in kept:
+        if key == slot["sample"]:
+            out.append("  %s ×%d" % (key, slot["times"]))
+        else:
+            out.append("  %s ×%d（例：%s）" % (key, slot["times"], slot["sample"]))
     if len(buckets) > len(kept):
         out.append("  …（还有 %d 种没展开）" % (len(buckets) - len(kept)))
     return "\n".join(out), total, sorted(buckets)

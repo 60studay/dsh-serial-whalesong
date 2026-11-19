@@ -29,9 +29,9 @@ def main():
     result = fieldview.render(lines, FRAMES, 900, text_lines=PATTERNS)
     text = result["text"]
     check("① 文字行进了摘要", "Motor ready, temp=42C" in text, text[:200])
-    check("① 计数是 ×5", "Motor ready, temp=42C ×5" in text, text[:200])
+    check("① 模板计数是 ×5", "temp=#C ×5" in text, text[:200])
     check("① 字段段还在", "$P ×3" in text, text[:200])
-    check("① 文字行种类计数", "2 种 / 6 条" in text, text[:200])
+    check("① 种类计数（按模板）", "2 种模板 / 6 条" in text, text[:200])
     check("① text_count 报出来", result.get("text_count") == 6, result.get("text_count"))
 
     # ② 只有文字行的样本也要出摘要（以前会返回"没有可解析的行"）
@@ -47,10 +47,21 @@ def main():
     other = fieldview.render(["$P,1,2", "###junk###"], FRAMES, 900, text_lines=PATTERNS)
     check("④ 不匹配的不进文字段", "###junk###" not in (other["text"] or ""), other["text"])
 
-    # ⑤ 文字行很多种时只展开前 6 种
+    # ⑤ 模板化：12 条"line 0..11"应当合成 **1 种模板**（line # ×12）
     many = ["line %d" % i for i in range(12)]
     crowded = fieldview.render(many, FRAMES, 900, text_lines=PATTERNS)
-    check("⑤ 展开有上限", "还有 6 种没展开" in (crowded["text"] or ""), crowded["text"])
+    crowded_text = crowded["text"] or ""
+    check("⑤ 数字归一后合成 1 种", "1 种模板 / 12 条" in crowded_text, crowded_text)
+    check("⑤ 模板是 line #", "line # ×12" in crowded_text, crowded_text)
+
+    # ⑥ 真·多种模板时只展开前 6 种
+    varied = ["alpha %d" % i for i in range(4)] + ["beta %d" % i for i in range(4)] + \
+             ["gamma %d" % i for i in range(4)] + ["delta %d" % i for i in range(4)] + \
+             ["eps %d" % i for i in range(4)] + ["zeta %d" % i for i in range(4)] + \
+             ["eta %d" % i for i in range(4)]
+    crowded2 = fieldview.render(varied, FRAMES, 900, text_lines=PATTERNS)
+    check("⑥ 7 种模板只展开 6 种", "还有 1 种没展开" in (crowded2["text"] or ""),
+          crowded2["text"])
 
     print("=" * 70)
     print("PASS %d / FAIL %d" % (len(PASS), len(FAIL)))

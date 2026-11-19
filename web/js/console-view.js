@@ -22,8 +22,8 @@ export var WHO = {
   watch: ['auto', '定时'],
   rule: ['rule', '规则'],
   external: ['bad', '外部'],
-  session: ['ai', '会话'],
-  cli: ['bad', '外部'],
+  session: ['ai', 'AI'],
+  cli: ['ai', 'AI'],
   log: ['auto', '日志'],
   dev: ['dev', '设备'],
 };

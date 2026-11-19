@@ -405,7 +405,52 @@ def _day_bounds_ms(day):
     return int(start.timestamp() * 1000), int(end.timestamp() * 1000)
 
 
-def read_any(paths, channel, from_ms=0, to_ms=0, limit=0):
+
+def passive_chunks(paths, channel, from_ms=0, to_ms=0, gap_s=30.0):
+    """把 _passive.jsonl 里落在区间内的行**合并成连续区间**（source=passive）。
+
+    为什么合并：被动监听一秒能记几十行，一行一个占位块会把查询结果撑爆；
+    这里按"相邻 30 秒内算同一段"合并，返回每段 {ts_ms, end_ms, passive_bytes}。
+    """
+    import io as _io, json as _json, os as _os
+
+    path = _os.path.join(_root(paths), "_passive.jsonl")
+    if not _os.path.isfile(path):
+        return []
+    stamps = []
+    try:
+        for line in _io.open(path, encoding="utf-8"):
+            if not line.strip():
+                continue
+            row = _json.loads(line)
+            if str(row.get("channel") or "") != str(channel):
+                continue
+            ts_ms = int(round(float(row.get("ts") or 0) * 1000))
+            if from_ms and ts_ms < int(from_ms):
+                continue
+            if to_ms and ts_ms > int(to_ms):
+                continue
+            stamps.append((ts_ms, int(row.get("bytes") or 0)))
+    except Exception:
+        return []
+    if not stamps:
+        return []
+    stamps.sort()
+    out = []
+    begin, last, total = stamps[0][0], stamps[0][0], 0
+    for ts_ms, size in stamps:
+        if ts_ms - last > int(gap_s * 1000):
+            out.append({"ts_ms": begin, "end_ms": last, "bytes": b"",
+                        "source": "passive", "passive_bytes": total})
+            begin, total = ts_ms, 0
+        last = ts_ms
+        total += size
+    out.append({"ts_ms": begin, "end_ms": last, "bytes": b"",
+                "source": "passive", "passive_bytes": total})
+    return out
+
+
+def read_any(paths, channel, from_ms=0, to_ms=0, limit=0, include_passive=True):
     """跨天区间检索（任务 2）。
 
     ts_source 说明：capture 记的是**主机收到那一刻**的时间（不是设备时间戳），
@@ -428,11 +473,22 @@ def read_any(paths, channel, from_ms=0, to_ms=0, limit=0):
             break
     # 时间精度：只看"连续数据流内"的相邻间隔（<60s），跨天/长时间静默的间隔
     # 不是精度，是"中间没人说话"，算进去会把 max_error_ms 灌成几小时。
+    for chunk in picked:
+        chunk.setdefault("source", "active")
+    passive = passive_chunks(paths, channel, from_ms, to_ms) if include_passive else []
+    if passive:
+        # 被动段只作"来源标记"（字节已经在主文件里），合并成区间后插入排序
+        merged = sorted(picked + passive, key=lambda row: int(row.get("ts_ms") or 0))
+        if limit:
+            merged = merged[:int(limit)]
+        picked = merged
     gaps = [int(picked[i + 1]["ts_ms"]) - int(picked[i]["ts_ms"])
             for i in range(len(picked) - 1)]
     gaps = [g for g in gaps if 0 <= g < 60000]
     return {
         "channel": str(channel),
+        "counts": {"active": len([c for c in picked if c.get("source") == "active"]),
+                   "passive": len([c for c in picked if c.get("source") == "passive"])},
         "chunks": picked,
         "bytes": sum(len(c["bytes"]) for c in picked),
         "truncated": truncated,
