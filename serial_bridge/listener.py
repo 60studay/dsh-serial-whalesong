@@ -27,6 +27,7 @@ import time
 STATE = "listen.json"
 GAPS = "listen-gaps.jsonl"
 PAUSE = "listen.pause"
+STALE_PAUSE_S = 10.0     # 让口标记超过这么久没人清 -> 自愈
 
 _loop = {"thread": None, "stop": None}
 
@@ -157,9 +158,42 @@ def stop(paths):
     return status(runtime_root)
 
 
-def start(paths, cfg, device, scene="", idle_gap_s=0.5):
-    """开监听线程（幂等：已在跑就直接返回状态）。"""
+def last_known_baud(paths, device):
+    """这个口"最近一次成功通信"用的速率（从 capture 的 meta 里读）。"""
+    try:
+        from . import capture
+        stamps = []
+        base = capture.channel_dir(paths, device)
+        for name in sorted(os.listdir(base)):
+            if not name.endswith(".meta.jsonl"):
+                continue
+            for line in io.open(os.path.join(base, name), encoding="utf-8"):
+                if line.strip():
+                    row = json.loads(line)
+                    stamps.append((float(row.get("ts") or 0), int(row.get("baud") or 0)))
+        if not stamps:
+            return 0
+        stamps.sort()
+        return stamps[-1][1]
+    except Exception:
+        return 0
+
+
+def start(paths, cfg, device, scene="", idle_gap_s=0.5, force=False):
+    """开监听线程（幂等：已在跑就直接返回状态）。
+
+    【4】对面 20:30：页面绑的是 STC8G(115200)、口上其实是车底盘(38400) 时，
+    监听照样按 115200 读，读成乱码还一直"已暂停"。所以启动前先比一次速率。
+    """
     runtime_root = paths.get("runtime_root")
+    want = int((cfg or {}).get("baud") or 0)
+    last = last_known_baud(paths, device)
+    if not force and want and last and int(last) != want:
+        return {"active": False, "paused": False, "enabled": False,
+                "refused": "baud_mismatch", "device": device,
+                "scene_baud": want, "last_baud": last,
+                "line": "拒绝监听：这个口上次成功是 %d，场景写的是 %d，可能绑错设备"
+                        % (last, want)}
     if _loop.get("thread") is not None and _loop["thread"].is_alive():
         return status(runtime_root)
     event = threading.Event()
@@ -190,6 +224,20 @@ def start(paths, cfg, device, scene="", idle_gap_s=0.5):
             if os.path.isfile(_pause_path(runtime_root)):
                 if gap_start is None:
                     gap_start = time.time()
+                # 【2】对面 20:30：实测卡在"已暂停"21 小时不自愈。
+                # 让口标记超过 STALE_PAUSE_S 且没有人在发命令 -> 自己恢复。
+                if time.time() - gap_start >= STALE_PAUSE_S:
+                    release_pause(runtime_root)
+                    try:
+                        from . import events as _events
+                        _events.append(runtime_root, "listen_resumed",
+                                       "监听自愈：让口标记超过 %d 秒，已自动恢复"
+                                       % int(STALE_PAUSE_S),
+                                       time.time(), time.time(), channel=device,
+                                       extra={"from": "listener"})
+                    except Exception:
+                        pass
+                    gap_start = None
                 close_port()
                 state["active"] = False
                 _write_state(runtime_root, dict(state, enabled=True))

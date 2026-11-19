@@ -120,7 +120,7 @@ def ensure_page(runtime_root, scene="", reopen_window=False):
                 # _claim_open_slot 去重，不会一秒开一个。
                 try:
                     web_service.open_web(paths, scene or "", mode="light",
-                                         open_browser=True, force_window=True)
+                                         open_browser=False, force_window=False)
                     return "reopened"
                 except Exception:
                     pass

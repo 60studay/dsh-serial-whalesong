@@ -480,7 +480,8 @@ def wake_session(runtime_root, scene="", source="页面按钮入口触发", sess
     # ①（对面 16:30）先把页面确认起来：没跑就起，已在跑什么都不做，起不来也不影响叫醒。
     # 实现只有一份：guard.ensure_page()（早期这里内联过一版，把 live_instance 的返回值
     # 当 dict 用，导致永远 "failed" —— 2026-11-15 复测时发现，已合并）。
-    page_state = ensure_page(runtime_root, scene or "", reopen_window=True)
+    # 【3】对面 20:30：值守不许重开/刷新用户正在用的页面 —— 只确认服务在跑，不弹窗
+    page_state = ensure_page(runtime_root, scene or "", reopen_window=False)
 
     try:
         from . import wake as wake_mod
