@@ -69,7 +69,14 @@ def cmd_profile(paths, args):
                         "summary": profile.describe(draft),
                         "note": "导入的是候选（draft/incomplete）；确认后才 activate"})
         channel = str(getattr(args, "channel", "") or "").strip() or name
-        got = capture.read_any(paths, channel, 0, 0, 0)
+        # bug 2：一天一个 capture 文件，"整份抽 400 行"会抽到别台设备的数据
+        minutes = int(getattr(args, "minutes", 0) or 10)
+        from_ms = int(getattr(args, "from_ms", 0) or 0)
+        to_ms = int(getattr(args, "to_ms", 0) or 0)
+        if not from_ms and not to_ms:
+            from_ms, to_ms = capture.recent_window_ms(minutes)
+        mixed = capture.recent_mixed(paths, channel, from_ms, to_ms)
+        got = capture.read_any(paths, channel, from_ms, to_ms, 0)
         rows = raw_view.lines_of(got["chunks"])
         tail = int(getattr(args, "tail", 300) or 0)
         if tail > 0:
@@ -79,9 +86,13 @@ def cmd_profile(paths, args):
         sample = {"sha256": hashlib.sha256(data).hexdigest(),
                   "head_hex": data[:4].hex(" "), "lines": len(rows)}
         draft = profile.write_draft(scene_dir, result, sample)
-        return _ok({"scene": name, "action": "draft", "draft": draft,
-                    "summary": profile.describe(draft),
-                    "note": "draft 不会被 processed 采用；确认后跑 --action activate"})
+        out = {"scene": name, "action": "draft", "draft": draft,
+               "summary": profile.describe(draft),
+               "window_ms": [from_ms, to_ms], "mixed": mixed,
+               "note": "draft 不会被 processed 采用；确认后跑 --action activate"}
+        if mixed.get("warn"):
+            out["warning"] = mixed["warn"]
+        return _ok(out)
     if action == "activate":
         baud = int(getattr(args, "baud", 0) or 0)
         ok, why = profile.activate(paths, scene_dir, baud=baud, by="human",

@@ -10,10 +10,7 @@
   "expect_note": "无线链路会丢包：回包里既没有 OK 也没有 STATE 就当没收到，自动重发一次",
   "expect_ok": true,
   "idempotent_commands": [
-    "W",
-    "S",
-    "V",
-    "G"
+    "P"
   ],
   "wait_first_byte_ms": 500,
   "quiet_ms": 120,

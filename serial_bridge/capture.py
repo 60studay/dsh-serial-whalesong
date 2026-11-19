@@ -23,17 +23,51 @@
 import hashlib
 import json
 import os
+
+from . import capture_owner as _owner
 import time
 
 from . import uiprefs
 
 LOCK_SUFFIX = ".lock"
 OWNER_NAME = "owner.json"
+LAST_NAME = "last.json"
 LOCK_STALE_S = 2.0
 # io.transact 那一层拿不到 paths（它只认 cfg），所以由 CLI 入口把 runtime_root 记在这里。
 # 没设过 = 未初始化 = record() 直接返回 0（比猜一个目录安全）。
 _DEFAULT_ROOT = ""
 
+
+
+class _Lock:
+    """同通道的追加锁：O_CREAT|O_EXCL 文件，2 秒陈旧就抢过来。"""
+
+    def __init__(self, base):
+        self.path = os.path.join(base, LOCK_SUFFIX)
+
+    def __enter__(self):
+        deadline = time.time() + 0.5
+        while True:
+            try:
+                fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+                os.close(fd)
+                return self
+            except FileExistsError:
+                try:
+                    if time.time() - os.path.getmtime(self.path) > LOCK_STALE_S:
+                        os.remove(self.path)
+                        continue
+                except OSError:
+                    pass
+                if time.time() > deadline:
+                    raise TimeoutError("capture lock busy")
+                time.sleep(0.02)
+
+    def __exit__(self, *exc):
+        try:
+            os.remove(self.path)
+        except OSError:
+            pass
 
 def set_root(runtime_root):
     """CLI 入口调用一次，给 io 层一个落盘根。"""
@@ -92,6 +126,13 @@ def record_result(cfg, device, result):
             if text:
                 raw = str(text).encode("utf-8", "replace")
         channel = (cfg or {}).get("_capture_channel") or device
+        # bug 2：顺手记下这次用的速率（同口号换设备后，取样要靠它分流/警告）
+        try:
+            baud = int((cfg or {}).get("baud") or 0)
+            if baud:
+                note_baud(None, channel, baud)
+        except Exception:
+            pass
         if not raw:
             log_call(None, channel, 0, "no-bytes")
             return 0
@@ -192,62 +233,11 @@ def _pid_alive(pid):
         return False
 
 
-def _claim_writer(paths, channel):
-    """返回 "writer" / "reader"。同通道只允许一个写者。"""
-    base = channel_dir(paths, channel)
-    os.makedirs(base, exist_ok=True)
-    path = os.path.join(base, OWNER_NAME)
-    me = os.getpid()
-    try:
-        with open(path, encoding="utf-8-sig") as handle:
-            owner = json.load(handle) or {}
-    except (OSError, ValueError):
-        owner = {}
-    pid = int(owner.get("pid") or 0)
-    if pid and pid != me and _pid_alive(pid):
-        return "reader"
-    try:
-        tmp = path + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as handle:
-            json.dump({"pid": me, "started_at": round(time.time(), 3)}, handle)
-        os.replace(tmp, path)
-    except OSError:
-        return "reader"
-    return "writer"
 
 
-class _Lock:
-    """同通道的追加锁：O_CREAT|O_EXCL 文件，2 秒陈旧就抢过来。"""
-
-    def __init__(self, base):
-        self.path = os.path.join(base, LOCK_SUFFIX)
-
-    def __enter__(self):
-        deadline = time.time() + 0.5
-        while True:
-            try:
-                fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-                os.close(fd)
-                return self
-            except FileExistsError:
-                try:
-                    if time.time() - os.path.getmtime(self.path) > LOCK_STALE_S:
-                        os.remove(self.path)
-                        continue
-                except OSError:
-                    pass
-                if time.time() > deadline:
-                    raise TimeoutError("capture lock busy")
-                time.sleep(0.02)
-
-    def __exit__(self, *exc):
-        try:
-            os.remove(self.path)
-        except OSError:
-            pass
 
 
-LAST_NAME = "last.json"
+
 
 
 def root_path(paths):
@@ -309,7 +299,7 @@ def record(paths, channel, data, ts=None, passive=False):
             if os.path.isdir(_root(paths)):
                 log_call(paths, channel, size, "off")
             return 0
-        if _claim_writer(paths, channel) != "writer":
+        if _owner.claim_writer(paths, channel) != "writer":
             log_call(paths, channel, size, "reader", "owner is another live pid")
             return 0
         stamp = float(ts or time.time())
@@ -330,6 +320,7 @@ def record(paths, channel, data, ts=None, passive=False):
                 # 这一行只有三个整数，split 一下就行（判据要求 <100ms）。
                 handle.write("%d,%d,%d\n" % (offset, len(payload), int(stamp * 1000)))
         log_call(paths, channel, size, "written")
+        _owner.touch_owner(paths, channel)
         # 记"最近一段"的元数据：send/read/wait 的 ts_from/ts_to/raw_ref 靠它
         try:
             prev = last_span(paths, channel)
@@ -563,3 +554,82 @@ def _sha256_head(path, limit=1 << 20):
         return digest.hexdigest()[:16]
     except OSError:
         return ""
+
+
+def note_baud(paths, channel, baud, ts=None):
+    """记一笔"这一段是用什么速率采的"（bug 2：同口号换设备后取样会串）。"""
+    try:
+        stamp = float(ts or time.time())
+        day = time.strftime("%Y-%m-%d", time.localtime(stamp))
+        base = channel_dir(paths, channel)
+        os.makedirs(base, exist_ok=True)
+        path = os.path.join(base, day + ".meta.jsonl")
+        with open(path, "a", encoding="utf-8", newline="\n") as handle:
+            handle.write(json.dumps({"ts": round(stamp, 3), "baud": int(baud)},
+                                    ensure_ascii=False) + "\n")
+        return True
+    except (OSError, ValueError, TypeError):
+        return False
+
+
+def bauds_of_day(paths, channel, day):
+    """这一天出现过的速率列表（去重、按出现顺序）。"""
+    base = channel_dir(paths, channel)
+    path = os.path.join(base, str(day) + ".meta.jsonl")
+    if not os.path.isfile(path):
+        return []
+    seen = []
+    try:
+        with open(path, encoding="utf-8") as handle:
+            for line in handle:
+                if not line.strip():
+                    continue
+                value = json.loads(line).get("baud")
+                if value and int(value) not in seen:
+                    seen.append(int(value))
+    except (OSError, ValueError):
+        return []
+    return seen
+
+
+def recent_window_ms(minutes=10, now=None):
+    """取样默认窗口：最近 N 分钟（bug 2：一天一个文件，不能整份拿来抽）。"""
+    end = int((now or time.time()) * 1000)
+    return max(0, end - int(max(1, int(minutes)) * 60000)), end
+
+
+def recent_mixed(paths, channel, from_ms=0, to_ms=0):
+    """这段时间里出现过几种速率/几种帧头 —— 用来警告"样本混了不同设备"。
+
+    速率从 <day>.meta.jsonl 读（record_result 每次真收发都会写一笔）。
+    """
+    stamps = []
+    for day in days_between(from_ms, to_ms):
+        base = channel_dir(paths, channel)
+        path = os.path.join(base, day + ".meta.jsonl")
+        if not os.path.isfile(path):
+            continue
+        try:
+            with open(path, encoding="utf-8") as handle:
+                for line in handle:
+                    if not line.strip():
+                        continue
+                    row = json.loads(line)
+                    stamp = int(float(row.get("ts") or 0) * 1000)
+                    if from_ms and stamp < int(from_ms):
+                        continue
+                    if to_ms and stamp > int(to_ms):
+                        continue
+                    stamps.append(int(row.get("baud") or 0))
+        except (OSError, ValueError):
+            continue
+    bauds = []
+    for value in stamps:
+        if value and value not in bauds:
+            bauds.append(value)
+    mixed = len(bauds) > 1
+    warn = ""
+    if mixed:
+        warn = ("样本里混着不同设备的数据（检测到 %s）—— 请用 --from-ms/--to-ms 或 --minutes "
+                "缩小到同一段" % " / ".join(str(b) for b in bauds))
+    return {"bauds": bauds, "mixed": mixed, "warn": warn, "samples": len(stamps)}

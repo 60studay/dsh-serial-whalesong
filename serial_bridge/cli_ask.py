@@ -23,8 +23,12 @@ def cmd_ask(paths, args):
     channel = str(getattr(args, "channel", "") or "").strip()
     if not channel:
         return _ok({"error": "需要 --channel（比如 COM7）"})
-    got = capture.read_any(paths, channel, int(getattr(args, "from_ms", 0) or 0),
-                           int(getattr(args, "to_ms", 0) or 0), 0)
+    from_ms = int(getattr(args, "from_ms", 0) or 0)
+    to_ms = int(getattr(args, "to_ms", 0) or 0)
+    if not from_ms and not to_ms:
+        from_ms, to_ms = capture.recent_window_ms(int(getattr(args, "minutes", 0) or 10))
+    mixed = capture.recent_mixed(paths, channel, from_ms, to_ms)
+    got = capture.read_any(paths, channel, from_ms, to_ms, 0)
     rows = raw_view.lines_of(got["chunks"])
     tail = int(getattr(args, "tail", 200) or 0)
     if tail > 0:
@@ -67,6 +71,9 @@ def cmd_ask(paths, args):
     if isinstance(info.get("header"), (bytes, bytearray)):
         info["header"] = info["header"].hex(" ")
     result["infer"] = info
+    result["window_ms"] = [from_ms, to_ms]
+    if mixed.get("warn"):
+        result["warning"] = mixed["warn"]
     if str(getattr(args, "format", "text")) == "json":
         return _ok(result)
     return _ok({"summary": ask_ai.render(result), **result})

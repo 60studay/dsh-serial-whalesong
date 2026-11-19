@@ -20,9 +20,7 @@ from .errors import BridgeError
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 from .state import SharedState
 
-
 from .cli_base import _ok
-
 
 def cmd_say(paths, args):
     """AI → 人 说一句（1.100）。绝不走串口。"""
@@ -127,8 +125,6 @@ def cmd_wait(paths, args):
             since = max([int(r.get("seq") or 0) for r in rows] or [0])
 
     # 2026-11-15（照 QQ 机器人）：等待期间写心跳，页面/补投看到就不再注入。
-    # 2026-11-16：必须**在等的过程中续写**，否则超过 25 秒心跳就过期，
-    # 补投会在我还在等的时候把同一句再塞一遍（13:11 实测的重复投递就是这么来的）。
     def _write_hb():
         try:
             import json as _json
@@ -147,9 +143,6 @@ def cmd_wait(paths, args):
     started = _time.time()
     deadline = started + timeout_ms / 1000.0
     # 开始时是不是在值守里：在值守里等，"值守一结束"就要立刻返回。
-    # 为什么（用户 23:2x）：终止/停止这类操作从**外面**发是排队进不来的
-    # （我一轮没结束，注入的消息只能等我这一轮收尾才落地）；
-    # 只有"工具返回"才能真正进到这一轮里 —— wait 就是那个入口。
     try:
         from . import guard as _guard_mod
         guarding = bool(_guard_mod.active(root))
@@ -197,7 +190,6 @@ def cmd_wait(paths, args):
     text = "\n".join(str(r.get("text") or "") for r in picked)
     return _ok({"timeout": False, "waited_ms": waited, "scene": scene.name,
                 "seq": picked[-1].get("seq"), "merged": len(picked), "text": text})
-
 
 def cmd_guard(paths, args):
     """值守的开关与状态（AI 也用它：serial_guard -> bridge.py guard）。"""
@@ -261,7 +253,6 @@ def cmd_guard(paths, args):
         pass
     return _ok({"action": "status", "guard": info})
 
-
 def add_pipeline_parser(sub):
     """注册 `bridge.py pipeline`（G0 的模式开关）。放在这里是因为 cli.py 已到 710 行。"""
     pipe = sub.add_parser("pipeline")
@@ -269,7 +260,6 @@ def add_pipeline_parser(sub):
     pipe.add_argument("--mode", default="", choices=["", "legacy", "shadow", "processed"])
     pipe.add_argument("--scene", default="", help="留空 = 全局")
     return pipe
-
 
 def add_raw_parser(sub):
     """注册 `bridge.py raw`（任务 2：区间取原始字节）。"""
@@ -283,7 +273,6 @@ def add_raw_parser(sub):
                      help="auto=按帧数自动抽（<20 全给；20~200 抽 20；>200 抽 30）")
     raw.add_argument("--tail", type=int, default=0, help="只看最近 N 行（0=按时间区间）")
     return raw
-
 
 def cmd_raw(paths, args):
     """按时间区间取原始字节（跨天可查；带 ts_source / max_error_ms）。"""
@@ -331,28 +320,40 @@ def cmd_raw(paths, args):
                 **({"sampled": note} if note else {}),
                 "text": picked_text})
 
-
 def add_capture_parser(sub):
     """注册 `bridge.py capture`（看/重启 capture 写者）。"""
     cap = sub.add_parser("capture")
-    cap.add_argument("--action", default="status", choices=["status", "debug", "restart-writer"])
+    cap.add_argument("--action", default="status",
+                     choices=["status", "debug", "restart-writer", "takeover"])
     cap.add_argument("--channel", default="", help="通道（默认 COM 口名）")
     return cap
 
-
 def cmd_capture(paths, args):
-    """capture 状态 / 重启写者。
+    """capture 状态 / 重启写者 / 强制夺权。
 
     为什么要"重启写者"：真正的 transact 跑在**持口的会话进程**里，
     那个进程可能是 capture 代码上线之前起的 —— 它没有 set_root、也没有落盘钩子，
-    于是"模块能写、端到端不落盘"（对面 2026-11-16 23:05 实测）。
-    清掉 owner + 清掉该口的会话，下一次发送就会起一个带新代码的会话。
+    于是"模块能写、端到端不落盘"。清掉 owner + 该口会话，下一次发送就换成新代码。
+
+    takeover（对面 2026-11-19 20:10）：owner 僵死时新进程一律被拒 -> 数据静默丢失，
+    这条命令直接夺权。
     """
     from . import capture as capture_mod
-    from . import raw_view
-
     channel = str(getattr(args, "channel", "") or "").strip()
     action = str(getattr(args, "action", "") or "status").strip().lower()
+    if action == "takeover":
+        from . import capture_owner
+        if not channel:
+            return _ok({"error": "takeover 需要 --channel（比如 COM7）"})
+        return _ok(capture_owner.takeover(paths, channel))
+    if action == "status":
+        from . import capture_owner
+        root = capture_mod.root_path(paths)
+        names = ([name for name in sorted(os.listdir(root))
+                  if os.path.isdir(os.path.join(root, name))] if os.path.isdir(root) else [])
+        return _ok({"channel": channel or "all",
+                    "blocked": capture_owner.blocked(paths),
+                    "writers": {name: capture_mod.writer_pid(paths, name) for name in names}})
     if action == "restart-writer":
         removed = False
         base = capture_mod.channel_dir(paths, channel) if channel else ""
@@ -386,7 +387,6 @@ def cmd_capture(paths, args):
                 "chunks": stats["chunks"], "writer_pid": writer,
                 "sha256_head": stats["sha256_head"]})
 
-
 def add_trend_parser(sub):
     """注册 `bridge.py trend`（任务 9 接线：查持口会话的热数据）。"""
     tr = sub.add_parser("trend")
@@ -396,7 +396,6 @@ def add_trend_parser(sub):
     tr.add_argument("--limit", type=int, default=0)
     tr.add_argument("--since-ms", type=int, default=0)
     return tr
-
 
 def cmd_trend(paths, args):
     """查趋势：只有**持口会话进程**里才有热数据，所以转发给会话。
@@ -441,7 +440,6 @@ def cmd_trend(paths, args):
                 "snapshot_since_ms": merged["snapshot_since_ms"],
                 "buckets": merged["buckets"]})
 
-
 def cmd_pipeline(paths, args):
     """数据处理流水线的模式开关（G0）：get / set，热生效不用重启。"""
     from . import pipeline as pipeline_mod
@@ -475,7 +473,6 @@ def cmd_pipeline(paths, args):
     return _ok({"action": "get", "mode": info["mode"], "source": info["source"],
                 "scene": scene, "overrides": info["overrides"],
                 "modes": list(pipeline_mod.MODES)})
-
 
 def cmd_watch(paths, args):
     """监视/轮询的开关与运行时状态。
@@ -518,9 +515,7 @@ def cmd_watch(paths, args):
     state.update(watch=merged)
     return _ok({"scene": scene.name, "watch": merged, "changed": updates})
 
-
 # ── 入口 ────────────────────────────────────────────────────────────────────
-
 
 def cmd_scene_create(paths, args):
     """给 AI / 用户留的建场景通道（20:30）。
@@ -599,7 +594,6 @@ def cmd_scene_create(paths, args):
                 "resolved": resolved, "origin": "user",
                 "next": "现在可以直接发：serial_send(scene=\"%s\", command=\"AT\")" % name})
 
-
 def cmd_scene_update(paths, args):
     """改一个场景（23:50 / 组 2 第 7 件）：命令表可增删改，散文只能追加。"""
     from . import commands_table
@@ -638,7 +632,6 @@ def cmd_scene_update(paths, args):
         commands = _tables.commands_of(handle.read())
     return _ok({"scene": args.scene, "action": action, "commands": commands,
                 "path": scene_dir})
-
 
 def cmd_scene_delete(paths, args):
     """删一个场景（组 2 第 5 件）：示例拒绝删；user 场景进 protocols/.trash/ 留 7 天。"""
@@ -680,7 +673,6 @@ def cmd_scene_delete(paths, args):
         pass
     return _ok({"scene": name, "deleted": True, "trashed_to": dest,
                 "note": "放进 .trash，7 天后可手动清理"})
-
 
 def cmd_port_name(paths, args):
     """给位置起名/改名，或列出（15:45 第 2 条）。"""
