@@ -400,9 +400,10 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
             try:
                 self.state.heartbeat("web")
                 retention.tick(self.paths, self.logger, tick_n)   # 0=启动，之后每 720 tick
+                if tick_n == 0:      # 14:10 启动补扫最近 24h 的事件
+                    __import__("serial_bridge.events", fromlist=["boot"]).boot(self.paths)
             except Exception:
                 pass
-            tick_n += 1
             if tick_n % 3 == 0:
                 try:
                     from . import guard as guard_mod

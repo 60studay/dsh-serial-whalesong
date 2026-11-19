@@ -53,8 +53,8 @@ def main():
         try:
             made = 0
             for index in range(10):
-                row = events.append(root, "溢出测试", "x", now + 200 + index * 61,
-                                    now + 201 + index * 61)
+                row = events.append(root, "溢出测试", "x", now + 300 + index * 130,
+                                    now + 301 + index * 130)
                 if row is not None:
                     made += 1
             total = len(events.listing(root))
@@ -62,6 +62,22 @@ def main():
             check("② 总条数受控", total <= 6 + 1, total)
         finally:
             events.DAY_LIMIT = old_limit
+
+        # ⑤ 去重：同 kind + 同一分钟桶，重复 append 不新增（启动补扫会反复扫到）
+        before = len(events.listing(root))
+        one = events.append(root, "高频", "高频 15 行/秒", now + 400, now + 401)
+        two = events.append(root, "高频", "高频 15 行/秒", now + 420, now + 421)
+        three = events.append(root, "高频", "高频 15 行/秒", now + 440, now + 441)
+        after = len(events.listing(root))
+        check("⑤ 同分钟不重复记", after - before == 1, (before, after))
+        check("⑤ 合并计数", one["id"] == two["id"] == three["id"] and three["count"] == 3,
+              (one["id"], two["id"], three["id"], three.get("count")))
+
+        # ⑥ alerts 来源标记（规则的告警走 extra={"from": "rules"}）
+        row = events.append(root, "版本不符", "规则命中", now + 500, now + 500,
+                            extra={"severity": "warn", "from": "rules"})
+        check("⑥ 事件带来源与严重度",
+              row.get("from") == "rules" and row.get("severity") == "warn", row)
 
         # ③ 90 天保留
         folder = os.path.join(root, "state")

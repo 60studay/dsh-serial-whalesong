@@ -174,6 +174,11 @@ def _mark_finish(data, reason, runtime_root=""):
         started = float(data.get("started_at") or 0)
         minutes = round((time.time() - started) / 60.0, 1) if started else 0
         from . import review as review_mod
+        try:   # 14:10：值守结束扫本次区间的事件
+            from . import events as _events
+            _events.window(runtime_root or "", started, data.get("ended_at") or time.time())
+        except Exception:
+            pass
         review_mod.write_review(runtime_root or data.get("_runtime_root") or "",
                                 data.get("scene") or "",
                                 reason=reason,

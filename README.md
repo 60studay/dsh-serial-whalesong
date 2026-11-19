@@ -584,3 +584,24 @@ python selfcheck_watch.py          # 15 项：双开关独立性 / check_source 
 
 个人用、学习用、玩票用，**完全免费，随便用**。
 只有想拿它做商业产品的情况，才需要联系。
+
+## 查询链（P7）：从"出过什么事"到"原始字节"，两条命令
+
+```bash
+# 1) 看最近出过什么事（同类 60 秒合并，带 id 与时间窗）
+python bridge.py events --action list --limit 10
+
+# 2) 拿那条事件的原始字节（事件里自带 raw_from_ms/raw_to_ms，不用手算时间）
+python bridge.py events --action raw --id 3
+```
+
+`events raw` 直接返回：事件本身 + `bytes` / `lines` / `channel` / 原始 `text`（前 200 行）。
+要更长就用它给的时间窗：`serial_raw --channel COM7 --from-ms … --to-ms … --tail 200`。
+
+想看"那段时间每 5 分钟发生了什么"：`python bridge.py segments --channel COM7 --seg-s 300`。
+
+说明：
+- 事件来源有两类：加密段（帧丢失/高频/字段跳变/帧间隔异常/错误词）和 rules 告警（kind = 规则名）。
+- 扫描时机：服务启动补扫最近 24 小时；每次值守结束扫本次区间；也可以手动
+  `python bridge.py events --action scan --channel COM7 --minutes 60`。
+- 同 kind 且窗口完全相同 = 重扫，不重复记；相邻 60 秒内再次发生 = 合并并累加 count。

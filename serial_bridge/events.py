@@ -63,15 +63,26 @@ def append(runtime_root, kind, summary, t0, t1, channel="", extra=None):
     day = _day(t1)
     rows = _read_day(runtime_root, day)
     if rows:
-        last = rows[-1]
-        if (str(last.get("kind")) == kind
-                and t1 - float(last.get("t1") or 0) <= MERGE_S):
-            last["count"] = int(last.get("count") or 1) + 1
-            last["t1"] = round(max(t1, float(last.get("t1") or 0)), 3)
-            last["raw_to_ms"] = int(last["t1"] * 1000)
-            last["summary"] = summary or last.get("summary")
-            _write_day(runtime_root, day, rows)
-            return last
+        # 去重/合并（顺序很重要，踩过两次）：
+        #   窗口完全一样 -> 重扫，直接返回，不动计数
+        #   与那条相邻 <=60 秒 -> 合并 count+1、延长 t1（跨分钟也合并）
+        #   否则 -> 新的一条
+        for row in reversed(rows):
+            if str(row.get("kind")) != kind:
+                continue
+            same_window = (abs(float(row.get("t1") or 0) - t1) < 0.5
+                           and abs(float(row.get("t0") or 0) - t0) < 0.5)
+            if same_window:
+                return row
+            gap = t0 - float(row.get("t1") or 0)
+            if 0 <= gap <= MERGE_S:
+                row["count"] = int(row.get("count") or 1) + 1
+                row["t1"] = round(max(t1, float(row.get("t1") or 0)), 3)
+                row["raw_to_ms"] = int(row["t1"] * 1000)
+                row["summary"] = summary or row.get("summary")
+                _write_day(runtime_root, day, rows)
+                return row
+        last = row if rows else None
     if len(rows) >= DAY_LIMIT:
         # 到上限就不再记；**不写占位行**（否则每次调用都多一条，反而爆得更快）
         return None
@@ -163,3 +174,36 @@ def prune(runtime_root, days_keep=KEEP_DAYS, now=None):
         except OSError:
             continue
     return {"removed": removed}
+
+
+def scan_all(runtime_root, from_ms=0, to_ms=0):
+    """扫描所有 capture 通道（启动时补昨天没扫的、值守结束时扫本次区间）。"""
+    import os as _os
+
+    folder = _os.path.join(str(runtime_root), "capture")
+    if not _os.path.isdir(folder):
+        return {"channels": 0, "added": 0}
+    total = 0
+    channels = 0
+    for name in sorted(_os.listdir(folder)):
+        if not _os.path.isdir(_os.path.join(folder, name)) or name.startswith("_"):
+            continue
+        channels += 1
+        try:
+            total += int(scan(runtime_root, name, from_ms, to_ms).get("added") or 0)
+        except Exception:
+            continue
+    return {"channels": channels, "added": total}
+
+
+def boot(paths):
+    """服务启动时补扫最近 24h（supervisor 一行调用）。"""
+    import time as _t
+    now = int(_t.time() * 1000)
+    return scan_all((paths or {}).get("runtime_root") or "", now - 86400000, now)
+
+
+def window(runtime_root, t0, t1):
+    """值守结束时扫本次区间（guard 一行调用）。"""
+    return scan_all(runtime_root or "", int(float(t0 or 0) * 1000),
+                    int(float(t1 or 0) * 1000))

@@ -526,6 +526,19 @@ class SharedState(object):
         with open(self.alerts_path, "a", encoding="utf-8") as handle:
             handle.write(json.dumps(record, ensure_ascii=False) + "\n")
         self.trim_alerts()
+        # 14:10（对面）：告警也要进事件流 —— 否则"出过事"有两套账
+        try:
+            from . import events as events_mod
+            kind = str(record.get("rule") or "告警")
+            events_mod.append(self.dir, kind,
+                              str(record.get("reason") or record.get("message") or kind),
+                              float(record.get("ts") or _now()),
+                              float(record.get("ts") or _now()),
+                              channel=str(record.get("channel") or ""),
+                              extra={"severity": "warn" if record.get("notify") else "info",
+                                     "from": "rules"})
+        except Exception:
+            pass
         return record
 
     def trim_alerts(self):
