@@ -30,7 +30,7 @@ def _hms(ms):
     return time.strftime("%H:%M:%S", time.localtime(int(ms) / 1000.0))
 
 
-def _trend(values):
+def _trend(values, wrap=None):
     """一串数字 -> "起→止 Δn" 或 "平" / "抖"。
 
     只给三个事实：起、止、是否单调；不做统计学的花样（人看摘要要的是"变没变"）。
@@ -41,7 +41,8 @@ def _trend(values):
     if len(set(nums)) == 1:
         return "平 %s" % (("%g" % nums[0]) if nums[0] != int(nums[0]) else "%d" % nums[0])
     first, last = nums[0], nums[-1]
-    delta = last - first
+    from .fieldview import wrap_delta
+    delta = wrap_delta(first, last, wrap) if wrap else (last - first)
     rising = all(nums[i] <= nums[i + 1] for i in range(len(nums) - 1))
     falling = all(nums[i] >= nums[i + 1] for i in range(len(nums) - 1))
     arrow = "↑" if rising and delta > 0 else ("↓" if falling and delta < 0 else "~")
@@ -133,7 +134,7 @@ def _dense_quota_left(runtime_root, channel, t0_ms, dense_used=0):
         return None
 
 
-def summarize_segment(lines, source="active"):
+def summarize_segment(lines, source="active", wraps=None):
     """把一段的行集合成一行摘要（lines 是 str 列表）。"""
     tags = {}
     texts = {}
@@ -165,9 +166,12 @@ def summarize_segment(lines, source="active"):
                 slot["cols"].append([])
             slot["cols"][index - 1].append(value)
     parts = []
+    wraps = wraps or {}
     for tag in sorted(tags):
         slot = tags[tag]
-        trends = [_trend(col) for col in slot["cols"]]
+        tag_wraps = wraps.get(tag) or wraps.get(tag.lstrip("$")) or {}
+        trends = [_trend(col, tag_wraps.get(index + 1))
+                  for index, col in enumerate(slot["cols"])]
         trends = [item for item in trends if item and not item.startswith("平")][:3]
         if not trends:
             trends = [item for item in (_trend(col) for col in slot["cols"]) if item][:2]
@@ -185,7 +189,25 @@ def summarize_segment(lines, source="active"):
             "text": "；".join(parts)}
 
 
-def build(paths, channel, from_ms=0, to_ms=0, seg_ms=SEG_MS, max_lines=MAX_LINES):
+def wraps_from(frames):
+    """profile frames -> {tag: {index: wrap}}（角度类字段的回绕量）。"""
+    out = {}
+    for frame in frames or []:
+        tag = str((frame.get("match") or {}).get("tag") or "").strip()
+        if not tag:
+            continue
+        mapping = {}
+        for field in frame.get("fields") or []:
+            if field.get("index") is not None and field.get("wrap"):
+                mapping[int(field["index"])] = field["wrap"]
+        if mapping:
+            out[tag] = mapping
+            out[tag.lstrip("$")] = mapping
+    return out
+
+
+def build(paths, channel, from_ms=0, to_ms=0, seg_ms=SEG_MS, max_lines=MAX_LINES,
+          frames=None):
     """按段汇总，返回 {segments[], counts, bytes_estimate}。"""
     from . import capture
 
@@ -222,7 +244,8 @@ def build(paths, channel, from_ms=0, to_ms=0, seg_ms=SEG_MS, max_lines=MAX_LINES
             step = raw_lines / float(max_lines)
             lines = [lines[min(raw_lines - 1, int(i * step))] for i in range(max_lines)]
             sampled = True
-        info = summarize_segment(lines, source=_source_of(slot["sources"]))
+        info = summarize_segment(lines, source=_source_of(slot["sources"]),
+                                 wraps=wraps_from(frames))
         info["t0"] = slot["t0"]
         info["t1"] = slot["t0"] + want
         info["label"] = _hms(slot["t0"])

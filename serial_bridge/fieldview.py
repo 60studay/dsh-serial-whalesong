@@ -27,15 +27,36 @@ def _num(value):
     return ("%.2f" % number).rstrip("0").rstrip(".")
 
 
-def _field_stats(values):
-    """一列的统计：恒定就给"恒 v"，变化给"a→b Δ±d"。"""
+def wrap_delta(prev, cur, wrap=None):
+    """带回绕的差值：yaw 1799 -> -1799 在 wrap=3600 时是 **+2**（不是 -3598）。
+
+    wrap 为空/0 -> 普通减法（没有回绕的设备完全不受影响）。
+    """
+    if not wrap:
+        return cur - prev
+    try:
+        span = abs(float(wrap))
+    except (TypeError, ValueError):
+        return cur - prev
+    if span <= 0:
+        return cur - prev
+    delta = cur - prev
+    if delta > span / 2.0:
+        delta -= span
+    elif delta < -span / 2.0:
+        delta += span
+    return delta
+
+
+def _field_stats(values, wrap=None):
+    """一列的统计：恒定给"恒 v"，变化给"a→b Δ±d"（wrap 字段按回绕修正）。"""
     nums = [v for v in values if v is not None]
     if not nums:
         return None
     first, last = nums[0], nums[-1]
     if max(nums) - min(nums) < 1e-9:
         return "恒%s" % _num(first)
-    delta = last - first
+    delta = wrap_delta(first, last, wrap) if wrap else (last - first)
     return "%s→%s Δ%s%s" % (_num(first), _num(last), "+" if delta > 0 else "", _num(delta))
 
 
@@ -128,7 +149,8 @@ def render(records, frames=None, budget=DEFAULT_BUDGET, text_lines=None):
         tag = str(((frame.get("match") or {}).get("tag")) or "").strip()
         if not tag:
             continue
-        mapping = {int(f.get("index")): str(f.get("name") or ("f%s" % f.get("index")))
+        mapping = {int(f.get("index")): (str(f.get("name") or ("f%s" % f.get("index"))),
+                                         f.get("wrap"))
                    for f in (frame.get("fields") or []) if f.get("index") is not None}
         # 分组键是去掉 $ 的（$P -> P），两种写法都登记，免得字段名对不上
         named[tag] = mapping
@@ -173,10 +195,11 @@ def render(records, frames=None, budget=DEFAULT_BUDGET, text_lines=None):
             values = [_as_number(row[index]) for row in rows]
             if all(v is None for v in values):
                 continue
-            stat = _field_stats(values)
+            label, wrap = names.get(index, ("f%d" % index, None))
+            stat = _field_stats(values, wrap)
             if not stat:
                 continue
-            parts.append("%s %s" % (names.get(index, "f%d" % index), stat))
+            parts.append("%s %s" % (label, stat))
         if not parts:
             continue
         lines.append("$%s ×%d  %s" % (tag, len(rows), "  ".join(parts)))

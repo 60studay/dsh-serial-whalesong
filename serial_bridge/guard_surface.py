@@ -254,7 +254,7 @@ def surface_alive(runtime_root, scene="", probe=True):
     return alive
 
 
-def start_guarded(runtime_root, minutes=None, by="human", scene="", reopen_window=True):
+def start_guarded(runtime_root, minutes=None, by="human", scene="", reopen_window=False):
     """开值守前先确认界面能不能用；起不来就拒绝（用户 15:4x 拍板）。
 
     为什么拒绝：值守的唯一目的是跟人配合，没有界面就没人能下指令、没人能看见状态，
@@ -337,3 +337,17 @@ def _clear_refusal(runtime_root):
         os.remove(_refusal_path(runtime_root))
     except OSError:
         pass
+
+
+def page_scene(runtime_root, scene=""):
+    """页面现在绑的是哪个场景（给"页面是 X 场景，要不要换到 Y"的提示用）。"""
+    try:
+        from . import web_service
+        info = web_service.live_instance({"runtime_root": runtime_root}, scene or "")
+        info = info[0] if isinstance(info, tuple) else info
+        if not info:
+            return {"running": False, "scene": ""}
+        return {"running": True, "scene": str(info.get("scene") or ""),
+                "pid": info.get("pid")}
+    except Exception:
+        return {"running": False, "scene": ""}
