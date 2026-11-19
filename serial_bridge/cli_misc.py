@@ -316,8 +316,16 @@ def cmd_raw(paths, args):
         picked_text = "\n".join(rows[i]["bytes"].decode("utf-8", "replace") for i in indexes)
         why = "、".join("%s %d" % (k, v) for k, v in reasons.items())
         note = "抽帧：共 %d 行，取 %d 行（%s）" % (total, len(indexes), why or "按需")
+    counts = got.get("counts") or {"active": len(got["chunks"]), "passive": 0}
+    passive_note = ""
+    if counts.get("passive"):
+        passive_note = "其中被动（设备自己吐的）%d 段 / %d 字节" % (
+            counts["passive"],
+            sum(int(c.get("passive_bytes") or 0) for c in got["chunks"]
+                if c.get("source") == "passive"))
+        note = (note + "；" + passive_note) if note else passive_note
     return _ok({"channel": channel, "bytes": got["bytes"], "chunks": len(got["chunks"]),
-                "lines": total,
+                "counts": counts, "lines": total,
                 "truncated": got["truncated"], "ts_source": got["ts_source"],
                 "max_error_ms": got["max_error_ms"],
                 **({"sampled": note} if note else {}),

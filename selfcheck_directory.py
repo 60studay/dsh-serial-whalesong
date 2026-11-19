@@ -7,6 +7,7 @@
 ④ 空档桶 source=silence / listen_gap
 ⑤ 桶宽可调（--bucket-s 5 -> 5 秒）
 """
+import io
 import os
 import shutil
 import sys
@@ -70,6 +71,30 @@ def main():
         check("⑤ 桶宽可调", five["bucket_ms"] == 5000, five["bucket_ms"])
         check("⑤ 计数结构在", "bytes" in five["counts"] and "lines" in five["counts"],
               five["counts"])
+
+        # ⑥ 缓存：第一次算完要落盘；第二次查同一区间要命中
+        stats1 = got.get("stats") or {}
+        check("⑥ 第一次算过就写盘", int(stats1.get("written") or 0) > 0, stats1)
+        cachedir = os.path.join(root, "index")
+        check("⑥ 缓存目录建出来", os.path.isdir(cachedir))
+        files = os.listdir(cachedir) if os.path.isdir(cachedir) else []
+        check("⑥ 缓存文件名 <channel>-<date>.jsonl",
+              any(name.startswith("COM7-") and name.endswith(".jsonl") for name in files),
+              files)
+
+        again = directory.build(paths, "COM7", 0, 0, 10000)
+        stats2 = again.get("stats") or {}
+        check("⑥ 第二次命中缓存", int(stats2.get("cached") or 0) > 0, stats2)
+
+        # ⑦ 90 天前的缓存会被清掉
+        import time as _t
+        old_path = os.path.join(cachedir, "COM7-2020-01-01.jsonl")
+        io.open(old_path, "w", encoding="utf-8").write("{}\n")
+        _t_old = _t.time() - 200 * 86400
+        os.utime(old_path, (_t_old, _t_old))
+        pruned = directory.prune_cache(paths, days=90)
+        check("⑦ 过期缓存被清理", pruned.get("removed", 0) >= 1, pruned)
+        check("⑦ 过期文件确实没了", not os.path.isfile(old_path))
     finally:
         shutil.rmtree(root, ignore_errors=True)
 
