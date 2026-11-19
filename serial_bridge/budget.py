@@ -50,34 +50,34 @@ def remaining(runtime_root, session=""):
 def allow(text, runtime_root, session="", file_path="", line_range="", ref=""):
     """按预算决定能不能把正文给 AI。
 
-    返回 {"text": 给 AI 的正文（可能被抽帧）, "note": 说明, "file": 路径, "blocked": bool}
-    · 单次 > CAP_CHARS -> 抽帧（首尾 + 中间少量），并写明省了多少
-    · 会话累计超 20K -> 不再给正文，只给路径 + 行号区间
+    顺序（很重要）：先按单次上限抽帧，再看会话累计 ——
+    否则一次 48k 行的大读会直接撞会话上限、连抽帧样本都不给。
     """
     text = str(text or "")
     data = _load(runtime_root, session)
     used = int(data.get("used") or 0)
-    if used + len(text) > SESSION_CAP:
+
+    note = ""
+    body = text
+    if len(text) > CAP_CHARS:
+        rows = text.splitlines()
+        keep = max(2, CAP_CHARS // 60)
+        head, tail = rows[:keep], rows[-keep:]
+        dropped = max(0, len(rows) - len(head) - len(tail))
+        body = "\n".join(head + ["…（省 %d 行，原文见 %s）" % (dropped, file_path or "文件")] + tail)
+        if len(body) > CAP_CHARS:
+            body = body[:CAP_CHARS]
+        note = ("正文 %d 字符超过单次上限 %d，已抽帧（省 %d 行）"
+                % (len(text), CAP_CHARS, dropped))
+
+    if used + len(body) > SESSION_CAP:
         _save(runtime_root, dict(data, blocked_at=round(time.time(), 3)))
         return {"text": "", "blocked": True, "file": str(file_path or ""),
                 "lines": str(line_range or ""),
                 "note": "本次会话已用 %d/%d 字符，不再给正文；看文件：%s（%s）"
                         % (used, SESSION_CAP, file_path or "?", line_range or "全部"),
                 "ref": str(ref or "")}
-    if len(text) <= CAP_CHARS:
-        _save(runtime_root, dict(data, used=used + len(text)))
-        return {"text": text, "blocked": False, "note": "", "file": str(file_path or "")}
 
-    rows = text.splitlines()
-    keep = max(2, CAP_CHARS // 40)
-    head = rows[:keep]
-    tail = rows[-keep:]
-    body = "\n".join(head + ["…（省 %d 行，原文见 %s）" % (max(0, len(rows) - len(head) - len(tail)),
-                                                    file_path or "文件")] + tail)
-    if len(body) > CAP_CHARS:
-        body = body[:CAP_CHARS]
     _save(runtime_root, dict(data, used=used + len(body)))
     return {"text": body, "blocked": False, "file": str(file_path or ""),
-            "note": "正文 %d 字符超过单次上限 %d，已抽帧（省 %d 行）"
-                    % (len(text), CAP_CHARS, max(0, len(rows) - len(head) - len(tail))),
-            "ref": str(ref or "")}
+            "note": note, "ref": str(ref or "")}

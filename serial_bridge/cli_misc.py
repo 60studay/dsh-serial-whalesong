@@ -305,6 +305,20 @@ def cmd_raw(paths, args):
         picked_text = "\n".join(rows[i]["bytes"].decode("utf-8", "replace") for i in indexes)
         why = "、".join("%s %d" % (k, v) for k, v in reasons.items())
         note = "抽帧：共 %d 行，取 %d 行（%s）" % (total, len(indexes), why or "按需")
+    # B：正文过上下文预算（<=800；超了只给路径）
+    try:
+        from . import budget
+        file_hint = str(got.get("raw_ref") or "") or "capture/%s" % channel
+        allowed = budget.allow(picked_text, paths["runtime_root"], session=str(getattr(args, "session", "") or ("pid-%d" % os.getpid())),
+                               file_path=file_hint, line_range="%d 行" % total)
+        if allowed.get("blocked"):
+            return _ok({"channel": channel, "bytes": got["bytes"], "lines": total,"blocked": True, "file": file_hint, "text": "", "note": allowed["note"],
+                        "hint": ["用 --from-ms/--to-ms 缩小窗口，或看落盘文件"]})
+        picked_text = allowed["text"]
+        if allowed.get("note"):
+            note = (note + "；" + allowed["note"]) if note else allowed["note"]
+    except Exception:
+        pass
     counts = got.get("counts") or {"active": len(got["chunks"]), "passive": 0}
     passive_note = ""
     if counts.get("passive"):

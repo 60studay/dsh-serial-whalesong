@@ -151,6 +151,19 @@ def cmd_info(paths, args):
     })
 
 
+def _budget_gate(paths, args, text, channel=""):
+    """B：把读到的正文压进上下文预算（<=800 字符；超了只给路径+行号）。"""
+    try:
+        from . import budget
+        allowed = budget.allow(text, paths.get("runtime_root") or "",
+                               session=str(getattr(args, "session", "") or ("pid-%d" % os.getpid())),
+                               file_path="logs/%s/log.txt" % (channel or "?"),
+                               line_range="全部")
+        return allowed.get("text", text), allowed.get("blocked"), allowed.get("note", "")
+    except Exception:
+        return text, False, ""
+
+
 def cmd_read(paths, args):
     scene = _scene(paths, args.scene)
     logger = Logger(paths["log_root"], scene.name)
