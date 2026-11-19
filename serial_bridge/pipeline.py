@@ -194,6 +194,16 @@ def _to_processed(payload, paths, scene):
                         "omitted": {"lines": max(0, len(lines) - fields_view.get("frames", 0))}}
     except Exception as exc:
         fields_view = {"parse": "failed", "reason": "字段摘要出错：%r" % (exc,)}
+    # B3：解析失败 -> 按阈值**自动**出问包（"一有懵就扔给 AI"）
+    if str(fields_view.get("parse")) == "failed":
+        try:
+            from . import autoask
+            ask = autoask.maybe_ask(paths, scene, text, profile=None,
+                                    reason=str(fields_view.get("reason") or ""))
+            if ask.get("ref") or ask.get("action") in ("low", "ask", "skip"):
+                view["ask"] = ask
+        except Exception:
+            pass
     raw_ref = ""
     try:
         import os

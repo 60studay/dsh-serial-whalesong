@@ -67,8 +67,15 @@ def append(runtime_root, kind, summary, t0, t1, channel="", extra=None):
         #   窗口完全一样 -> 重扫，直接返回，不动计数
         #   与那条相邻 <=60 秒 -> 合并 count+1、延长 t1（跨分钟也合并）
         #   否则 -> 新的一条
+        origin = str((extra or {}).get("from") or "")
         for row in reversed(rows):
             if str(row.get("kind")) != kind:
+                continue
+            if origin == "segments":
+                # 段扫描：按分钟桶去重（子段 t0 每次重算会抖几秒，按窗口去重挡不住）
+                if (int(float(row.get("t0") or 0) // 60) == int(t0 // 60)
+                        and str(row.get("from") or "") == "segments"):
+                    return row
                 continue
             same_window = (abs(float(row.get("t1") or 0) - t1) < 0.5
                            and abs(float(row.get("t0") or 0) - t0) < 0.5)
@@ -149,7 +156,7 @@ def scan(runtime_root, channel, from_ms=0, to_ms=0, seg_ms=300000):
                 break
         row = append(runtime_root, kind, why, item.get("t0", 0) / 1000.0,
                      item.get("t1", 0) / 1000.0, channel=channel,
-                     extra={"lines": item.get("lines")})
+                     extra={"lines": item.get("lines"), "from": "segments"})
         if row is not None:
             added += 1
     return {"scanned": len(data.get("segments") or []), "added": added}

@@ -92,6 +92,29 @@ def main():
     finally:
         shutil.rmtree(root, ignore_errors=True)
 
+    # ⑦ A1：真实告警入口（SharedState.append_alert）-> 事件窗口 20 秒、severity 分档
+    tmp2 = tempfile.mkdtemp(prefix="p6-alert-")
+    try:
+        from serial_bridge.state import SharedState
+        state = SharedState(tmp2, "S2测试")
+        state.append_alert({"rule": "版本不符", "reason": "规则命中", "notify": True})
+        rows = events.listing(tmp2)
+        alert_rows = [row for row in rows if row.get("from") == "rules"]
+        check("⑦ 告警进了事件流", bool(alert_rows), rows)
+        if alert_rows:
+            one = alert_rows[0]
+            width = float(one["t1"]) - float(one["t0"])
+            check("⑦ 窗口是 ±10 秒（共 20 秒）", abs(width - 20.0) < 0.6, width)
+            check("⑦ kind 是规则名", one["kind"] == "版本不符", one["kind"])
+            check("⑦ notify=true -> severity warn", one["severity"] == "warn", one["severity"])
+        state.append_alert({"rule": "参数错误", "reason": "不通知", "notify": False})
+        rows2 = [row for row in events.listing(tmp2) if row.get("from") == "rules"]
+        check("⑦ notify=false -> severity info",
+              any(row["severity"] == "info" for row in rows2),
+              [row.get("severity") for row in rows2])
+    finally:
+        shutil.rmtree(tmp2, ignore_errors=True)
+
     print("=" * 70)
     print("PASS %d / FAIL %d" % (len(PASS), len(FAIL)))
     for item in FAIL:

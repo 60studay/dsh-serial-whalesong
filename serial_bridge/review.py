@@ -92,6 +92,23 @@ def _facts(runtime_root, scene, data):
     alert_lines, segments = _alert_lines(runtime_root, started)
     facts += alert_lines
     facts.append("值得回看的时间段：%s" % segments)
+    # A2：事件清单前 3 条 —— 和段摘要并排，避免"两套账"
+    try:
+        from . import events as events_mod
+        got = events_mod.listing(runtime_root, float(started or 0), float(ended or 0))
+        if got:
+            shown = []
+            for row in got[:3]:
+                stamp = time.strftime("%H:%M:%S",
+                                      time.localtime(float(row.get("t0") or 0)))
+                shown.append("%s %s×%d" % (stamp, row.get("kind") or "?",
+                                           int(row.get("count") or 1)))
+            facts.append("事件清单前 3 条：%s（共 %d 条；详情 events --action list）"
+                         % ("；".join(shown), len(got)))
+        else:
+            facts.append("事件清单前 3 条：这段没有事件（events --action scan 可补扫）")
+    except Exception:
+        facts.append("事件清单前 3 条：—")
     # 13:05 收口：最值得看的 3 段（带时间窗，能直接喂 serial_raw）
     try:
         best, channel = _best_segments(runtime_root, scene, started, ended)
