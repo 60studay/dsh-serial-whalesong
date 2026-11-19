@@ -217,6 +217,12 @@ def run(runtime_root, now=None):
               "trend": prune_by_age(runtime_root, "trend", cfg["trend_days"], now=now),
               "history": prune_history(runtime_root, cfg["history_days"],
                                        cfg["history_max_mb"], now=now)}
+    # 事件流：保留 90 天
+    try:
+        from . import events as events_mod
+        result["events"] = events_mod.prune(runtime_root)
+    except Exception:
+        result["events"] = {"removed": 0}
     # 目录缓存（顺手清理：90 天前的不再需要）
     try:
         from . import directory

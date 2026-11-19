@@ -49,9 +49,15 @@ def main():
               all(len(segments.render({"segments": [item]})) < 600 for item in got))
 
         # ⑤ 超长段：等距取样而不是切成多段
+        #    （这里临时关掉加密，单独验"取样"这条 —— 否则 5000 行会因高频被判 dense）
         big = "".join("$P,%d,%d\r\n" % (i, i) for i in range(5000))
         capture.record(paths, "COM7", big.encode(), ts=base + 2000)
-        data2 = segments.build(paths, "COM7", 0, 0, 300000, 1000)
+        keep_dense = segments.DENSE_PER_HOUR
+        segments.DENSE_PER_HOUR = 0
+        try:
+            data2 = segments.build(paths, "COM7", 0, 0, 300000, 1000)
+        finally:
+            segments.DENSE_PER_HOUR = keep_dense
         sampled = [item for item in data2["segments"] if item.get("sampled")]
         check("⑤ 超长段被取样", bool(sampled), [i.get("raw_lines") for i in data2["segments"]])
         check("⑤ 取样后仍是一段", all(item["lines"] <= 1000 for item in data2["segments"]),

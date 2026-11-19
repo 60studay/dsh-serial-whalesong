@@ -55,6 +55,51 @@ def _num(text):
         return None
 
 
+
+def _seq_missed(values):
+    """丢了几帧：按"步长相对中位数的倍数"算（兼容 tick 类计数器）。
+
+    · 中位数 <= 100 才算"像计数器/tick"（否则当时间列/随机值，忽略）
+    · 步长 1.5~4 倍中位数 -> 丢 round(step/median)-1 帧
+    · 超过 4 倍 -> 重启/长时间静默/换段，不计（避免把 tick 大跳当丢几千帧）
+    """
+    nums = [int(v) for v in values if v is not None and float(v).is_integer()]
+    if len(nums) < 6:
+        return 0
+    steps = [nums[i + 1] - nums[i] for i in range(len(nums) - 1)]
+    steps = [step for step in steps if step > 0]
+    if len(steps) < 5:
+        return 0
+    ordered = sorted(steps)
+    median = ordered[len(ordered) // 2]
+    if median < 3 or median > 100:
+        # 步长 1~2：高频遥测的抖动和丢帧分不开，宁可不说（免得误报）
+        return 0
+    missed = 0
+    for step in steps:
+        ratio = step / float(median)
+        if 1.5 <= ratio <= 4.0:
+            missed += max(1, int(round(ratio)) - 1)
+    if missed > 0.3 * len(nums):
+        return 0                      # 丢这么多不是"丢帧"，是换段/重启
+    return missed
+
+
+def _interval_anomaly(stamps):
+    """块间隔：中位数与最大值，最大 > 2 倍中位数 -> (median, max) 否则 None。"""
+    if len(stamps) < 10:
+        return None
+    gaps = sorted(stamps[i + 1] - stamps[i] for i in range(len(stamps) - 1))
+    gaps = [gap for gap in gaps if gap > 0]
+    if len(gaps) < 4:
+        return None
+    median = gaps[len(gaps) // 2]
+    worst = gaps[-1]
+    if median and worst > 2 * median:
+        return (median, worst)
+    return None
+
+
 def _dense_reason(info, seconds):
     """这一段为什么值得加密（返回原因串；空串 = 平静）。"""
     reasons = []
@@ -69,6 +114,11 @@ def _dense_reason(info, seconds):
              re.findall(r"[~\u2191\u2193]\s*(-?\d+(?:\.\d+)?)", text)]
     if jumps and max(jumps) > JUMP_ABS:
         reasons.append("字段跳变 %.0f" % max(jumps))
+    if int(info.get("missed") or 0) > 0:
+        reasons.append("帧丢失 %d" % int(info["missed"]))
+    anomaly = info.get("interval") or None
+    if anomaly:
+        reasons.append("帧间隔异常 %dms→%dms" % (int(anomaly[0]), int(anomaly[1])))
     return "；".join(reasons)
 
 
@@ -126,8 +176,13 @@ def summarize_segment(lines, source="active"):
         slot = texts[key]
         sample = slot["sample"] if len(slot["sample"]) <= 40 else slot["sample"][:40] + "…"
         parts.append("text×%d \"%s\"" % (slot["times"], sample))
+    missed = 0
+    for slot in tags.values():
+        if slot["cols"]:
+            missed = max(missed, _seq_missed(slot["cols"][0]))
     return {"lines": len(lines), "errors": errors, "source": source,
-            "tags": tags, "texts": texts, "text": "；".join(parts)}
+            "tags": tags, "texts": texts, "missed": missed,
+            "text": "；".join(parts)}
 
 
 def build(paths, channel, from_ms=0, to_ms=0, seg_ms=SEG_MS, max_lines=MAX_LINES):
@@ -174,6 +229,8 @@ def build(paths, channel, from_ms=0, to_ms=0, seg_ms=SEG_MS, max_lines=MAX_LINES
         info["bytes"] = sum(len((c.get("bytes") or b"")) for c in slot["chunks"])
         info["raw_lines"] = raw_lines
         info["sampled"] = sampled
+        info["interval"] = _interval_anomaly(sorted(int(c.get("ts_ms") or 0)
+                                                   for c in slot["chunks"]))
         # P5：不对劲就加密成 200 行一段（并写明为什么），平静时不加密
         seconds = max(1.0, (info["t1"] - info["t0"]) / 1000.0)
         why = _dense_reason(info, seconds)
