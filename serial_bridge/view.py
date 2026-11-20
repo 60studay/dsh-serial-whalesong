@@ -70,76 +70,103 @@ def _changed(a, b):
     return str(a).strip() != str(b).strip()
 
 
-def sample(rows, must_keep=None, max_chars=800):
-    """块状抽帧。返回 {"text", "omitted_spans", "summary"}。"""
-    blocks = dedup(rows)
-    keep = set(must_keep or [])
-    if rows:
-        keep.add(0)
-        keep.add(len(rows) - 1)
-    for i in range(1, len(rows)):
-        if _changed(rows[i - 1][1], rows[i][1]):
-            keep.add(i)
-    for i, (_ts_value, text) in enumerate(rows):
-        if ERROR_WORDS.search(str(text)):
-            keep.add(i)
-    # 断流（相邻 >3 秒）：前后各留一帧
-    for i in range(1, len(rows)):
-        if rows[i][0] - rows[i - 1][0] > 3000:
-            keep.add(i)
-            keep.add(i - 1)
+def _block_lines(block):
+    return (block["line"], block["line"] + int(block.get("count") or 1) - 1)
 
-    out = []
-    omitted = []
-    index = 0
-    while index < len(blocks):
-        block = blocks[index]
-        first_line = block["line"]
-        last_line = first_line + (block.get("count") or 1) - 1
+
+def _must_keep_blocks(blocks, rows):
+    """必取块：首块 / 末块 / 变化块 / 断流前后 / 含错误词。"""
+    keep = {0, len(blocks) - 1} if blocks else set()
+    for index, block in enumerate(blocks):
+        if ERROR_WORDS.search(str(block.get("text") or "")):
+            keep.add(index)
         if block["kind"] == "repeat":
-            out.append("【重复】%s ×%d（%s~%s，间隔 %dms±%d，%s）" % (
-                block["text"], block["count"], _ts(block["t0"]), _ts(block["t1"]),
-                block["interval_ms"],
-                max(0, int(block["interval_ms"] * 0.05)),
-                block.get("verified") or ""))
-            index += 1
             continue
-        if first_line in keep:
-            out.append("【原始】%s  %s" % (_ts(block["t0"]), block["text"]))
-            index += 1
-            continue
-        # 一段连续省略：向后吞到下一个 keep
-        start_block = index
-        end_block = index
-        while end_block + 1 < len(blocks) and blocks[end_block + 1]["kind"] == "raw" \
-                and blocks[end_block + 1]["line"] not in keep:
-            end_block += 1
-        span = (first_line, blocks[end_block]["line"],
-                blocks[start_block]["t0"], blocks[end_block]["t0"])
-        omitted.append(list(span) + ["%d 行未展开" % (span[1] - span[0] + 1)])
-        out.append("〔省略 %d 行，%s~%s〕" % (span[1] - span[0] + 1,
-                                            _ts(span[2]), _ts(span[3])))
-        index = end_block + 1
+        line = block["line"]
+        if index and _changed(blocks[index - 1].get("text"), block.get("text")):
+            keep.add(index)
+        if 0 < line < len(rows) and rows[line][0] - rows[line - 1][0] > 3000:
+            keep.add(index)
+            keep.add(index - 1)
+    return keep
 
-    text = "\n".join(out)
+
+def _render(block):
+    if block["kind"] == "repeat":
+        return "【重复】%s ×%d（%s~%s，间隔 %dms±%d，%s）" % (
+            block["text"], block["count"], _ts(block["t0"]), _ts(block["t1"]),
+            block["interval_ms"], max(0, int(block["interval_ms"] * 0.05)),
+            block.get("verified") or "")
+    return "【原始】%s  %s" % (_ts(block["t0"]), block["text"])
+
+
+def sample(rows, must_keep=None, max_chars=800):
+    """块状抽帧：返回 {text, blocks, omitted_spans, summary}。
+
+    超预算时**按块取舍**（首末/变化/断流/错误词必留，其余连成一段省略），
+    绝不在半行/半个时间戳处截断。
+    """
+    blocks = dedup(rows)
+    keep = _must_keep_blocks(blocks, rows)
+    keep |= {int(i) for i in (must_keep or []) if 0 <= int(i) < len(blocks)}
+
+    kept_index = sorted(keep)
+    lines = [_render(blocks[i]) for i in kept_index]
+    spans = []
+    # 相邻保留块之间的缺口 -> 一条省略（非空 omitted_spans）
+    for left, right in zip(kept_index, kept_index[1:]):
+        if right - left <= 1:
+            continue
+        dropped = blocks[left + 1:right]
+        first_line, last_line = _block_lines(dropped[0])[0], _block_lines(dropped[-1])[1]
+        spans.append([first_line, last_line, dropped[0]["t0"], dropped[-1]["t0"],
+                      "%d 块未展开" % len(dropped)])
+
+    # 把省略标记插回保留块之间（对面 12:55 ①）
+    composed = []
+    span_index = 0
+    for position, index in enumerate(kept_index):
+        if position:
+            left = kept_index[position - 1]
+            if index - left > 1 and span_index < len(spans):
+                first_line, last_line, t0, t1, reason = spans[span_index]
+                composed.append("〔省略 %s（行 %d~%d），%s~%s〕"
+                                % (reason.replace("未展开", ""), first_line, last_line,
+                                   _ts(t0), _ts(t1)))
+                span_index += 1
+        composed.append(_render(blocks[index]))
+    text = "\n".join(composed)
     if len(text) > max_chars:
-        # 超预算：只留首尾 + 重复块 + 省略标记
-        trimmed = [line for line in out
-                   if line.startswith("【重复】") or line.startswith("〔省略")]
-        if not trimmed:
-            trimmed = out[:3] + out[-2:]
-        text = "\n".join(trimmed)[:max_chars]
-    return {"text": text, "omitted_spans": omitted,
+        # 还是超：只保留首末 + 重复块 + 省略标记（仍然是完整行）
+        keep_small = [i for i in kept_index
+                      if i in (0, len(blocks) - 1) or blocks[i]["kind"] == "repeat"]
+        if not keep_small:
+            keep_small = kept_index[:2] + kept_index[-2:]
+        lines = [_render(blocks[i]) for i in sorted(set(keep_small))]
+        text = "\n".join(lines)[:max_chars]
+        if "\n" in text:
+            text = text[:text.rfind("\n")]        # 砍在行边界，不截半行
+    return {"text": text, "blocks": blocks, "omitted_spans": spans,
             "summary": sticky(blocks, {"rows": len(rows)})}
 
 
-def sticky(blocks, stats):
-    """一行便签：错误数 / 断流 / 抖动 / 覆盖率（<=120 字符）。"""
-    repeats = [b for b in blocks if b["kind"] == "repeat"]
-    raw = [b for b in blocks if b["kind"] == "raw"]
-    errors = sum(1 for b in blocks if b["kind"] == "raw" and ERROR_WORDS.search(b["text"]))
-    covered = sum(b.get("count") or 1 for b in repeats) + len(raw)
+def sticky(blocks, stats=None):
+    """一行便签：错误数 / 重复块 / 覆盖帧数（<=120 字符）。
+
+    兼容两种入参：blocks 列表，或 sample() 的返回字典。
+    """
+    if isinstance(blocks, dict):
+        if blocks.get("summary"):
+            return str(blocks["summary"])[:120]
+        stats = stats or {"rows": len(blocks.get("blocks") or [])}
+        blocks = blocks.get("blocks") or []
+    blocks = list(blocks or [])
+    repeats = [b for b in blocks if b.get("kind") == "repeat"]
+    raw = [b for b in blocks if b.get("kind") == "raw"]
+    errors = sum(1 for b in blocks
+                 if b.get("kind") == "raw" and ERROR_WORDS.search(str(b.get("text") or "")))
+    covered = sum(int(b.get("count") or 1) for b in repeats) + len(raw)
     total = int((stats or {}).get("rows") or covered or 1)
-    line = "错误 %d；重复块 %d（共 %d 帧）；覆盖 %d/%d" % (
-        errors, len(repeats), sum(b.get("count") or 1 for b in repeats), covered, total)
-    return line[:120]
+    return ("错误 %d；重复块 %d（共 %d 帧）；覆盖 %d/%d"
+            % (errors, len(repeats), sum(int(b.get("count") or 1) for b in repeats),
+               covered, total))[:120]
