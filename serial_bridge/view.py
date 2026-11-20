@@ -182,8 +182,9 @@ def _summary(blocks, rows, shown, kept_blocks):
     repeats = [b for b in blocks if b["kind"] == "repeat"]
     errors = sum(1 for b in blocks
                  if b["kind"] == "raw" and ERROR_WORDS.search(str(b.get("text") or "")))
-    return ("显示 %d 行 / 共 %d 行；错误 %d；重复块 %d（共 %d 帧）"
-            % (shown, len(rows), errors, len(repeats),
+    omitted = max(0, len(rows) - shown)
+    return ("原始 %d 行 + %d 行省略 / 共 %d 行；错误 %d；重复块 %d（共 %d 帧）"
+            % (shown, omitted, len(rows), errors, len(repeats),
                sum(int(b.get("count") or 1) for b in repeats)))[:120]
 
 

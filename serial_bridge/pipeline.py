@@ -181,6 +181,21 @@ def _to_processed(payload, paths, scene):
     # 20:35 第 1 件：**先解析再压**。有 confirmed profile 就走字段摘要，
     # 解析失败写明 parse=failed + 原因，并保留"抽行"作为回退（不假装成功）。
     fields_view = {"parse": "no-profile", "reason": "没有已确认的 profile"}
+    # 收尾①（对面 13:50）：processed 视图走新压缩层（view.py），不再走旧的 window 路径
+    try:
+        from . import view as view_mod
+        span = max(1.0, float(len(text) or 1))
+        step = int(max(1, budget / max(1, len(rows))))
+        stamped = [(int(i * step * 1000), r.get("raw") or "") for i, r in enumerate(rows)]
+        sampled = view_mod.sample(stamped, max_chars=max(200, min(800, budget)))
+        if sampled.get("text"):
+            view = {"text": sampled["text"], "mode": "view",
+                    "lossy": True, "overflow": "",
+                    "omitted": {"blocks": len(sampled.get("omitted_spans") or []),
+                                "summary": sampled.get("summary") or ""},
+                    "omitted_spans": sampled.get("omitted_spans") or []}
+    except Exception:
+        pass
     try:
         from . import profile as profile_mod
         scene_dir = profile_mod.scene_dir(paths, scene)
