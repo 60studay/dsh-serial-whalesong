@@ -191,8 +191,9 @@ def _to_processed(payload, paths, scene):
         if sampled.get("text"):
             view = {"text": sampled["text"], "mode": "view",
                     "lossy": True, "overflow": "",
-                    "omitted": {"blocks": len(sampled.get("omitted_spans") or []),
-                                "summary": sampled.get("summary") or ""},
+                    # 15:40 ③：状态行只留块数；便签挪到 sticky 字段（页面那行不再被撑长）
+                    "omitted": {"blocks": len(sampled.get("omitted_spans") or [])},
+                    "sticky": sampled.get("summary") or "",
                     "omitted_spans": sampled.get("omitted_spans") or []}
     except Exception:
         pass

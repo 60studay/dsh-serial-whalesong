@@ -41,9 +41,11 @@ def cmd_raw(paths, args):
     # 历史窗口：按**整段平均**速率再判一次（尾部 2 秒口径会把高速旧窗算成低速）
     try:
         from . import rate as _rate
-        _lps, _bps = _rate.samples_from(got.get("chunks") or [], window_s=10 ** 6)
-        if _lps > _rate.ENTER_LPS or _bps > _rate.ENTER_BPS:
-            read_mode = "processed"
+        span_ms = max(0, int(to_ms or 0) - int(from_ms or 0))
+        if span_ms >= 300000:
+            _lps, _bps = _rate.samples_from(got.get("chunks") or [], window_s=10 ** 6)
+            if _lps > _rate.ENTER_LPS or _bps > _rate.ENTER_BPS:
+                read_mode = "processed"
     except Exception:
         pass
     if str(getattr(args, "format", "text")) == "json":
@@ -73,13 +75,23 @@ def cmd_raw(paths, args):
         from . import view as view_mod
         over = len(picked_text) > 800
         if read_mode == "processed":
-            step = max(1.0, float(1000 if not rows else max(1, len(text) // max(1, total)) / 1000.0))
+            # ① 对面 15:40：时间必须取**真实行时间**（行自带 ts_ms），
+            #    没有才退回按窗口均摊（并把这个事实写进 note）
             stamped = []
-            base_ts = min((int(c.get("ts_ms") or 0) for c in got["chunks"]), default=0)
-            span = max(1, len(rows))
-            per = max(1.0, float(step * 1000))
+            real_time = 0
+            base_ms = min((int(c.get("ts_ms") or 0) for c in got["chunks"]), default=0)
+            end_ms = max((int(c.get("ts_ms") or 0) for c in got["chunks"]), default=base_ms)
+            span_ms = max(1, end_ms - base_ms)
             for index, row in enumerate(rows):
-                stamped.append((int(base_ts + index * per), row["bytes"].decode("utf-8", "replace")))
+                ts = int(row.get("ts_ms") or row.get("ts") or 0)
+                if ts:
+                    real_time += 1
+                else:
+                    ts = int(base_ms + span_ms * (index / float(max(1, len(rows)))))
+                stamped.append((ts, row["bytes"].decode("utf-8", "replace")))
+            if real_time:
+                note = (note + "；" if note else "") + "时间取真实行时间（%d/%d 行有）" % (
+                    real_time, len(rows))
             sampled = view_mod.sample(stamped, max_chars=800)
             picked_text = sampled.get("text") or picked_text
             omitted_spans = sampled.get("omitted_spans") or []
