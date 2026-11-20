@@ -25,4 +25,16 @@ class ListenMixin(object):
                                                              scene=self.scene.name)}
             except Exception as exc:
                 return {"ok": False, "error": {"message": str(exc)}}
-        return {"ok": True, "listen": listener.status(root)}
+        state = listener.status(root)
+        # 15:10：旧进程死了且开关是开的 -> 当前进程接管（不等用户点）
+        if (state.get("stale") or not state.get("active")) and state.get("enabled"):
+            try:
+                scene = self.scene
+                device = (self.current_device() or {}).get("device") or ""
+                if device:
+                    state = listener.start(self.paths, dict(scene.cfg) if scene else {},
+                                           device, scene=self.scene.name, force=True)
+                    state["healed"] = True
+            except Exception:
+                pass
+        return {"ok": True, "listen": state}

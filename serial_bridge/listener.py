@@ -73,6 +73,20 @@ def enabled(paths):
 
 def status(runtime_root):
     data = _read_state(runtime_root)
+    # 对面 15:10：状态里记的 pid 已经死了 -> 这份状态是尸检报告，不能当真
+    pid = int(data.get("pid") or 0)
+    stale = bool(pid) and not _pid_alive(pid)
+    if stale:
+        data["stale"] = True
+        data["active"] = False
+        data["line"] = "上次监听已随旧页面进程退出（pid %d 不在了）" % pid
+        _write_state(runtime_root, dict(data, active=False, pid=0, paused=False,
+                                        enabled=bool(data.get("enabled"))))
+        try:
+            release_pause(runtime_root)
+        except Exception:
+            pass
+        return dict(data, paused=False)
     paused = os.path.isfile(_pause_path(runtime_root))
     data["paused"] = paused
     data["enabled"] = data.get("enabled", False)
