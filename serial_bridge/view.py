@@ -100,54 +100,91 @@ def _render(block):
     return "【原始】%s  %s" % (_ts(block["t0"]), block["text"])
 
 
+def _compose(blocks, keep_index, rows):
+    """按保留块拼输出，缺口插〔省略〕；返回 (text, omitted_spans, shown_lines)。"""
+    keep_index = sorted(keep_index)
+    lines = []
+    spans = []
+    shown = 0
+    for position, index in enumerate(keep_index):
+        if position:
+            left = keep_index[position - 1]
+            if index - left > 1:
+                dropped = blocks[left + 1:index]
+                first_line = blocks[left + 1]["line"]
+                last_line = blocks[index - 1]["line"] + int(
+                    blocks[index - 1].get("count") or 1) - 1
+                lines.append("〔省略 %d 块（行 %d~%d），%s~%s〕"
+                             % (len(dropped), first_line, last_line,
+                                _ts(dropped[0]["t0"]), _ts(dropped[-1]["t0"])))
+                spans.append([first_line, last_line, dropped[0]["t0"],
+                              dropped[-1]["t0"], "%d 块未展开" % len(dropped)])
+        block = blocks[index]
+        lines.append(_render(block))
+        shown += int(block.get("count") or 1)
+    return "\n".join(lines), spans, shown
+
+
 def sample(rows, must_keep=None, max_chars=800):
     """块状抽帧：返回 {text, blocks, omitted_spans, summary}。
 
-    超预算时**按块取舍**（首末/变化/断流/错误词必留，其余连成一段省略），
-    绝不在半行/半个时间戳处截断。
+    · 必取：首块 / 末块 / 变化块 / 断流前后 / 含错误词块
+    · 超预算：**等间隔抽稀保留集合**（不是"只留首末"），保证至少 5 行；
+      缺口写〔省略〕并进 omitted_spans；永不截半行
     """
     blocks = dedup(rows)
+    if not blocks:
+        return {"text": "", "blocks": [], "omitted_spans": [], "summary": ""}
+
     keep = _must_keep_blocks(blocks, rows)
-    keep |= {int(i) for i in (must_keep or []) if 0 <= int(i) < len(blocks)}
-
-    kept_index = sorted(keep)
-    lines = [_render(blocks[i]) for i in kept_index]
-    spans = []
-    # 相邻保留块之间的缺口 -> 一条省略（非空 omitted_spans）
-    for left, right in zip(kept_index, kept_index[1:]):
-        if right - left <= 1:
+    for item in (must_keep or []):
+        try:
+            position = int(item)
+        except (TypeError, ValueError):
             continue
-        dropped = blocks[left + 1:right]
-        first_line, last_line = _block_lines(dropped[0])[0], _block_lines(dropped[-1])[1]
-        spans.append([first_line, last_line, dropped[0]["t0"], dropped[-1]["t0"],
-                      "%d 块未展开" % len(dropped)])
+        if 0 <= position < len(blocks):
+            keep.add(position)
+        elif 0 <= position < len(rows):
+            keep.add(min(len(blocks) - 1, position))
+    keep = sorted(keep) or [0]
 
-    # 把省略标记插回保留块之间（对面 12:55 ①）
-    composed = []
-    span_index = 0
-    for position, index in enumerate(kept_index):
-        if position:
-            left = kept_index[position - 1]
-            if index - left > 1 and span_index < len(spans):
-                first_line, last_line, t0, t1, reason = spans[span_index]
-                composed.append("〔省略 %s（行 %d~%d），%s~%s〕"
-                                % (reason.replace("未展开", ""), first_line, last_line,
-                                   _ts(t0), _ts(t1)))
-                span_index += 1
-        composed.append(_render(blocks[index]))
-    text = "\n".join(composed)
-    if len(text) > max_chars:
-        # 还是超：只保留首末 + 重复块 + 省略标记（仍然是完整行）
-        keep_small = [i for i in kept_index
-                      if i in (0, len(blocks) - 1) or blocks[i]["kind"] == "repeat"]
-        if not keep_small:
-            keep_small = kept_index[:2] + kept_index[-2:]
-        lines = [_render(blocks[i]) for i in sorted(set(keep_small))]
-        text = "\n".join(lines)[:max_chars]
-        if "\n" in text:
-            text = text[:text.rfind("\n")]        # 砍在行边界，不截半行
+    text, spans, shown = _compose(blocks, keep, rows)
+    if len(text) <= max_chars:
+        summary = _summary(blocks, rows, shown, len(keep))
+        return {"text": text, "blocks": blocks, "omitted_spans": spans,
+                "summary": summary}
+
+    # 仍超：按等间隔抽稀（每 k 个保留块留 1），并保证至少 5 行
+    total = len(keep)
+    k = 1
+    while k < total:
+        thinned = keep[::k] if k == 1 else keep[::k]
+        if keep[-1] not in thinned:
+            thinned = thinned + [keep[-1]]
+        if 0 not in thinned:
+            thinned = [0] + thinned
+        text, spans, shown = _compose(blocks, sorted(set(thinned)), rows)
+        if len(text) <= max_chars and len(text.splitlines()) >= 5:
+            summary = _summary(blocks, rows, shown, len(set(thinned)))
+            return {"text": text, "blocks": blocks, "omitted_spans": spans,
+                    "summary": summary}
+        k += 1
+
+    # 极端情况（单块就超）：按行边界截断，但保证不截半行
+    text, spans, shown = _compose(blocks, sorted(set(keep))[:5], rows)
+    if len(text) > max_chars and "\n" in text:
+        text = text[:text.rfind("\n")]
     return {"text": text, "blocks": blocks, "omitted_spans": spans,
-            "summary": sticky(blocks, {"rows": len(rows)})}
+            "summary": _summary(blocks, rows, shown, 5)}
+
+
+def _summary(blocks, rows, shown, kept_blocks):
+    repeats = [b for b in blocks if b["kind"] == "repeat"]
+    errors = sum(1 for b in blocks
+                 if b["kind"] == "raw" and ERROR_WORDS.search(str(b.get("text") or "")))
+    return ("显示 %d 行 / 共 %d 行；错误 %d；重复块 %d（共 %d 帧）"
+            % (shown, len(rows), errors, len(repeats),
+               sum(int(b.get("count") or 1) for b in repeats)))[:120]
 
 
 def sticky(blocks, stats=None):
