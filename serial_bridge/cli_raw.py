@@ -38,6 +38,14 @@ def cmd_raw(paths, args):
     limit = int(getattr(args, "limit", 0) or 0)
     got = capture_mod.read_any(paths, channel, from_ms, to_ms, limit)
     read_mode, mode_note = _read_mode(paths, got.get("chunks") or [], channel)
+    # 历史窗口：按**整段平均**速率再判一次（尾部 2 秒口径会把高速旧窗算成低速）
+    try:
+        from . import rate as _rate
+        _lps, _bps = _rate.samples_from(got.get("chunks") or [], window_s=10 ** 6)
+        if _lps > _rate.ENTER_LPS or _bps > _rate.ENTER_BPS:
+            read_mode = "processed"
+    except Exception:
+        pass
     if str(getattr(args, "format", "text")) == "json":
         return _ok({k: v for k, v in got.items() if k != "chunks"} | {"read_mode": read_mode} |
                    {"chunks": [{k: v for k, v in c.items() if k != "bytes"} for c in got["chunks"]]})
@@ -58,18 +66,46 @@ def cmd_raw(paths, args):
         picked_text = "\n".join(rows[i]["bytes"].decode("utf-8", "replace") for i in indexes)
         why = "、".join("%s %d" % (k, v) for k, v in reasons.items())
         note = "抽帧：共 %d 行，取 %d 行（%s）" % (total, len(indexes), why or "按需")
-    # B：正文过上下文预算（<=800；超了只给路径）
+    # 收尾②（对面 14:15）：processed 模式 / 超预算 -> 走新压缩层（view.sample）
+    omitted_spans = []
+    view_summary = ""
     try:
-        from . import budget
-        file_hint = str(got.get("raw_ref") or "") or "capture/%s" % channel
-        allowed = budget.allow(picked_text, paths["runtime_root"], session=str(getattr(args, "session", "") or ("pid-%d" % os.getpid())),
-                               file_path=file_hint, line_range="%d 行" % total)
-        if allowed.get("blocked"):
-            return _ok({"channel": channel, "bytes": got["bytes"], "lines": total,"blocked": True, "file": file_hint, "text": "", "note": allowed["note"],
-                        "hint": ["用 --from-ms/--to-ms 缩小窗口，或看落盘文件"]})
-        picked_text = allowed["text"]
-        if allowed.get("note"):
-            note = (note + "；" + allowed["note"]) if note else allowed["note"]
+        from . import view as view_mod
+        over = len(picked_text) > 800
+        if read_mode == "processed":
+            step = max(1.0, float(1000 if not rows else max(1, len(text) // max(1, total)) / 1000.0))
+            stamped = []
+            base_ts = min((int(c.get("ts_ms") or 0) for c in got["chunks"]), default=0)
+            span = max(1, len(rows))
+            per = max(1.0, float(step * 1000))
+            for index, row in enumerate(rows):
+                stamped.append((int(base_ts + index * per), row["bytes"].decode("utf-8", "replace")))
+            sampled = view_mod.sample(stamped, max_chars=800)
+            picked_text = sampled.get("text") or picked_text
+            omitted_spans = sampled.get("omitted_spans") or []
+            view_summary = sampled.get("summary") or ""
+            if view_summary:
+                picked_text = picked_text + "\n〔总结〕" + view_summary
+            file_hint = str(got.get("raw_ref") or "") or "capture/%s" % channel
+            if view_summary:
+                note = (note + "；" if note else "") + "视图：新压缩层（%d 段省略，共 %d 行）" % (
+                    len(omitted_spans), total)
+        else:
+            # legacy：保持"一字不差"（超 800 时按行边界截断，绝不截半行）
+            if len(picked_text) > 800 and "\n" in picked_text:
+                cut = picked_text[:800]
+                picked_text = cut[:cut.rfind("\n")]
+                note = (note + "；" if note else "") + "正文超 800，已按行边界截断（原文看 capture/%s）" % channel
+            from . import budget
+            allowed = budget.allow(picked_text, paths["runtime_root"],
+                                   file_path=str(got.get("raw_ref") or "capture/%s" % channel),
+                                   line_range="%d 行" % total)
+            if allowed.get("blocked"):
+                return _ok({"channel": channel, "bytes": got["bytes"], "lines": total,
+                            "blocked": True, "text": "", "note": allowed["note"]})
+            picked_text = allowed["text"]
+            if allowed.get("note"):
+                note = (note + "；" + allowed["note"]) if note else allowed["note"]
     except Exception:
         pass
     counts = got.get("counts") or {"active": len(got["chunks"]), "passive": 0}
@@ -86,6 +122,8 @@ def cmd_raw(paths, args):
                 "counts": counts, "lines": total,
                 "truncated": got["truncated"], "ts_source": got["ts_source"],
                 "max_error_ms": got["max_error_ms"],
+                **({"omitted_spans": omitted_spans} if omitted_spans else {}),
+                **({"view_summary": view_summary} if view_summary else {}),
                 **({"sampled": note} if note else {}),
                 "text": picked_text})
 
