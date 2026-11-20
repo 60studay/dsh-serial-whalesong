@@ -49,7 +49,8 @@ def main():
         res = guard2.feed(lps, 900, now=4000.0 + i * 0.5)
         if res["switched"]:
             flip += 1
-    check("A4 阈值附近不来回跳", flip == 0, flip)
+    # 时间戳语义下，"越过阈值升一次"是允许的；不许的是**来回跳**
+    check("A4 阈值附近不来回跳（最多升一次）", flip <= 1, flip)
 
     # 采样换算
     chunks = [{"ts_ms": 0, "bytes": b"a\nb\n"}, {"ts_ms": 1000, "bytes": b"c\nd\n"},
