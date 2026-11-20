@@ -90,9 +90,14 @@ def status(runtime_root):
     paused = os.path.isfile(_pause_path(runtime_root))
     data["paused"] = paused
     data["enabled"] = data.get("enabled", False)
-    data["line"] = ("监听中（%.1f 秒前开始）" % (time.time() - float(data.get("since") or time.time()))
-                    if data.get("active") and not paused else
-                    ("已暂停（有人在用口）" if paused else "未监听"))
+    if data.get("active") and not paused:
+        if int(data.get("frames") or 0) == 0:
+            data["line"] = "监听中（无数据）"        # 16:25 ④：静默设备要把这句话说清楚
+        else:
+            data["line"] = "监听中（%.1f 秒前开始）" % (
+                time.time() - float(data.get("since") or time.time()))
+    else:
+        data["line"] = "已暂停（有人在用口）" if paused else "未监听"
     return data
 
 

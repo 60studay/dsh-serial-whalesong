@@ -73,59 +73,34 @@ class RateGuard:
         return {"mode": self.mode, "switched": bool(note), "note": note}
 
 def samples_from(chunks, window_s=2.0):
-    """从 chunks（[{ts_ms, bytes}]）算 (行/秒, 字节/秒)，滑动窗口用最近 window_s。"""
+    """算 (行/秒, 字节/秒)。
+
+    对面 16:25：**分子与分母必须同源**。
+    以前分母固定 window_s（2 秒），而 chunk 稀疏时（每 15 秒才一块）
+    整块字节 / 2 秒会虚高几十倍 -> 低速数据被误判成 processed。
+    现在：span = 选中块首 ts 到末 ts（下限 0.5 秒），
+         窗口用"真实跨度"截取，分母也用真实跨度。
+    """
     if not chunks:
         return 0.0, 0.0
-    stamps = [int(chunk.get("ts_ms") or 0) for chunk in chunks]
-    newest = max(stamps)
-    lo = newest - int(window_s * 1000)
-    picked = [chunk for chunk in chunks if int(chunk.get("ts_ms") or 0) >= lo]
-    if not picked:
+
+    def _ts(chunk):
+        return int(chunk.get("ts_ms") or 0)
+
+    stamps = [_ts(chunk) for chunk in chunks if _ts(chunk)]
+    if not stamps:
         return 0.0, 0.0
-    span = max(0.5, (newest - min(int(c.get("ts_ms") or 0) for c in picked)) / 1000.0)
-    total_bytes = sum(len(c.get("bytes") or b"") for c in picked)
+    newest, oldest = max(stamps), min(stamps)
+    lo = newest - int(float(window_s) * 1000)
+    picked = [chunk for chunk in chunks if _ts(chunk) >= lo] if window_s else list(chunks)
+    if not picked:
+        picked = list(chunks)
+    picked_stamps = [_ts(chunk) for chunk in picked if _ts(chunk)]
+    first, last = min(picked_stamps), max(picked_stamps)
+    span = max(0.5, (last - first) / 1000.0)
+    total_bytes = sum(len(chunk.get("bytes") or b"") for chunk in picked)
     lines = 0
     for chunk in picked:
         data = chunk.get("bytes") or b""
         lines += data.count(b"\n")
     return lines / span, total_bytes / span
-
-
-def mode_note(result):
-    return str((result or {}).get("note") or "")
-
-
-def load_guard(runtime_root, state_file="read-rate.json"):
-    """从 state/read-rate.json 恢复 RateGuard（跨进程连续判断）。"""
-    import io as _io, json as _json, os as _os
-
-    path = _os.path.join(str(runtime_root or "."), "state", state_file)
-    data = {}
-    try:
-        with _io.open(path, encoding="utf-8") as handle:
-            data = _json.load(handle) or {}
-    except (OSError, ValueError):
-        data = {}
-    guard = RateGuard(mode=str(data.get("mode") or "legacy"))
-    guard._since = float(data.get("since") or 0)
-    guard._pending = str(data.get("pending") or "")
-    guard.last_high_at = float(data.get("last_high_at") or 0)
-    guard.last_low_at = float(data.get("last_low_at") or 0)
-    guard.last_seen_at = float(data.get("last_seen_at") or 0)
-    return guard, path
-
-
-def save_guard(guard, path):
-    import io as _io, json as _json, os as _os
-
-    try:
-        _os.makedirs(_os.path.dirname(path), exist_ok=True)
-        with _io.open(path, "w", encoding="utf-8", newline="\n") as handle:
-            _json.dump({"mode": guard.mode, "since": guard._since,
-                        "pending": guard._pending,
-                        "last_high_at": round(guard.last_high_at, 3),
-                        "last_low_at": round(guard.last_low_at, 3),
-                        "last_seen_at": round(guard.last_seen_at, 3)},
-                       handle, ensure_ascii=False)
-    except OSError:
-        pass

@@ -120,6 +120,13 @@ def cmd_raw(paths, args):
                 note = (note + "；" + allowed["note"]) if note else allowed["note"]
     except Exception:
         pass
+    # 16:25 ②：所有路径最后再兜一次 —— 正文一律 <=800，且只截在行边界
+    if len(picked_text) > 800:
+        cut = picked_text[:800]
+        if "\n" in cut:
+            cut = cut[:cut.rfind("\n")]
+        picked_text = cut
+        note = (note + "；" if note else "") + "正文超 800，已按行边界截断"
     counts = got.get("counts") or {"active": len(got["chunks"]), "passive": 0}
     passive_note = ""
     if counts.get("passive"):
