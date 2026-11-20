@@ -187,7 +187,8 @@ def _to_processed(payload, paths, scene):
         span = max(1.0, float(len(text) or 1))
         step = int(max(1, budget / max(1, len(rows))))
         stamped = [(int(i * step * 1000), r.get("raw") or "") for i, r in enumerate(rows)]
-        sampled = view_mod.sample(stamped, max_chars=max(200, min(800, budget)))
+        sampled = view_mod.sample(stamped, must_keep=[0, max(0, len(stamped) - 1)],
+                                  max_chars=max(200, min(800, budget)))
         if sampled.get("text"):
             view = {"text": sampled["text"], "mode": "view",
                     "lossy": True, "overflow": "",
@@ -195,8 +196,9 @@ def _to_processed(payload, paths, scene):
                     "omitted": {"blocks": len(sampled.get("omitted_spans") or [])},
                     "sticky": sampled.get("summary") or "",
                     "omitted_spans": sampled.get("omitted_spans") or []}
-    except Exception:
-        pass
+    except Exception as exc:      # 不静默：把原因写进 view.note（16:50 ②）
+        view["note"] = "新压缩层不可用：%s: %s，已回落旧视图" % (
+            type(exc).__name__, str(exc)[:80])
     try:
         from . import profile as profile_mod
         scene_dir = profile_mod.scene_dir(paths, scene)

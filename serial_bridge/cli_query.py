@@ -498,6 +498,18 @@ def _probe_owner(scene):
             return {"owner": "free", "device": device, "detail": "%s 空闲" % device}
         except BridgeError as exc:
             if exc.kind == "port_busy":
+                # 16:50：如果是**我们自己的监听**占着口，那不是"别的程序"
+                try:
+                    from . import listener
+                    state = listener.status(
+                        (scene.paths or {}).get("runtime_root", "")
+                        if hasattr(scene, "paths") else "")
+                except Exception:
+                    state = {}
+                if state.get("active") or state.get("paused"):
+                    return {"owner": "self", "device": device,
+                            "detail": "插件自己的监听占着口（读取时会自动让口）",
+                            "pid": state.get("pid")}
                 return {"owner": "other", "device": device,
                         "detail": "被其他程序占用（串口助手 / 别的脚本）",
                         "process_name": "未知（Windows 不提供占用进程名）"}
