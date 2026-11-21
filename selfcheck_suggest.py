@@ -64,9 +64,8 @@ def main():
 
         # ② 不确认不落盘
         profile_path = os.path.join(scene, "profile.json")
-        profile = {"frames": [{"match": {"tag": "E"}, "fields": [
-            {"index": 1, "name": "state"}, {"index": 2, "name": "x"},
-            {"index": 3, "name": "y"}]}]}
+        profile = {"frames": [{"match": {"tag": "$P"}, "fields": [
+            {"index": 1, "name": "x"}, {"index": 2, "name": "y"}]}]}
         with open(profile_path, "w", encoding="utf-8") as handle:
             json.dump(profile, handle, ensure_ascii=False)
         before = os.path.getsize(profile_path)
@@ -77,14 +76,63 @@ def main():
         got = suggest.apply(profile_path, rows, decided_by="human", evidence="用户确认")
         saved = json.load(open(profile_path, encoding="utf-8"))
         fields = {field["name"]: field for field in saved["frames"][0]["fields"]}
-        check("③ 落盘改了 state/y",
-              fields["state"].get("type") == "state" and fields["y"].get("type") == "position",
-              (fields.get("state", {}).get("type"), fields.get("y", {}).get("type")))
-        prov = fields["state"].get("provenance") or {}
+        check("③ 落盘改了 x/y",
+              fields["x"].get("type") == "position" and fields["y"].get("type") == "position",
+              (fields.get("x", {}).get("type"), fields.get("y", {}).get("type")))
+        prov = fields["x"].get("provenance") or {}
         check("③ provenance 有 decided_by", prov.get("decided_by") == "human", prov)
         check("③ provenance 有 evidence 与行号",
               "protocol.md:" in str(prov.get("evidence")), prov.get("evidence"))
-        check("③ apply 返回改了 3 条", got["changed"] >= 2, got)
+        check("③ apply 改了 2 条", got["changed"] == 2, got)
+
+        # ⑥ 位置对位：draft 的 f1/f2/f3 + 建议 -> changed=3 且改名
+        draft = os.path.join(scene, "profile-draft.json")
+        with open(draft, "w", encoding="utf-8") as handle:
+            json.dump({"frames": [{"match": {"tag": "$P"},
+                                   "fields": [{"index": 1, "name": "f1"},
+                                              {"index": 2, "name": "f2"},
+                                              {"index": 3, "name": "f3"}]}]},
+                      handle, ensure_ascii=False)
+        got6 = suggest.apply(draft, [row for row in rows if row.get("tag") == "$P"],
+                             decided_by="tester", evidence="位置对位")
+        fields6 = json.load(open(draft, encoding="utf-8"))["frames"][0]["fields"]
+        check("⑥ 位置对位 changed=3", got6["changed"] == 3, got6["changed"])
+        check("⑥ 字段名改成 x/y/th",
+              [field["name"] for field in fields6] == ["x", "y", "th"],
+              [field["name"] for field in fields6])
+        check("⑥ 类型正确且带 provenance",
+              fields6[0]["type"] == "position" and
+              (fields6[0].get("provenance") or {}).get("decided_by") == "tester", fields6[0])
+
+        # ⑦ 显式 mapping：把建议顺序对到命名不同的字段
+        mapped = os.path.join(scene, "profile-mapped.json")
+        with open(mapped, "w", encoding="utf-8") as handle:
+            json.dump({"frames": [{"match": {"tag": "$P"},
+                                   "fields": [{"index": 1, "name": "aa"},
+                                              {"index": 2, "name": "bb"}]}]},
+                      handle, ensure_ascii=False)
+        got7 = suggest.apply(mapped, [row for row in rows if row.get("tag") == "$P"],
+                             decided_by="tester", evidence="mapping",
+                             mapping={"aa": 2, "bb": 3})
+        fields7 = json.load(open(mapped, encoding="utf-8"))["frames"][0]["fields"]
+        check("⑦ mapping 生效", got7["changed"] == 2 and
+              [field["type"] for field in fields7] == ["position", "angle"],
+              [field["type"] for field in fields7])
+
+        # ⑧ 对不上且没 mapping -> 报错并列出帧内字段
+        bad_path = os.path.join(scene, "profile-bad.json")
+        with open(bad_path, "w", encoding="utf-8") as handle:
+            json.dump({"frames": [{"match": {"tag": "$ZZZ"},
+                                   "fields": [{"index": 1, "name": "aa"}]}]},
+                      handle, ensure_ascii=False)
+        bad8 = None
+        try:
+            suggest.apply(bad_path, [row for row in rows if row.get("tag") == "$P"],
+                          decided_by="tester", evidence="对不上")
+        except Exception as exc:
+            bad8 = str(exc)
+        check("⑧ 对不上要报错并列出字段",
+              bool(bad8) and "对不上号" in bad8 and "frame_fields" in bad8, (bad8 or "")[:80])
 
         # ④ 建议错了能看出是哪一行
         listed = suggest.report(rows)

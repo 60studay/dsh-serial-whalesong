@@ -140,6 +140,10 @@ def suggest_from_protocol(protocol_text):
             fields = [name for name in _placeholders(line)]
             if not fields:
                 continue
+        tag = ""
+        money = re.search(r"\$([A-Za-z][A-Za-z0-9]?)", line)
+        if money:
+            tag = "$" + money.group(1)
         for name in fields:
             low = name.lower()
             if low in CHANNEL_WORDS or low.startswith("s") and low[1:].isdigit():
@@ -147,7 +151,7 @@ def suggest_from_protocol(protocol_text):
             type_name = _field_by_name(name)
             if not type_name:
                 continue
-            out.append({"field": name, "suggest_type": type_name,
+            out.append({"field": name, "tag": tag, "suggest_type": type_name,
                         "why": "上报帧里的字段「%s」" % name,
                         "source": "protocol.md:%d" % number,
                         "confidence": 0.8, "line": line[:120]})
@@ -185,19 +189,58 @@ def suggest_for_fields(protocol_text, fields):
     return out
 
 
-def apply(profile_path, suggestions, decided_by="ai", evidence=""):
-    """**确认后**才落盘：把 type 写进 profile 的字段，并记 provenance。"""
+def apply(profile_path, suggestions, decided_by="ai", evidence="", mapping=None):
+    """确认后落盘：按 tag + 帧内位置对位，改 type、把 f1 改成 x、记 provenance。
+
+    mapping: 可选 {"x": 1, "y": 2, "th": 3}（字段名/建议名 -> 帧内第几个字段，1 起）
+    """
     with io.open(profile_path, encoding="utf-8-sig") as handle:
         profile = json.load(handle) or {}
-    chosen = {row["field"]: row for row in suggestions or []}
+
+    by_tag = {}
+    for row in suggestions or []:
+        by_tag.setdefault(str(row.get("tag") or ""), []).append(row)
+
     changed = 0
+    unmatched = []
     for frame in profile.get("frames") or []:
-        for field in frame.get("fields") or []:
-            name = str(field.get("name") or "")
-            if name not in chosen:
+        match = frame.get("match") or {}
+        tag = str(match.get("tag") or "")
+        rows = by_tag.get(tag) or []
+        fields = frame.get("fields") or []
+        names = [str(field.get("name") or "") for field in fields]
+        if not rows:
+            # 该帧没有任何建议对得上：把帧 tag 与字段名报出来，便于调用方补 mapping
+            if by_tag:
+                unmatched.append({"tag": tag, "field": "",
+                                  "frame_fields": names,
+                                  "hint": "没有任何建议的 tag 与本帧一致（本帧 tag=%s）" % tag})
+            continue
+        for index, field in enumerate(fields):
+            row = None
+            if mapping:
+                wanted = mapping.get(str(field.get("name")))
+                if not wanted:
+                    for candidate in rows:
+                        if str(candidate.get("field")) == str(field.get("name")):
+                            row = candidate
+                            break
+                if wanted:
+                    position = int(wanted) - 1
+                    if 0 <= position < len(rows):
+                        row = rows[position]
+            else:
+                for candidate in rows:
+                    if str(candidate.get("field")) == str(field.get("name")):
+                        row = candidate
+                        break
+                if row is None and index < len(rows) and names[index].startswith("f"):
+                    row = rows[index]        # 按帧内位置对位（draft 的 f1/f2/f3）
+            if row is None:
                 continue
-            row = chosen[name]
             field["type"] = row["suggest_type"]
+            if str(field.get("name") or "").startswith("f"):
+                field["name"] = str(row["field"])
             field["provenance"] = {
                 "decided_by": str(decided_by),
                 "evidence": str(row.get("source") or "") + " " + str(row.get("why") or ""),
@@ -205,10 +248,19 @@ def apply(profile_path, suggestions, decided_by="ai", evidence=""):
                 "sample": str(row.get("line") or "")[:120],
             }
             changed += 1
+        used = {str(field.get("name")) for field in fields}
+        for row in rows:
+            if str(row.get("field")) not in used:
+                unmatched.append({"tag": tag, "field": row.get("field"),
+                                  "frame_fields": names,
+                                  "hint": "该帧里没有对应字段，请给 mapping"})
+
     if changed:
         with io.open(profile_path, "w", encoding="utf-8", newline="\n") as handle:
             json.dump(profile, handle, ensure_ascii=False, indent=2)
-    return {"changed": changed, "path": str(profile_path)}
+    if not changed and suggestions:
+        raise ValueError("建议对不上号：%s" % json.dumps(unmatched[:3], ensure_ascii=False))
+    return {"changed": changed, "unmatched": unmatched, "path": str(profile_path)}
 
 
 def report(suggestions):
