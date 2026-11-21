@@ -170,7 +170,9 @@ def summarize_segment(lines, source="active", wraps=None):
     for tag in sorted(tags):
         slot = tags[tag]
         tag_wraps = wraps.get(tag) or wraps.get(tag.lstrip("$")) or {}
-        trends = [_trend(col, tag_wraps.get(index + 1))
+        # N1（对面 11:40）：段摘要也用抖动指标（抖 X~Y（来回 N 次，σ Z）/ 单调 a↑b）
+        from .fieldview import _field_stats as _fs
+        trends = [_fs(col, tag_wraps.get(index + 1))
                   for index, col in enumerate(slot["cols"])]
         trends = [item for item in trends if item and not item.startswith("平")][:3]
         if not trends:

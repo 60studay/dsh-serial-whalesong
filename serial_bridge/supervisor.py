@@ -36,7 +36,6 @@ from .ports import resolve_port, scan_ports, guess_port
 
 DEFAULT_PORT = 8898   # 兜底：网页服务的默认口；**8899 是 DSH 自己的**，别用它
 
-
 from .config import load_scene
 from .web.status import StatusMixin
 from .web.rules import RulesMixin
@@ -104,7 +103,6 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
                                            "%s.web.json" % _safe_name(scene_name))
         self._page = _load_page()
 
-
     # ── config与端口 ──────────────────────────────────────────────────────────
     def effective_cfg(self):
         cfg = dict(self.scene.cfg)
@@ -124,7 +122,6 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
         if self.override_baud:
             cfg["baud"] = self.override_baud
         return cfg
-
 
     def guard_action(self, action, minutes=5, via="", session=""):
         """值守开关（页面按钮走这里）。人点的，一律 by=human。
@@ -163,7 +160,6 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
             resolved["note"] = (resolved.get("note") or "") +                 ("；之前的 %s 已不可用，已改回按位置解析" % stale)
         return resolved
 
-
     # ── 串口占用生命周期（与控制权解耦）────────────────────────────────────
     #
     # 关键设计：**控制权决定谁有权发命令，占用决定谁持有句柄**，两者分开。
@@ -191,7 +187,6 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
             url = None
         self._daemon_cache = (now, url)
         return url
-
 
     def _proxy_send_to_daemon(self, command, mode, actor, source):
         """管家在跑就让它发；返回 None 表示"没管家，走原来的路"。"""
@@ -222,7 +217,6 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
             "elapsed_ms": int(payload.get("elapsed_ms") or 0),
             "note": "经由管家（常驻连接）",
         }
-
 
     def _sync_autosend_hold(self, enabled):
         """轻模式定时发送期间把串口**一直握着**（1.8 的尾巴）。
@@ -355,7 +349,6 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
                 self.autosend_stats["last_error"] = str(exc)
                 self.shutdown_event.wait(0.5)
 
-
     def _existing_instance(self):
         """检测同一场景是否已有网页实例在跑（避免两个进程抢串口）。"""
         try:
@@ -375,7 +368,6 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
             pass
         return ""
 
-
     def _write_instance(self, url):
         try:
             os.makedirs(os.path.dirname(self._instance_file), exist_ok=True)
@@ -385,13 +377,11 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
         except OSError:
             pass
 
-
     def _clear_instance(self):
         try:
             os.remove(self._instance_file)
         except OSError:
             pass
-
 
     def _heartbeat_loop(self):
         """每 2 秒声明"有人在看着这一局"；顺手跑 guard.tick() 与保留策略清理。"""
@@ -400,15 +390,10 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
             try:
                 self.state.heartbeat("web")
                 retention.tick(self.paths, self.logger, tick_n)   # 0=启动，之后每 720 tick
-                if tick_n == 0:      # 有 extra_polls 的场景，页面起来就补采
-                    try:
-                        from . import polls as _polls
-                        _polls.boot(self.paths, self.scene.name,
-                                    (self.current_device() or {}).get("device") or "")
-                    except Exception:
-                        pass
-                if tick_n == 0:      # 14:10 启动补扫最近 24h 的事件
-                    __import__("serial_bridge.events", fromlist=["boot"]).boot(self.paths)
+                if tick_n == 0:      # 启动一次性：补扫事件 + 按配置起补采
+                    __import__("serial_bridge.boot", fromlist=["once"]).once(
+                        self.paths, self.scene.name,
+                        (self.current_device() or {}).get("device") or "")
             except Exception:
                 pass
             if tick_n % 3 == 0:
@@ -419,7 +404,6 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
                     pass
             self.shutdown_event.wait(2.0)
 
-
     def _shutdown_worker(self):
         time.sleep(0.15)  # 让 /shutdown 的响应先写完
         self.loop.stop()
@@ -428,7 +412,6 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
                 self.httpd.shutdown()
             except Exception:
                 pass
-
 
     # ── 看客心跳：判断"浏览器窗口还在不在" ──────────────────────────────────
     # 网页每 5 秒 ping 一次；**关窗口时还会补一个 /bye**（beacon，立即生效）。
@@ -628,8 +611,6 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
                 pass
         return 0
 
-
-
     def static_stamp(self):
         """静态文件（index.html / app.js / app.css）的 mtime 指纹。
 
@@ -653,7 +634,6 @@ def sys_flush():
     except Exception:
         pass
 
-
 def _load_page():
     path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                         "web", "index.html")
@@ -663,7 +643,6 @@ def _load_page():
     except OSError:
         return "<!doctype html><meta charset='utf-8'><h3>web/index.html 缺失</h3>"
 
-
 _ASSET_TYPES = {
     ".css": "text/css; charset=utf-8",
     ".js": "application/javascript; charset=utf-8",
@@ -672,7 +651,6 @@ _ASSET_TYPES = {
     # 否则 @font-face 静默回落到系统字体，看起来"改了但没变"。
     ".woff2": "font/woff2",
 }
-
 
 def _load_asset(name):
     """读 web/ 下的静态文件（app.css / app.js / js/*.js / fonts/*.woff2 / brand.png）。
@@ -700,7 +678,6 @@ def _load_asset(name):
             return handle.read(), content_type
     except OSError:
         return None
-
 
 def run_web(paths, scene_name, port, mode, open_browser):
     server = WebServer(paths, scene_name, port, mode)
