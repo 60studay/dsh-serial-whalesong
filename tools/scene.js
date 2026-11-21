@@ -15,14 +15,13 @@ export function register(ctx) {
   register({
     name: 'serial_scene_create',
     description:
-      'Create a scene config from what the user just told you (name, baud, how to find the port), ' +
-      'and optionally record two kinds of knowledge at the same time:\n' +
-      '  1. prompt — a short scene prompt (5 sections: 这是什么 / 关键字段 / 常见坑 / 怎么问 / 不要做什么); ' +
-      'written to prompt.md, read back later through serial_info as prompt_text.\n' +
-      '  2. extra_polls — config-driven extra polling for dimensions the main stream lacks ' +
-      '(e.g. per-wheel counters): an array of {command, every_ms, parse:{type:"regex",pattern,fields}}. ' +
-      'Parsing rules live in the config; the plugin has no device commands hardcoded.\n' +
-      'Use it when a conversation pins down a device, so the knowledge is kept and the scene is enabled next time.',
+      'Create a scene config from what the user just told you (name, baud, port match), ' +
+      'and optionally record two kinds of knowledge at once:\n' +
+      '  1. prompt: short scene prompt (5 sections 这是什么/关键字段/常见坑/怎么问/不要做什么), ' +
+      'written to prompt.md and read back via serial_info as prompt_text.\n' +
+      '  2. extra_polls: config-driven polling for dimensions the main stream lacks ' +
+      '(e.g. per-wheel counters). Parsing rules live in config; no device commands are hardcoded.\n' +
+      'Use it when a conversation pins down a device so the knowledge is kept.',
     parameters: {
       name: { type: 'string', required: true, description: 'Scene name, e.g. "车底盘".' },
       baud: { type: 'integer', required: true, description: 'Baud rate, e.g. 115200.' },
@@ -37,24 +36,8 @@ export function register(ctx) {
       },
       extra_polls: {
         type: 'array',
-        description: 'Extra polling entries: [{command, every_ms, parse:{type:"regex", pattern, fields}}]. ' +
-          'every_ms is clamped to 100..5000 (default 300).',
-        items: {
-          type: 'object',
-          properties: {
-            command: { type: 'string' },
-            every_ms: { type: 'integer' },
-            parse: {
-              type: 'object',
-              properties: {
-                type: { type: 'string' },
-                pattern: { type: 'string' },
-                fields: { type: 'array', items: { type: 'string' } },
-              },
-            },
-          },
-          required: ['command'],
-        },
+        description: 'Extra polling: [{command, every_ms, parse:{type,pattern,fields}}]; every_ms 100..5000 (default 300).',
+        items: { type: 'object', additionalProperties: true },
       },
       overwrite: { type: 'boolean', description: 'Replace an existing scene of the same name (refused for bundled samples).' },
       force_sample: { type: 'boolean', description: 'Also allow replacing a bundled sample scene.' },
