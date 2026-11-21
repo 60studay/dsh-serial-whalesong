@@ -49,15 +49,41 @@ def wrap_delta(prev, cur, wrap=None):
 
 
 def _field_stats(values, wrap=None):
-    """一列的统计：恒定给"恒 v"，变化给"a→b Δ±d"（wrap 字段按回绕修正）。"""
-    nums = [v for v in values if v is not None]
+    """一列的统计：单调给"单调 a→b"，抖动给"抖 min~max（来回 N 次，σ X）"。
+
+    对面 10:10 ④：只说"首→末"会把人骗了 —— 来回抖 37 次和单调上升
+    末值可能一样，但含义完全不同。
+    """
+    import math
+
+    nums = [float(v) for v in values if v is not None]
     if not nums:
         return None
     first, last = nums[0], nums[-1]
-    if max(nums) - min(nums) < 1e-9:
+    low, high = min(nums), max(nums)
+    if high - low < 1e-9:
         return "恒%s" % _num(first)
-    delta = wrap_delta(first, last, wrap) if wrap else (last - first)
-    return "%s→%s Δ%s%s" % (_num(first), _num(last), "+" if delta > 0 else "", _num(delta))
+    mean = sum(nums) / len(nums)
+    var = sum((value - mean) ** 2 for value in nums) / len(nums)
+    sigma = math.sqrt(var)
+    # 过零次数：相对均值上下穿越算一次"来回"
+    crossings = 0
+    side = 0
+    for value in nums:
+        now_side = 1 if value > mean else (-1 if value < mean else 0)
+        if now_side and side and now_side != side:
+            crossings += 1
+        if now_side:
+            side = now_side
+    rising = all(nums[i] <= nums[i + 1] for i in range(len(nums) - 1))
+    falling = all(nums[i] >= nums[i + 1] for i in range(len(nums) - 1))
+    if rising or falling:        # 单调优先：严格上升也会"过一次均值"，不能算抖
+        delta = wrap_delta(first, last, wrap) if wrap else (last - first)
+        arrow = "↑" if delta > 0 else ("↓" if delta < 0 else "→")
+        return "单调 %s%s%s" % (_num(first), arrow, _num(last))
+    return "抖 %s~%s（来回 %d 次，σ %s）" % (
+        _num(low), _num(high), crossings,
+        ("%.1f" % sigma).rstrip("0").rstrip("."))
 
 
 def split_fields(line):

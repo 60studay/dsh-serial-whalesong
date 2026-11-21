@@ -41,10 +41,9 @@ def main():
         text = got.get("response") or ""
         check("① pending_lines=1", view.get("pending_lines") == 1, view.get("pending_lines"))
         # 残行 "$M,-1,15,-1" 若被当完整帧，v 会变成 -1329→-1（假突变）
-        check("① v 末值是 -1300 不是 -1", "v -1329→-1300" in text, text)
-
-        # ② 完整样本结果不变
-        got2 = pipeline.decorate({"scene": "D2b场", "port": "COM9", "response": full,
+        # 10:10：抖动指标把"首→末"改成"单调 a→b"或"抖 min~max"，断言改成看趋势
+        check("① v 末值是 -1300 不是 -1", "-1300" in text and "-1 恒" not in text, text)
+        got2 = pipeline.decorate({"scene": "D2b场", "port": "COM7", "response": full,
                                   "bytes": len(full)}, paths, "D2b场")
         view2 = got2.get("view") or {}
         check("② 完整样本 pending=0", view2.get("pending_lines") == 0, view2.get("pending_lines"))
