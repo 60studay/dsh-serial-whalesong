@@ -49,7 +49,13 @@ def cmd_raw(paths, args):
     except Exception:
         pass
     if str(getattr(args, "format", "text")) == "json":
+        try:
+            from . import bounds as _bounds_json
+            _scope_json = _bounds_json.describe(paths, str(getattr(args, "scene", "") or ""))
+        except Exception:
+            _scope_json = {}
         return _ok({k: v for k, v in got.items() if k != "chunks"} | {"read_mode": read_mode} |
+                   ({k: _scope_json[k] for k in ("includes", "excludes") if _scope_json.get(k)}) |
                    {"chunks": [{k: v for k, v in c.items() if k != "bytes"} for c in got["chunks"]]})
     text = "".join(c["bytes"].decode("utf-8", "replace") for c in got["chunks"])
     rows = raw_view.lines_of(got["chunks"])
@@ -135,12 +141,19 @@ def cmd_raw(paths, args):
             sum(int(c.get("passive_bytes") or 0) for c in got["chunks"]
                 if c.get("source") == "passive"))
         note = (note + "；" + passive_note) if note else passive_note
+    try:
+        from . import bounds as _bounds
+        _scope = _bounds.describe(paths, str(getattr(args, "scene", "") or ""))
+    except Exception:
+        _scope = {}
     return _ok({"channel": channel, "read_mode": read_mode,
                 **({"mode_note": mode_note} if mode_note else {}),
                 "bytes": got["bytes"], "chunks": len(got["chunks"]),
                 "counts": counts, "lines": total,
                 "truncated": got["truncated"], "ts_source": got["ts_source"],
                 "max_error_ms": got["max_error_ms"],
+                **({"includes": _scope.get("includes"),
+                    "excludes": _scope.get("excludes")} if _scope else {}),
                 **({"omitted_spans": omitted_spans} if omitted_spans else {}),
                 **({"view_summary": view_summary} if view_summary else {}),
                 **({"sampled": note} if note else {}),

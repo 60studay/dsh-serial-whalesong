@@ -164,6 +164,14 @@ def _render_fields(active, lines, budget):
             "total_rows": result.get("total_rows", len(lines))}
 
 
+def _bounds_now(paths, scene):
+    try:
+        from . import bounds
+        return bounds.describe(paths, scene)
+    except Exception:
+        return {}
+
+
 def _to_processed(payload, paths, scene):
     """processed：把 response/response_hex 换成 ≤600 字符的窗口视图。
 
@@ -204,6 +212,8 @@ def _to_processed(payload, paths, scene):
                     # 15:40 ③：状态行只留块数；便签挪到 sticky 字段（页面那行不再被撑长）
                     "omitted": {"blocks": len(sampled.get("omitted_spans") or [])},
                     "sticky": sampled.get("summary") or "",
+                    "includes": _bounds_now(paths, scene).get("includes"),
+                    "excludes": _bounds_now(paths, scene).get("excludes"),
                     "omitted_spans": sampled.get("omitted_spans") or []}
     except Exception as exc:      # 不静默：把原因写进 view.note（16:50 ②）
         view["note"] = "新压缩层不可用：%s: %s，已回落旧视图" % (

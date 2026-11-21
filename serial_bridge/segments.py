@@ -282,7 +282,15 @@ def build(paths, channel, from_ms=0, to_ms=0, seg_ms=SEG_MS, max_lines=MAX_LINES
             info["why"] = why
         out.append(info)
     total_bytes = sum(item["bytes"] for item in out)
+    try:
+        from . import bounds as _bounds
+        _scope = _bounds.describe({"runtime_root": str(paths.get("runtime_root") or "")},
+                                  "")
+    except Exception:
+        _scope = {}
     return {"channel": channel, "seg_ms": want, "segments": out,
+            **({"includes": _scope.get("includes"),
+                "excludes": _scope.get("excludes")} if _scope else {}),
             "counts": {"segments": len(out),
                        "lines": sum(item["lines"] for item in out),
                        "errors": sum(item["errors"] for item in out),
