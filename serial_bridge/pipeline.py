@@ -134,7 +134,7 @@ def _rows_from_text(text, channel=""):
     lines, tail = split_complete(joined)
     if key and tail:
         _TAILS[key] = tail[-_TAIL_MAX:]      # 留给下一批拼接
-    rows = [{"raw": line.encode("utf-8")} for line in lines]
+    rows = [{"raw": line} for line in lines]
     return rows, (1 if tail else 0)
 
 
@@ -184,9 +184,18 @@ def _to_processed(payload, paths, scene):
     # 收尾①（对面 13:50）：processed 视图走新压缩层（view.py），不再走旧的 window 路径
     try:
         from . import view as view_mod
-        span = max(1.0, float(len(text) or 1))
-        step = int(max(1, budget / max(1, len(rows))))
-        stamped = [(int(i * step * 1000), r.get("raw") or "") for i, r in enumerate(rows)]
+        # ② 时间用真实接收时间（ts_from/ts_to），没有就用当前时间；绝不从 0 开始编号
+        now_ms = int(__import__("time").time() * 1000)
+        first_ms = int(payload.get("ts_from") or 0) or now_ms
+        last_ms = int(payload.get("ts_to") or 0) or first_ms
+        count = max(1, len(rows))
+        if last_ms <= first_ms:
+            # 单条回包：所有行用同一时刻（真实收货时间）
+            stamps = [first_ms] * count
+        else:
+            step_ms = max(1, (last_ms - first_ms) // count)
+            stamps = [first_ms + i * step_ms for i in range(count)]
+        stamped = [(stamps[i], r.get("raw") or "") for i, r in enumerate(rows)]
         sampled = view_mod.sample(stamped, must_keep=[0, max(0, len(stamped) - 1)],
                                   max_chars=max(200, min(800, budget)))
         if sampled.get("text"):
