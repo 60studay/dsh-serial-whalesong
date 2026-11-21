@@ -108,45 +108,62 @@ def _save_state(paths, model, state):
 
 
 def next_window(paths, model="default"):
-    """下一次读多久（含 1/10 探索）。"""
+    """下一次读多久（只读，不改学习状态）。"""
     state = _load_state(paths, model)
     window = float(state.get("window_s") or WIN_DEFAULT)
-    state["n"] = int(state.get("n") or 0) + 1
-    if state["n"] % EXPLORE_EVERY == 0:
-        window = window * 2 if random.random() < 0.5 else window / 2
-    window = max(WIN_MIN, min(WIN_MAX, window))
-    state["window_s"] = window
-    _save_state(paths, model, state)
-    return round(window, 2)
+    return round(max(WIN_MIN, min(WIN_MAX, window)), 2)
 
 
 def record(paths, model, verdict, expanded=False, chars=0, calls=1, elapsed_ms=0,
            watched=False):
-    """记一次读数结果：更新 t + 写 calib.jsonl；watch 命中前**不进学习**。"""
+    """记一次读数结果：更新 t + 写 calib.jsonl。
+
+    · 每第 10 次**强制探索**（t*2 或 t/2），返回 explore=True 并写进 calib
+    · 其余：够用 -> 压小（t<=0.8 时只 ×0.95）；不够用 -> ×1.3
+    · 连续 5 次 bad -> 重置 5s
+    · 盯值命中前（watched=True）不进学习
+    """
     if watched:
-        return {"skipped": "盯值命中前豁免（不进学习）"}
+        return {"window_s": next_window(paths, model), "verdict": str(verdict),
+                "explore": False, "note": "盯值命中前豁免（不进学习）"}
     state = _load_state(paths, model)
     window = float(state.get("window_s") or WIN_DEFAULT)
-    enough = (str(verdict).lower() not in ("bad", "fail")) and not expanded
-    if enough:
-        window *= SHRINK
-        state["bad_run"] = 0
+    state["n"] = int(state.get("n") or 0) + 1
+
+    explore = state["n"] % EXPLORE_EVERY == 0
+    note = ""
+    if explore:
+        window = window * 2 if random.random() < 0.5 else window / 2
+        note = "探索（第 %d 次）" % state["n"]
     else:
-        window *= EXPAND
-        state["bad_run"] = int(state.get("bad_run") or 0) + 1
-    if state.get("bad_run", 0) >= DRIFT_BAD:
-        window = WIN_DEFAULT
-        state["bad_run"] = 0
+        enough = (str(verdict).lower() not in ("bad", "fail")) and not expanded
+        if enough:
+            factor = 0.95 if window <= 0.8 else SHRINK      # ② 贴近下限要减速
+            window *= factor
+            state["bad_run"] = 0
+            note = "够用 -> ×%.2f" % factor
+        else:
+            window *= EXPAND
+            state["bad_run"] = int(state.get("bad_run") or 0) + 1
+            note = "不够用 -> ×%.2f" % EXPAND
+        if state.get("bad_run", 0) >= DRIFT_BAD:
+            window = WIN_DEFAULT
+            state["bad_run"] = 0
+            note = "连续 %d 次 bad，重置 %ss" % (DRIFT_BAD, WIN_DEFAULT)
+
     state["window_s"] = max(WIN_MIN, min(WIN_MAX, round(window, 2)))
     _save_state(paths, model, state)
-    row = {"ts": round(time.time(), 3), "model": model, "window_s": round(window, 2),
-           "expanded": bool(expanded), "chars": int(chars), "calls": int(calls),
+
+    row = {"ts": round(time.time(), 3), "model": model, "window_s": state["window_s"],
+           "expanded": bool(expanded), "explore": bool(explore),
+           "chars": int(chars), "calls": int(calls),
            "elapsed_ms": int(elapsed_ms), "verdict": str(verdict)}
     path = _calib_path(paths)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with io.open(path, "a", encoding="utf-8", newline="\n") as handle:
         handle.write(json.dumps(row, ensure_ascii=False) + "\n")
-    return {"window_s": state["window_s"], "enough": enough}
+    return {"window_s": state["window_s"], "verdict": str(verdict),
+            "explore": bool(explore), "note": note}
 
 
 def report(paths, model=""):
@@ -177,5 +194,13 @@ def report(paths, model=""):
     table = [{"window_s": key, "n": cell["n"], "enough_rate": round(cell["ok"] / cell["n"], 3)}
              for key, cell in sorted(buckets.items())]
     feasible = next((row["window_s"] for row in table if row["enough_rate"] >= ENOUGH_RATE), None)
-    note = "" if len(rows) >= 30 else "样本不足（%d 条，至少 30）" % len(rows)
+    if len(rows) < 30:
+        note = "样本不足（%d 条，至少 30）" % len(rows)
+    elif feasible is not None and float(feasible) <= WIN_MIN:
+        note = ("结论落在下限：样本里没有'不够用'的证据，但也不代表 0.5 秒真的够用 —— "
+                "建议补 0.3/0.5 两档的对照样本")
+    elif feasible is not None and float(feasible) <= 0.8:
+        note = "已接近下限，建议人工确认"
+    else:
+        note = ""
     return {"rows": len(rows), "table": table, "feasible_s": feasible, "note": note}
