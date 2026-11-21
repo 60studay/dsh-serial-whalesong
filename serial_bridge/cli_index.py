@@ -12,6 +12,8 @@ def add_index_parser(sub):
     node.add_argument("--tag", default="")
     node.add_argument("--summary", default="")
     node.add_argument("--limit", type=int, default=50)
+    node.add_argument("--from-ms", dest="from_ms", type=int, default=0)
+    node.add_argument("--to-ms", dest="to_ms", type=int, default=0)
     node.add_argument("--with-fields", dest="with_fields", action="store_true")
     return node
 
@@ -27,7 +29,11 @@ def cmd_index(paths, args):
         try:
             data = index.fetch(paths, int(getattr(args, "chunk", 0) or 0))
         except ValueError as exc:
-            return cli_base._ok({"ok": False, "error": str(exc)})
+            # 校验失败必须让**外层** ok=false，否则调用方以为成功了
+            from .errors import BridgeError
+            return cli_base._fail(BridgeError(
+                "index_mismatch", str(exc),
+                hint=["索引坏了：index --action build 重建一次"]))
         return cli_base._ok({"chunk": int(getattr(args, "chunk", 0) or 0),
                              "bytes": len(data),
                              "head": data[:80].decode("utf-8", "replace")})
@@ -39,4 +45,6 @@ def cmd_index(paths, args):
         paths, kind=str(getattr(args, "kind", "chunks")),
         channel=str(getattr(args, "channel", "") or ""),
         tag=str(getattr(args, "tag", "") or ""),
+        from_ms=int(getattr(args, "from_ms", 0) or 0),
+        to_ms=int(getattr(args, "to_ms", 0) or 0),
         limit=int(getattr(args, "limit", 50) or 50))})

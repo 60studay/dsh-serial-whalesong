@@ -112,23 +112,33 @@ def _load_idx(idx_path):
     return rows
 
 
-def _span_at(rows, offset):
-    """二分：offset 落在哪条 idx 记录里（没有就返回 (0, 0)）。"""
+def _span_at(rows, offset, size=1):
+    """二分：块 [offset, offset+size) 覆盖的 idx 记录 -> (首条 ts, 末条 ts)。
+
+    对面 01:55 ②：以前 ts_to 直接等于 ts_from，一个块只记了一个点，
+    按时间查会整块查不到；现在取覆盖范围内的首末两条记录。
+    """
     if not rows:
         return 0, 0
+    end_off = offset + max(1, size)
     lo, hi = 0, len(rows) - 1
-    found = None
+    first = None
     while lo <= hi:
         mid = (lo + hi) // 2
-        start, size, stamp = rows[mid]
-        if offset < start:
-            hi = mid - 1
-        elif offset >= start + max(1, size):
+        rec_start, rec_size, stamp = rows[mid]
+        if rec_start + max(1, rec_size) <= offset:
             lo = mid + 1
+        elif rec_start >= end_off:
+            hi = mid - 1
         else:
-            found = stamp
-            break
-    return (found, found) if found else (0, 0)
+            first = mid
+            hi = mid - 1
+    if first is None:
+        return 0, 0
+    last = first
+    while last + 1 < len(rows) and rows[last + 1][0] < end_off:
+        last += 1
+    return rows[first][2], rows[last][2]
 
 
 def build(paths, channel="", with_fields=False, block=BLOCK):
@@ -154,7 +164,7 @@ def build(paths, channel="", with_fields=False, block=BLOCK):
                 data = handle.read(block)
                 if not data:
                     break
-                ts_from, ts_to = _span_at(idx_rows, offset)
+                ts_from, ts_to = _span_at(idx_rows, offset, len(data))
                 conn.execute(
                     "INSERT INTO chunks(channel, day, file, offset, size, ts_from, ts_to,"
                     " lines, bytes, head_sha16) VALUES(?,?,?,?,?,?,?,?,?,?)",
@@ -205,6 +215,12 @@ def query(paths, kind="chunks", channel="", from_ms=0, to_ms=0, tag="", limit=50
         if channel:
             sql += " AND channel = ?"
             args.append(channel)
+        if from_ms:
+            sql += " AND (ts_to = 0 OR ts_to >= ?)"
+            args.append(int(from_ms))
+        if to_ms:
+            sql += " AND (ts_from = 0 OR ts_from <= ?)"
+            args.append(int(to_ms))
         sql += " ORDER BY id LIMIT ?"
         args.append(int(limit))
         rows = conn.execute(sql, args).fetchall()
