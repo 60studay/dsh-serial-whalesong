@@ -52,50 +52,119 @@ def sha16(data):
     return hashlib.sha256(data).hexdigest()[:16]
 
 
-def _signal_files(paths, channel):
-    """找到该通道的原始信号文件（capture 落盘）。"""
+def channels(paths):
+    """capture/ 下有哪些通道目录（真机布局是 capture/<通道>/<日期>.raw）。"""
     root = str(paths.get("runtime_root") or ".")
+    base = os.path.join(root, "capture")
     out = []
-    for base in (os.path.join(root, "capture"), os.path.join(root, "raw")):
-        if not os.path.isdir(base):
-            continue
+    if os.path.isdir(base):
         for name in sorted(os.listdir(base)):
-            if channel and channel not in name:
-                continue
-            full = os.path.join(base, name)
-            if os.path.isfile(full) and not name.endswith((".jsonl", ".json", ".meta")):
-                out.append(full)
+            if os.path.isdir(os.path.join(base, name)):
+                out.append(name)
     return out
 
 
+def _signal_files(paths, channel):
+    """返回 [(raw_path, idx_path)]，支持 capture/<通道>/<日期>.raw 两级布局。"""
+    root = str(paths.get("runtime_root") or ".")
+    out = []
+    base = os.path.join(root, "capture")
+    if not os.path.isdir(base):
+        return out
+    for entry in sorted(os.listdir(base)):
+        full = os.path.join(base, entry)
+        if os.path.isdir(full):
+            name = entry
+            if channel and channel != name:
+                continue
+            for item in sorted(os.listdir(full)):
+                if not item.endswith(".raw"):
+                    continue
+                raw = os.path.join(full, item)
+                idx = raw[:-4] + ".idx"
+                out.append((raw, idx if os.path.isfile(idx) else ""))
+        elif entry.endswith(".raw"):          # 兼容旧的平铺布局
+            if channel and channel not in entry:
+                continue
+            idx = full[:-4] + ".idx"
+            out.append((full, idx if os.path.isfile(idx) else ""))
+    return out
+
+
+def _load_idx(idx_path):
+    """一次性把 .idx 读进内存：[(offset, size, ts)]（按 offset 升序）。"""
+    rows = []
+    if not idx_path or not os.path.isfile(idx_path):
+        return rows
+    try:
+        with io.open(idx_path, encoding="utf-8") as handle:
+            for line in handle:
+                parts = line.strip().split(",")
+                if len(parts) < 3:
+                    continue
+                try:
+                    rows.append((int(parts[0]), int(parts[1] or 0), int(parts[2])))
+                except ValueError:
+                    continue
+    except OSError:
+        return []
+    rows.sort()
+    return rows
+
+
+def _span_at(rows, offset):
+    """二分：offset 落在哪条 idx 记录里（没有就返回 (0, 0)）。"""
+    if not rows:
+        return 0, 0
+    lo, hi = 0, len(rows) - 1
+    found = None
+    while lo <= hi:
+        mid = (lo + hi) // 2
+        start, size, stamp = rows[mid]
+        if offset < start:
+            hi = mid - 1
+        elif offset >= start + max(1, size):
+            lo = mid + 1
+        else:
+            found = stamp
+            break
+    return (found, found) if found else (0, 0)
+
+
 def build(paths, channel="", with_fields=False, block=BLOCK):
-    """扫描原始文件建索引。返回 {chunks, bytes, seconds, db}。"""
+    """扫描原始文件建索引。返回 {chunks, files, seconds, db}。"""
     started = time.time()
     conn = connect(paths)
-    conn.execute("DELETE FROM chunks WHERE channel = ?", (channel or "",))
+    if channel:
+        conn.execute("DELETE FROM chunks WHERE channel = ?", (channel,))
+    else:                       # 不带 channel：整表重建（否则旧行会和新行混在一起）
+        conn.execute("DELETE FROM chunks")
     total = 0
-    for path in _signal_files(paths, channel):
-        size = os.path.getsize(path)
+    files = 0
+    for raw_path, idx_path in _signal_files(paths, channel):
+        files += 1
+        size = os.path.getsize(raw_path)
+        idx_rows = _load_idx(idx_path)
         offset = 0
-        with io.open(path, "rb") as handle:
+        day = os.path.basename(raw_path).replace(".raw", "")
+        chan = os.path.basename(os.path.dirname(raw_path)) or (channel or "")
+        with io.open(raw_path, "rb") as handle:
             while offset < size:
                 handle.seek(offset)
                 data = handle.read(block)
                 if not data:
                     break
-                lines = data.count(b"\n")
+                ts_from, ts_to = _span_at(idx_rows, offset)
                 conn.execute(
                     "INSERT INTO chunks(channel, day, file, offset, size, ts_from, ts_to,"
                     " lines, bytes, head_sha16) VALUES(?,?,?,?,?,?,?,?,?,?)",
-                    (channel or os.path.basename(path), time.strftime("%Y-%m-%d",
-                                                                     time.localtime(
-                                                                         os.path.getmtime(path))),
-                     path, offset, len(data), 0, 0, lines, len(data), sha16(data[:16])))
+                    (chan, day, raw_path, offset, len(data), ts_from, ts_to,
+                     data.count(b"\n"), len(data), sha16(data[:16])))
                 total += 1
                 offset += len(data)
     conn.commit()
     conn.close()
-    return {"chunks": total, "seconds": round(time.time() - started, 2),
+    return {"chunks": total, "files": files, "seconds": round(time.time() - started, 2),
             "db": db_path(paths)}
 
 
@@ -131,7 +200,7 @@ def query(paths, kind="chunks", channel="", from_ms=0, to_ms=0, tag="", limit=50
                 "SELECT ts_ms, chunk_id, tag, value FROM fields WHERE tag = ? LIMIT ?",
                 (tag, int(limit))).fetchall()
             return [{"ts_ms": r[0], "chunk_id": r[1], "tag": r[2], "value": r[3]} for r in rows]
-        sql = "SELECT id, channel, file, offset, size, lines, head_sha16 FROM chunks WHERE 1=1"
+        sql = "SELECT id, channel, file, offset, size, lines, ts_from, ts_to, head_sha16 FROM chunks WHERE 1=1"
         args = []
         if channel:
             sql += " AND channel = ?"
@@ -140,7 +209,8 @@ def query(paths, kind="chunks", channel="", from_ms=0, to_ms=0, tag="", limit=50
         args.append(int(limit))
         rows = conn.execute(sql, args).fetchall()
         return [{"id": r[0], "channel": r[1], "file": r[2], "offset": r[3],
-                 "size": r[4], "lines": r[5], "head_sha16": r[6]} for r in rows]
+                 "size": r[4], "lines": r[5], "ts_from": r[6], "ts_to": r[7],
+                 "head_sha16": r[8]} for r in rows]
     finally:
         conn.close()
 

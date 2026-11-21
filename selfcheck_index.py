@@ -22,14 +22,25 @@ def main():
         paths = {"runtime_root": root}
         capture = os.path.join(root, "capture")
         os.makedirs(capture)
-        target = os.path.join(capture, "COM7-20261121.log")
+        # 真机布局：capture/<通道>/<日期>.raw + 同名 .idx（offset,size,ts）
+        channel_dir = os.path.join(capture, "COM7")
+        os.makedirs(channel_dir, exist_ok=True)
+        target = os.path.join(channel_dir, "2026-11-21.raw")
+        payload = b"".join(("$P,%d,0,0\r\n" % i).encode() for i in range(40000))
         with open(target, "wb") as handle:
-            handle.write(b"".join(("$P,%d,0,0\r\n" % i).encode() for i in range(40000)))
+            handle.write(payload)
+        with open(target[:-4] + ".idx", "w", encoding="utf-8", newline="\n") as handle:
+            step = 4096
+            for offset in range(0, len(payload), step):
+                handle.write("%d,%d,%d\n" % (offset, step, 1795200000000 + offset))
 
         made = index.build(paths, "COM7")
+        check("⓪ 两级布局扫到文件", made.get("files", 0) >= 1, made)
         check("① 建索引有块", made["chunks"] > 0, made)
         check("① 建索引耗时 <=3 秒", made["seconds"] <= 3.0, made["seconds"])
 
+        sample = index.query(paths, "chunks", "COM7", limit=1)[0]
+        check("⓪ ts_from 非 0（来自 idx）", int(sample.get("ts_from") or 0) > 0, sample)
         ids = [row["id"] for row in index.query(paths, "chunks", "COM7", limit=100)]
         ok = 0
         for cid in ids:
