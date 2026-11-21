@@ -13,6 +13,8 @@ import time
 
 MAX_STEPS = 2
 EXCEPTION_WORDS = ("异常", "错误", "出过事", "报错", "故障")
+CAPABILITY_WORDS = ("能不能看到", "能不能查到", "有没有", "支持吗", "能看到", "看得到",
+                    "哪个轮子", "单轮", "分速", "转速", "四路")
 
 
 def _mode_of(paths, channel, from_ms, to_ms):
@@ -44,6 +46,19 @@ def _index_answer(paths, channel, from_ms, to_ms, question):
         facts["bytes"] = got.get("bytes")
     except Exception:
         facts["chunks"], facts["bytes"] = 0, 0
+    asked_capability = any(word in str(question or "") for word in CAPABILITY_WORDS)
+    if asked_capability:
+        # 能力类问题：能力表直接答，0 取数（对面 18:55 ①）
+        from . import bounds as _bounds
+        scope = _bounds.describe(paths, str(paths.get("_ladder_scene") or ""))
+        has = [item for item in scope.get("includes") or [] if "补采" in item]
+        if has:
+            return {"answered": True, "reason": "L-1 能力表能直接回答（0 取数）",
+                    "text": "能看到：%s" % "；".join(has)}
+        missing = [item for item in scope.get("excludes") or [] if "单轮" in item or "分速" in item]
+        return {"answered": True, "reason": "L-1 能力表能直接回答（0 取数）",
+                "text": ("不含单轮分速（没配 extra_polls）；要看得配一个轮询命令"
+                         if missing else "本场景的字段目录里没有单轮/分速这类维度")}
     asked_exception = any(word in str(question or "") for word in EXCEPTION_WORDS)
     if asked_exception:
         if facts["events"]:
@@ -87,31 +102,38 @@ def _fetch(paths, channel, from_ms, to_ms, mode, budget=800):
 
 def answer(paths, channel, from_ms, to_ms, question="", budget=800):
     """跑一次升级链，返回 {level, text, steps, reason}。"""
+    started = time.time()
     steps = []
+
+    def _step(level, reason, extra_text=""):
+        steps.append({"level": level, "reason": reason,
+                      "ms": int((time.time() - started) * 1000),
+                      "chars": len(extra_text or "")})
+
     index = _index_answer(paths, channel, from_ms, to_ms, question)
-    steps.append({"level": "L-1", "reason": index["reason"]})
+    _step("L-1", index["reason"], index.get("text") or "")
     if index.get("answered"):
         return {"level": "L-1", "text": index["text"], "steps": steps,
                 "omitted_spans": []}
 
     mode, _got = _mode_of(paths, channel, from_ms, to_ms)
-    steps.append({"level": "L0", "reason": "读法判定：%s" % mode})
+    _step("L0", "读法判定：%s" % mode)
     if len(steps) > MAX_STEPS + 1:
         return {"level": "L0", "text": "", "steps": steps,
                 "reason": "超过升级上限（最多 2 级）"}
 
     got = _fetch(paths, channel, from_ms, to_ms, mode, budget)
-    steps.append({"level": "L1", "reason": "按 %s 取数（%d 行）" % (mode, got["lines"])})
+    _step("L1", "按 %s 取数（%d 行）" % (mode, got["lines"]), got["text"])
     text = got["text"]
     omitted = got.get("omitted_spans") or []
 
     # L2：高速且有省略 -> 提示按区间回取；低速 -> 提示换/加区间
     if mode == "processed" and omitted:
-        steps.append({"level": "L2", "reason": "可按 omitted_spans 回取（%d 段）" % len(omitted)})
+        _step("L2", "可按 omitted_spans 回取（%d 段）" % len(omitted))
         text += "\n〔可回取〕" + "；".join(
             "行 %d~%d" % (span[0], span[1]) for span in omitted[:3])
     elif len(text) >= budget - 2:
-        steps.append({"level": "L2", "reason": "已到预算，换更小窗口或分两次取"})
+        _step("L2", "已到预算，换更小窗口或分两次取")
 
     # L3：配了 extra_polls 就**真发一条**（30 秒防抖；一次问答最多 1 次）
     try:
@@ -124,15 +146,15 @@ def answer(paths, channel, from_ms, to_ms, question="", budget=800):
         if polls.polls_of(cfg):
             done = polls.try_once(paths, cfg, channel)
             if done and done.get("sent"):
-                steps.append({"level": "L3",
-                              "reason": "补采了 1 次（命令 %s，得 %d 行）"
-                                        % (done.get("command"), len(done.get("rows") or []))})
+                import json as _json
+                _step("L3", "补采了 1 次（命令 %s，得 %d 行）"
+                      % (done.get("command"), len(done.get("rows") or [])),
+                      _json.dumps(done.get("rows") or [], ensure_ascii=False))
                 if done.get("rows"):
                     text += "\n〔补采〕" + str(done["rows"][-1].get("fields"))
             else:
-                steps.append({"level": "L3",
-                              "reason": "补采被防抖挡住：%s" % (
-                                  (done or {}).get("reason") or "刚采过")})
+                _step("L3", "补采被防抖挡住：%s"
+                      % ((done or {}).get("reason") or "刚采过"))
         else:
             # 判据：没配 extra_polls 时**不出现 L3 步**，只在回答里说明
             text += "\n〔说明〕采不到单轮/分速：本场景没配 extra_polls（要配了才有这一级）"
