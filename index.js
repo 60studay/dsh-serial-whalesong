@@ -39,6 +39,7 @@ import { register as registerLadderTools } from './tools/ladder.js';
 import { register as registerLiveTools } from './tools/live.js';
 import { register as registerSeqTools } from './tools/seq.js';
 import { register as registerDiffTools } from './tools/diff.js';
+import { register as registerHelpTools } from './tools/help.js';
 
 const execFileAsync = promisify(execFile);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -523,6 +524,7 @@ registerSceneTools(toolCtx);
   registerLiveTools(toolCtx);
   registerSeqTools(toolCtx);
   registerDiffTools(toolCtx);
+  registerHelpTools(toolCtx);
 
   // 设置页那一个开关的后端入口（没有 webServer 的宿主里自动跳过）。
   registerPrefsApi(ctx, { runCli });
