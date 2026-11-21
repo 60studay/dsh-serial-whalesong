@@ -4,7 +4,7 @@
 规则（对面 10:40）：
   · includes 从**场景配置**来：profile 的 frames[]（标签 + 字段名）+ extra_polls 的字段
   · excludes 由"配置里没有的东西"来：没配 extra_polls -> 明确写
-    "四路分速/单轮计数 不含，要查请开 E 轮询或 $D 流"
+    "多路分速/单轮计数 不含，要查请开 E 轮询或 $D 流"
   · 不许凭空声称"已含"：全部按配置推导
 """
 import io
@@ -60,7 +60,7 @@ def describe(paths, scene):
             "、".join(str(poll.get("command") or "?") for poll in polls),
             "/".join(fields[:6]) or "未声明字段"))
     else:
-        excludes.append("四路分速 / 单轮计数（本场景没配 extra_polls，要查请开 E 轮询或 $D 流）")
+        excludes.append("多路分速（本场景未配通道级轮询） / 单轮计数（没配 extra_polls，要查请开 E 轮询或 $D 流）")
 
     if not includes:
         includes.append("文本行（按行切分，字段未配置）")
