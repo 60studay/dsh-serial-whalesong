@@ -124,7 +124,20 @@ def cmd_info(paths, args):
     except BridgeError as exc:
         resolve_error = exc.to_dict()
     watch = scene.watch_cfg()
+    # 21:xx info 读回 prompt 原文 + extra_polls（对面派工 B②）
+    import os as _os
+    _extra = {}
+    try:
+        _scene_dir = _os.path.dirname(str(scene.protocol_path or ""))
+        _prompt = _os.path.join(_scene_dir, "prompt.md")
+        if _os.path.isfile(_prompt):
+            with io.open(_prompt, encoding="utf-8") as _handle:
+                _extra["prompt_text"] = _handle.read()[:4000]
+        _extra["extra_polls"] = (scene.cfg.get("extra_polls") or [])
+    except Exception:
+        pass
     return _ok({
+        **_extra,
         "scene": scene.name,
         "com": str(cfg.get("com") or ""),
         "match": str(cfg.get("match") or ""),
