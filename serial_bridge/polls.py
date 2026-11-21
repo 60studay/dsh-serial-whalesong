@@ -144,3 +144,35 @@ def boot(paths, scene_name, device):
     except Exception:
         return {"active": False}
     return start(paths, dict(scene.cfg or {}), device, scene=scene_name)
+
+
+DEBOUNCE_S = 30.0
+
+
+def try_once(paths, cfg, device, now=None):
+    """L3：真的发一条补采（30 秒防抖；没有 extra_polls 返回 None）。"""
+    import json as _json
+    import os as _os
+    import time as _t
+
+    polls = polls_of(cfg)
+    if not polls:
+        return None
+    now = float(now if now is not None else _t.time())
+    root = str((paths or {}).get("runtime_root") or ".")
+    marker = _os.path.join(root, "state", "poll-last.json")
+    try:
+        with io.open(marker, encoding="utf-8") as handle:
+            last = float((_json.load(handle) or {}).get("at") or 0)
+    except (OSError, ValueError):
+        last = 0.0
+    if now - last < DEBOUNCE_S:
+        return {"sent": False, "reason": "30 秒内刚补采过（%.0f 秒前）" % (now - last)}
+    rows = sample_once(cfg, device, polls[0])
+    try:
+        _os.makedirs(_os.path.dirname(marker), exist_ok=True)
+        with io.open(marker, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(_json.dumps({"at": round(now, 3), "command": polls[0]["command"]}))
+    except OSError:
+        pass
+    return {"sent": True, "command": polls[0]["command"], "rows": rows}

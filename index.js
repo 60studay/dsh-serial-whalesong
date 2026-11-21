@@ -35,6 +35,7 @@ import { register as registerSceneTools } from './tools/scene.js';
 import { register as registerClockTools } from './tools/clock.js';
 import { register as registerKbTools } from './tools/kb.js';
 import { register as registerTapTools } from './tools/tap.js';
+import { register as registerLadderTools } from './tools/ladder.js';
 
 const execFileAsync = promisify(execFile);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -515,6 +516,7 @@ registerSceneTools(toolCtx);
   registerClockTools(toolCtx);
   registerKbTools(toolCtx);
   registerTapTools(toolCtx);
+  registerLadderTools(toolCtx);
 
   // 设置页那一个开关的后端入口（没有 webServer 的宿主里自动跳过）。
   registerPrefsApi(ctx, { runCli });

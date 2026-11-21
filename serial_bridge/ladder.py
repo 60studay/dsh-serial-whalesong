@@ -113,13 +113,32 @@ def answer(paths, channel, from_ms, to_ms, question="", budget=800):
     elif len(text) >= budget - 2:
         steps.append({"level": "L2", "reason": "已到预算，换更小窗口或分两次取"})
 
-    # L3：配了 extra_polls 就提示还能补采
+    # L3：配了 extra_polls 就**真发一条**（30 秒防抖；一次问答最多 1 次）
     try:
-        from . import bounds
-        scope = bounds.describe(paths, "")
-        if any("补采" in item for item in scope.get("includes") or []):
-            steps.append({"level": "L3", "reason": "缺维度可走补采（extra_polls 已配）"})
-    except Exception:
-        pass
-    return {"level": steps[-1]["level"], "text": text, "steps": steps,
+        from . import bounds, polls
+        from .config import load_scene
+        scene_name = str(paths.get("_ladder_scene") or "")
+        scene = load_scene(paths["common_config"], paths["protocol_root"], scene_name) \
+            if scene_name else None
+        cfg = dict(scene.cfg or {}) if scene else {}
+        if polls.polls_of(cfg):
+            done = polls.try_once(paths, cfg, channel)
+            if done and done.get("sent"):
+                steps.append({"level": "L3",
+                              "reason": "补采了 1 次（命令 %s，得 %d 行）"
+                                        % (done.get("command"), len(done.get("rows") or []))})
+                if done.get("rows"):
+                    text += "\n〔补采〕" + str(done["rows"][-1].get("fields"))
+            else:
+                steps.append({"level": "L3",
+                              "reason": "补采被防抖挡住：%s" % (
+                                  (done or {}).get("reason") or "刚采过")})
+        else:
+            # 判据：没配 extra_polls 时**不出现 L3 步**，只在回答里说明
+            text += "\n〔说明〕采不到单轮/分速：本场景没配 extra_polls（要配了才有这一级）"
+    except Exception as exc:
+        text += "\n〔说明〕补采不可用：%r" % (exc,)
+    levels = [step["level"] for step in steps]
+    level = "L3" if "L3" in levels else steps[-1]["level"]
+    return {"level": level, "text": text, "steps": steps,
             "omitted_spans": omitted, "mode": mode}

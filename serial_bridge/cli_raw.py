@@ -133,6 +133,21 @@ def cmd_raw(paths, args):
             cut = cut[:cut.rfind("\n")]
         picked_text = cut
         note = (note + "；" if note else "") + "正文超 800，已按行边界截断"
+    # A①（对面 18:10）：大窗读（无 --tail）走升级链，返回 level/steps
+    if not tail and str(getattr(args, "format", "text")) == "text":
+        try:
+            from . import ladder as _ladder
+            paths["_ladder_scene"] = str(getattr(args, "scene", "") or "")
+            chain = _ladder.answer(paths, channel, from_ms, to_ms,
+                                   question=str(getattr(args, "question", "") or ""))
+            return _ok({"channel": channel, "level": chain.get("level"),
+                        "steps": chain.get("steps"), "read_mode": read_mode,
+                        "lines": total, "bytes": got["bytes"],
+                        "text": chain.get("text") or "",
+                        "omitted_spans": chain.get("omitted_spans") or [],
+                        "note": note})
+        except Exception as exc:
+            note = (note + "；" if note else "") + "升级链不可用：%r" % (exc,)
     counts = got.get("counts") or {"active": len(got["chunks"]), "passive": 0}
     passive_note = ""
     if counts.get("passive"):

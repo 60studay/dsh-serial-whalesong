@@ -273,6 +273,7 @@ def add_raw_parser(sub):
                      help="auto=按帧数自动抽（<20 全给；20~200 抽 20；>200 抽 30）")
     raw.add_argument("--tail", type=int, default=0, help="只看最近 N 行（0=按时间区间）")
     raw.add_argument("--scene", default="", help="场景名（用于推导 includes/excludes）")
+    raw.add_argument("--question", default="", help="给升级链的问题（决定走哪一级）")
     return raw
 
 
