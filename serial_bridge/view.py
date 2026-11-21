@@ -12,13 +12,18 @@ JUMP = re.compile(r"[~\u2191\u2193]\s*(-?\d+(?:\.\d+)?)")
 
 
 def _ts(ms):
+    """epoch 毫秒 -> **本地**时间字符串（HH:MM:SS.d）。
+
+    以前直接 hour = total // 3600 % 24 算的是 UTC，
+    09:29 发的命令会显示成 01:29（差 8 小时）。必须走 time.localtime。
+    """
     if not ms:
         return "?"
-    total = int(ms) / 1000.0
-    hour = int(total // 3600) % 24
-    minute = int(total // 60) % 60
-    second = total % 60
-    return "%02d:%02d:%04.1f" % (hour, minute, second)
+    import time as _time
+    stamp = float(ms) / 1000.0
+    local = _time.localtime(stamp)
+    tenth = int((stamp % 1) * 10)
+    return _time.strftime("%H:%M:%S", local) + (".%d" % tenth)
 
 
 def dedup(rows, interval_tol=0.05):
