@@ -74,9 +74,19 @@ def apply_op(type_name, op, values):
     return nums[-1]
 
 
-def render(type_name, value, unit=""):
+def render_state(value, labels=None):
+    """state 专用：配了 labels 就显示标签，没配显示 "值（未配标签）"。"""
+    key = str(value).strip()
+    if labels and key in labels:
+        return str(labels[key])
+    return "%s（未配标签）" % key
+
+
+def render(type_name, value, unit="", labels=None):
     """显示格式（唯一的渲染入口）。"""
     name = str(type_name or "raw")
+    if name == "state":
+        return render_state(value, labels)
     if name == "flags":
         try:
             bits = int(value)
