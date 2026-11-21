@@ -110,7 +110,12 @@ def diff(paths, channel, command, reply=""):
             changes.append("%s=%s（新）" % (key, value))
         else:
             changes.append("%s %s→%s" % (key, before, value))
-    text = "和上次一样" if (old and not changes) else ("；".join(changes[:5]) or "首次记录")
+    if not old:
+        text = "首次（无上次可比）"
+    elif not changes:
+        text = "和上次一样"
+    else:
+        text = "；".join(changes[:5])
     try:
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with io.open(path, "w", encoding="utf-8", newline="\n") as handle:
