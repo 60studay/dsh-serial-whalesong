@@ -73,7 +73,9 @@ def validate(spec):
         raise _error("ch_group=%d 超出正则分组数 %d" % (ch_group, compiled.groups),
                      ["正则里要有对应的括号组"])
     return {"shape": shape, "type": kind, "tag_re": compiled, "ch_group": ch_group,
-            "tag": str(match.get("tag") or ""), "fields": fields}
+            "tag": str(match.get("tag") or ""), "fields": fields,
+            "mode_after": str(spec.get("mode_after") or ""),
+            "mode_before": str(spec.get("mode_before") or "")}
 
 
 def parse_line(line, spec):

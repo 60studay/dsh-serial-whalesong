@@ -57,6 +57,17 @@ def read_window(paths, channel, seconds=None, model="default", carry="", budget=
         cut = text.rfind("\n")
         text = text[:cut] if cut > 0 else text
 
+    # 静默设备不算"窗口不够"：整窗 0 行 -> silent，不动 t、不写 calib
+    if not lines:
+        return {
+            "window_s": round(window, 2), "finishing": True, "lines": 0,
+            "complete": True, "first_line": "", "last_line": "",
+            "pending_bytes": len(pending.encode("utf-8")), "pending": pending,
+            "watch_hit": None, "enough": False, "truncated": False,
+            "next_window_s": round(window, 2), "explore": False, "silent": True,
+            "note": "设备静默（无数据），未计入窗口学习", "text": "",
+        }
+
     enough = len(lines) >= MIN_LINES and not truncated
     result = window_ai.record(paths, model, "ok" if enough else "bad",
                               expanded=not enough, chars=len(text), calls=1,
