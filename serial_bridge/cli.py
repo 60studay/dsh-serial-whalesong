@@ -49,7 +49,7 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 from . import cli_forward
 from . import diag
 from . import cli_clock, cli_kb, cli_prune, cli_listen, cli_silence
-from . import cli_directory, cli_segments, cli_events, cli_tap, cli_raw
+from . import cli_directory, cli_segments, cli_events, cli_tap, cli_raw, cli_poll
 from . import cli_misc
 from .cli_base import (BASE, Logger, _coerce, _emit, _fail, _guard_refuse, _guard_stop, _ok, _paths,
                        _scene, default_log_root)
@@ -622,7 +622,7 @@ def build_parser():
     guard.add_argument("--scene", default="", help="留空 = 唯一的场景")
     guard.add_argument("--by", default="ai")
     guard.add_argument("--note", default="", help="defer：值守结束后要办的活")
-    cli_misc.add_pipeline_parser(sub); cli_misc.add_raw_parser(sub); cli_misc.add_capture_parser(sub); cli_misc.add_trend_parser(sub); cli_shadow.add_shadow_parser(sub); cli_infer.add_infer_parser(sub); cli_profile.add_profile_parser(sub); cli_identify.add_identify_parser(sub); cli_ask.add_ask_parser(sub) ; cli_clock.add_clock_parser(sub); cli_kb.add_kb_parser(sub); cli_prune.add_prune_parser(sub); cli_listen.add_listen_parser(sub); cli_silence.add_silence_parser(sub); cli_directory.add_directory_parser(sub); cli_segments.add_segments_parser(sub); cli_events.add_events_parser(sub); cli_tap.add_tap_parser(sub)
+    cli_misc.add_pipeline_parser(sub); cli_misc.add_raw_parser(sub); cli_misc.add_capture_parser(sub); cli_misc.add_trend_parser(sub); cli_shadow.add_shadow_parser(sub); cli_infer.add_infer_parser(sub); cli_profile.add_profile_parser(sub); cli_identify.add_identify_parser(sub); cli_ask.add_ask_parser(sub) ; cli_clock.add_clock_parser(sub); cli_kb.add_kb_parser(sub); cli_prune.add_prune_parser(sub); cli_listen.add_listen_parser(sub); cli_silence.add_silence_parser(sub); cli_directory.add_directory_parser(sub); cli_segments.add_segments_parser(sub); cli_events.add_events_parser(sub); cli_tap.add_tap_parser(sub); cli_poll.add_poll_parser(sub)
     watch = sub.add_parser("watch")
     watch.add_argument("--scene", required=True)
     watch.add_argument("--action", default="status", choices=["start", "stop", "status"])
@@ -678,7 +678,7 @@ def main(argv=None):
         "scene-delete": cli_misc.cmd_scene_delete,
         "probe-novel": cli_misc.cmd_probe_novel,
         "notes": cli_notes.cmd_notes, "clock": cli_clock.cmd_clock, "kb": cli_kb.cmd_kb,
-        "prune": cli_prune.cmd_prune, "listen": cli_listen.cmd_listen, "silence": cli_silence.cmd_silence, "directory": cli_directory.cmd_directory, "segments": cli_segments.cmd_segments, "events": cli_events.cmd_events, "tap": cli_tap.cmd_tap, "tap": cli_tap.cmd_tap,
+        "prune": cli_prune.cmd_prune, "listen": cli_listen.cmd_listen, "silence": cli_silence.cmd_silence, "directory": cli_directory.cmd_directory, "segments": cli_segments.cmd_segments, "events": cli_events.cmd_events, "tap": cli_tap.cmd_tap, "poll": cli_poll.cmd_poll, "tap": cli_tap.cmd_tap,
     }[args.action_name]
     try:
         return handler(paths, args)

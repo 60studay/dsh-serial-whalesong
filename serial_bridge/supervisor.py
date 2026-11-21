@@ -400,6 +400,13 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
             try:
                 self.state.heartbeat("web")
                 retention.tick(self.paths, self.logger, tick_n)   # 0=启动，之后每 720 tick
+                if tick_n == 0:      # 有 extra_polls 的场景，页面起来就补采
+                    try:
+                        from . import polls as _polls
+                        _polls.boot(self.paths, self.scene.name,
+                                    (self.current_device() or {}).get("device") or "")
+                    except Exception:
+                        pass
                 if tick_n == 0:      # 14:10 启动补扫最近 24h 的事件
                     __import__("serial_bridge.events", fromlist=["boot"]).boot(self.paths)
             except Exception:
