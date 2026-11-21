@@ -474,6 +474,31 @@ def cmd_watch(paths, args):
 
 # ── 入口 ────────────────────────────────────────────────────────────────────
 
+PROMPT_SECTIONS = ("这是什么", "关键字段", "常见坑", "怎么问", "不要做什么")
+
+
+def _write_prompt(target, name, body):
+    """写 prompt.md：五段式（没写的段落也给空标题，方便以后补）。"""
+    import os as _os
+    path = _os.path.join(target, "prompt.md")
+    with io.open(path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write("# %s · 场景提示词\n\n" % name)
+        handle.write("> 给 AI 读的短提示：只写这台设备的专有知识，别写通用规则。\n\n")
+        blocks = {}
+        current = None
+        for line in str(body or "").splitlines():
+            head = line.strip().lstrip("#").strip()
+            if head in PROMPT_SECTIONS:
+                current = head
+                blocks[current] = []
+            elif current:
+                blocks[current].append(line)
+        for section in PROMPT_SECTIONS:
+            handle.write("## %s\n\n%s\n\n" % (
+                section, "\n".join(blocks.get(section) or []).strip() or "（待补）"))
+    return path
+
+
 def cmd_scene_create(paths, args):
     """给 AI / 用户留的建场景通道（20:30）。
 
@@ -540,6 +565,24 @@ def cmd_scene_create(paths, args):
             "AI" if str(getattr(args, "actor", "") or "").lower() == "ai" else "用户"))
         handle.write("## 为什么建它 / 这设备是什么\n\n%s\n" % note)
 
+    prompt_body = str(getattr(args, "prompt", "") or "").strip()
+    if prompt_body:
+        _write_prompt(target, name, prompt_body)
+
+    polls_raw = str(getattr(args, "extra_polls", "") or "").strip()
+    if polls_raw:
+        try:
+            polls = _json.loads(polls_raw)
+            if isinstance(polls, dict):
+                polls = [polls]
+            if isinstance(polls, list) and polls:
+                cfg["extra_polls"] = polls
+                with io.open(_os.path.join(target, "config.json"), "w", encoding="utf-8",
+                             newline="\n") as handle:
+                    handle.write(_json.dumps(cfg, ensure_ascii=False, indent=2) + "\n")
+        except ValueError:
+            pass
+
     enabled = scene_gate.enable(paths["runtime_root"], name, on=True)
     resolved = ""
     try:
@@ -549,6 +592,7 @@ def cmd_scene_create(paths, args):
         resolved = ""
     return _ok({"scene": name, "path": target, "enabled": bool(enabled),
                 "resolved": resolved, "origin": "user",
+                "prompt": bool(prompt_body), "extra_polls": len(cfg.get("extra_polls") or []),
                 "next": "现在可以直接发：serial_send(scene=\"%s\", command=\"AT\")" % name})
 
 def cmd_scene_update(paths, args):

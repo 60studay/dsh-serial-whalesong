@@ -410,7 +410,29 @@ def cmd_control(paths, args):
         current = state.force_state(
             STATE_HUMAN, "human-explicit",
             "人类点击了[人类接管]（不自动恢复）", permanent=True)
-        return _ok({"scene": scene.name, "state": current,
+        # ② info 读回 prompt 原文 + extra_polls（对面 18:10 B②）
+    extra = {}
+    try:
+        import os as _os
+        scene_dir = ""
+        try:
+            from . import profile as _profile
+            scene_dir = _profile.scene_dir(paths, str(getattr(args, "scene", "") or ""))
+        except Exception:
+            scene_dir = ""
+        if scene_dir:
+            prompt_path = _os.path.join(scene_dir, "prompt.md")
+            if _os.path.isfile(prompt_path):
+                with io.open(prompt_path, encoding="utf-8") as handle:
+                    extra["prompt_text"] = handle.read()[:4000]
+            cfg_path = _os.path.join(scene_dir, "config.json")
+            if _os.path.isfile(cfg_path):
+                import json as _json
+                with io.open(cfg_path, encoding="utf-8-sig") as handle:
+                    extra["extra_polls"] = (_json.load(handle) or {}).get("extra_polls") or []
+    except Exception:
+        pass
+    return _ok({**extra, "scene": scene.name, "state": current,
                     "self_granted": False,
                     "note": "已切换为「人类接管」：不会自动恢复"})
     # 幂等：已经在目标状态就直接成功（重按同一个按钮不该报错）
