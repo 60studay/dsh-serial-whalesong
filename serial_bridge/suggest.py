@@ -34,43 +34,30 @@ NAME_HINTS = (
     ("spd", "speed"), ("speed", "speed"), ("vel", "speed"),
     ("rpm", "speed_rpm"), ("raw", "count"), ("cnt", "count"), ("total", "distance"),
     ("dist", "distance"), ("pos", "position"), ("yaw", "angle"), ("pitch", "angle"),
+    ("x", "position"), ("y", "position"), ("z", "position"), ("th", "angle"), ("theta", "angle"),
     ("roll", "angle"), ("ang", "angle"), ("temp", "temperature"), ("volt", "voltage"),
     ("cur", "current"), ("st", "state"), ("state", "state"), ("flag", "flags"),
     ("duty", "duty"), ("freq", "freq"),
 )
 
 
-def _field_by_name(name):
-    """按字段名的样子给一个语义 type（只是建议）。"""
-    low = str(name or "").lower()
-    for needle, type_name in NAME_HINTS:
-        if needle in low:
-            return type_name
-    return ""
-
-
-def _clean(line):
-    return re.sub(r"[*`#>]+", "", str(line or "")).strip()
-
-
 def resolve_scene_dir(scene_dir):
-    """scene 目录可能是 "根1;根2/场景" 这种多根拼法，逐个试到存在为止。"""
+    """scene 目录可能是 "根1;根2" 这种多根拼法，逐个试到存在为止。"""
     raw = str(scene_dir or "")
     if os.path.isdir(raw):
         return raw
+    name = os.path.basename(raw.rstrip("/\\"))
     for part in raw.replace(";", os.pathsep).split(os.pathsep):
         part = part.strip()
         if not part:
             continue
         candidate = part if os.path.isdir(part) else os.path.dirname(part)
-        if candidate and os.path.isdir(candidate) and os.path.isfile(
-                os.path.join(candidate, "protocol.md")):
+        if candidate and os.path.isfile(os.path.join(candidate, "protocol.md")):
             return candidate
-        # "根/场景" 被拼成 "根;根" 时，用最后一段场景名去试每个根
-        name = os.path.basename(raw.rstrip("/\\"))
-        joined = os.path.join(part, name)
-        if name and os.path.isdir(joined):
-            return joined
+        if name:
+            joined = os.path.join(part, name)
+            if os.path.isdir(joined):
+                return joined
     return raw
 
 
@@ -85,42 +72,88 @@ def read_protocol(scene_dir):
         return ""
 
 
+def _field_by_name(name):
+    """按字段名的样子给一个语义 type（只是建议）。"""
+    low = str(name or "").lower()
+    for needle, type_name in NAME_HINTS:
+        if needle in low:
+            return type_name
+    return ""
+
+
+def _clean(line):
+    """去掉 markdown 引用前缀与行内代码/加粗标记，但**保留** <占位符> 的尖括号。"""
+    text = str(line or "").strip()
+    if text.startswith(">"):
+        text = text.lstrip(">").strip()
+    return text.replace("`", "").replace("*", "").strip()
+
+
+CHANNEL_WORDS = ("ch", "channel", "idx", "n", "id")
+REPORT_HINTS = ("主动上报", "上报帧", "遥测", "telemetry", "上报", "回包格式")
+
+
+def _in_report_section(heading):
+    return any(word in str(heading or "") for word in REPORT_HINTS)
+
+
+def _placeholders(line):
+    """取 <x>/<th>/<pitch> 这类占位符当作字段名。"""
+    return re.findall(r"<([A-Za-z_][A-Za-z0-9_]*)>", line)
+
+
+def _frame_fields(line):
+    """从 "$P,<x>,<y>,<th>" / "$P,x,y,th" 这类行里取字段名（去掉 tag 本身）。"""
+    marks = _placeholders(line)
+    if marks:
+        return marks
+    body = line.split("$", 1)[-1] if "$" in line else line
+    parts = [part.strip() for part in re.split(r"[,;\s]+", body) if part.strip()]
+    if len(parts) >= 2:
+        return parts[1:]
+    return []
+
+
 def suggest_from_protocol(protocol_text):
-    """从 protocol.md 每行找"字段名 + 关键词"，给建议（**只读**）。"""
+    """只从主动上报的行给建议；命令表/单位说明不出建议。"""
     out = []
+    heading = ""
     for number, raw in enumerate(str(protocol_text or "").splitlines(), start=1):
         line = _clean(raw)
         if not line:
             continue
-        low = line.lower()
-        # 回包样例行（一行多个 key=value）：按**字段名本身**给建议，出处就是这行
-        assignments = re.findall(r"([A-Za-z_][A-Za-z0-9_]*)\s*=", line)
-        if len(assignments) >= 2:
-            for name in assignments:
-                type_name = _field_by_name(name)
-                if not type_name:
-                    continue
-                out.append({"field": name, "suggest_type": type_name,
-                            "why": "回包样例里的字段名像「%s」" % name,
-                            "source": "protocol.md:%d" % number,
-                            "confidence": 0.6, "line": line[:120]})
+        if raw.lstrip().startswith("#"):
+            heading = line
             continue
-        for type_name, words in KEYWORDS:
-            hit = next((word for word in words if word.lower() in low), "")
-            if not hit:
+        # ③ 表格行：只有"主动上报"小节里、且含 $ 的帧行才算；其余（命令表/单位）跳过
+        if raw.lstrip().startswith("|"):
+            if not (_in_report_section(heading) and "$" in raw):
                 continue
-            field = _guess_field(line)
-            out.append({"field": field, "suggest_type": type_name,
-                        "why": "protocol.md 这行提到「%s」" % hit,
+        is_frame = line.startswith("$") or "$" in line
+        if not is_frame and not _in_report_section(heading):
+            continue
+        fields = _frame_fields(line) if is_frame else []
+        if is_frame and not fields:
+            continue
+        if not is_frame:
+            # 上报小节里的说明行：只认反引号/赋值里的**字段名**，不认命令参数
+            fields = [name for name in _placeholders(line)]
+            if not fields:
+                continue
+        for name in fields:
+            low = name.lower()
+            if low in CHANNEL_WORDS or low.startswith("s") and low[1:].isdigit():
+                continue          # 通道号 / W 的 s1..s4 参数，不是测量值
+            type_name = _field_by_name(name)
+            if not type_name:
+                continue
+            out.append({"field": name, "suggest_type": type_name,
+                        "why": "上报帧里的字段「%s」" % name,
                         "source": "protocol.md:%d" % number,
-                        "confidence": 0.8 if field else 0.5,
-                        "line": line[:120]})
-            break
+                        "confidence": 0.8, "line": line[:120]})
     best = {}
     for row in out:
         key = row["field"]
-        if not key:
-            continue
         if key not in best or float(row["confidence"]) > float(best[key]["confidence"]):
             best[key] = row
     return list(best.values())

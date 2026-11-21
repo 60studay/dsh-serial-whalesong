@@ -19,14 +19,22 @@ def check(name, cond, detail=""):
 
 PROTOCOL = """# 车底盘
 
-## 指令表
-- `E`：读电机计数与分速。回包 `E1 raw=0 total=37 spd=12`
-  - raw：脉冲累计（count）
-  - total：总里程（mm）
-  - spd：线速度（speed, mm/s）
-- `P`：读姿态。回包 `$P,331,30,86`
-  - yaw：角度，单位 0.1 度
-- `V`：电压（voltage），单位 mV
+## 指令
+
+| 命令 | 说明 | 期望回应 |
+|---|---|---|
+| `W <s1> <s2> <s3> <s4>` | 四路目标速度 | `OK 4 TARGETS` |
+| `E` | 打印四路累计计数 | 4 行 |
+
+单位：速度一律 **count/s**（5 ms 窗口）。ch=1..4 由命令指定。
+
+## 主动上报帧
+
+| 帧 | 周期 | 含义 |
+|---|---|---|
+| `$S,<state>` | 2 Hz | 0=IDLE 1=RUNNING |
+| `$P,<x>,<y>,<th>` | 10 Hz | 里程计：mm / mm / 0.1 度 |
+| `$M,<pitch>,<roll>,<yaw>` | 10 Hz | 姿态：0.1 度 |
 """
 
 
@@ -43,20 +51,22 @@ def main():
         table = {row["field"]: row for row in rows}
 
         # ① 建议出 spd->speed、raw->count，并带 protocol.md 行号
-        check("① spd -> speed", table.get("spd", {}).get("suggest_type") == "speed",
-              table.get("spd"))
-        check("① raw -> count", table.get("raw", {}).get("suggest_type") == "count",
-              table.get("raw"))
+        names = set(table)
+        check("① 只出现上报帧字段", names == {"state", "x", "y", "th", "pitch", "roll", "yaw"},
+              sorted(names))
+        check("① 命令参数/通道号不出建议",
+              not ({"s1", "ch", "count", "s2"} & names), sorted(names))
         check("① 带 protocol.md 行号",
-              all(str(table[key].get("source", "")).startswith("protocol.md:")
-                  for key in ("spd", "raw")),
-              [table[key].get("source") for key in ("spd", "raw") if key in table])
+              all(str(row.get("source", "")).startswith("protocol.md:")
+                  for row in table.values()),
+              [row.get("source") for row in table.values()][:3])
+        check("① 表格命令行被跳过（不许出现 W 的参数）", "s1" not in names, sorted(names))
 
         # ② 不确认不落盘
         profile_path = os.path.join(scene, "profile.json")
         profile = {"frames": [{"match": {"tag": "E"}, "fields": [
-            {"index": 1, "name": "raw"}, {"index": 2, "name": "total"},
-            {"index": 3, "name": "spd"}]}]}
+            {"index": 1, "name": "state"}, {"index": 2, "name": "x"},
+            {"index": 3, "name": "y"}]}]}
         with open(profile_path, "w", encoding="utf-8") as handle:
             json.dump(profile, handle, ensure_ascii=False)
         before = os.path.getsize(profile_path)
@@ -67,10 +77,10 @@ def main():
         got = suggest.apply(profile_path, rows, decided_by="human", evidence="用户确认")
         saved = json.load(open(profile_path, encoding="utf-8"))
         fields = {field["name"]: field for field in saved["frames"][0]["fields"]}
-        check("③ 落盘改了 spd/raw",
-              fields["spd"].get("type") == "speed" and fields["raw"].get("type") == "count",
-              (fields["spd"].get("type"), fields["raw"].get("type")))
-        prov = fields["spd"].get("provenance") or {}
+        check("③ 落盘改了 state/y",
+              fields["state"].get("type") == "state" and fields["y"].get("type") == "position",
+              (fields.get("state", {}).get("type"), fields.get("y", {}).get("type")))
+        prov = fields["state"].get("provenance") or {}
         check("③ provenance 有 decided_by", prov.get("decided_by") == "human", prov)
         check("③ provenance 有 evidence 与行号",
               "protocol.md:" in str(prov.get("evidence")), prov.get("evidence"))
@@ -78,11 +88,11 @@ def main():
 
         # ④ 建议错了能看出是哪一行
         listed = suggest.report(rows)
-        check("④ 报告带行号可追", "protocol.md:" in listed and "spd" in listed, listed[:80])
+        check("④ 报告带行号可追", "protocol.md:" in listed and "state" in listed, listed[:80])
 
         # ⑤ 对到已有字段：suggest_for_fields 只返回有匹配的
-        matched = suggest.suggest_for_fields(text, [{"index": 3, "name": "spd"}])
-        check("⑤ 只对上有匹配的字段", [row["field"] for row in matched] == ["spd"],
+        matched = suggest.suggest_for_fields(text, [{"index": 3, "name": "y"}])
+        check("⑤ 只对上有匹配的字段", [row["field"] for row in matched] == ["y"],
               [row["field"] for row in matched])
     finally:
         shutil.rmtree(root, ignore_errors=True)
