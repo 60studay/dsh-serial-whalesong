@@ -1,0 +1,153 @@
+# -*- coding: utf-8 -*-
+"""C：SQLite 索引（chunks / fields / actions）+ head_sha16 校验回取。
+
+原则：
+  · 真相在 capture 原始文件里；索引只是"哪里有数据、从哪切"
+  · 取数一律按 chunks.file/offset/size 读，读完校验 head_sha16，不一致就报错拒绝返回
+  · fields 默认不写（只有开了"按值查"才写）
+  · index.db 删掉能从原始文件重建
+"""
+import hashlib
+import io
+import os
+import sqlite3
+import time
+
+DB_NAME = "index.db"
+BLOCK = 4096
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS chunks(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  channel TEXT, day TEXT, file TEXT,
+  offset INTEGER, size INTEGER,
+  ts_from INTEGER, ts_to INTEGER,
+  lines INTEGER, bytes INTEGER, head_sha16 TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_chunks_ts ON chunks(ts_from, ts_to);
+CREATE INDEX IF NOT EXISTS idx_chunks_channel ON chunks(channel, day);
+CREATE TABLE IF NOT EXISTS fields(
+  ts_ms INTEGER, chunk_id INTEGER, tag TEXT, idx INTEGER, value TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_fields_tag ON fields(tag, value);
+CREATE TABLE IF NOT EXISTS actions(
+  ts_ms INTEGER, kind TEXT, summary TEXT, ref_chunk INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_actions_kind ON actions(kind, ts_ms);
+"""
+
+
+def db_path(paths):
+    return os.path.join(str(paths.get("runtime_root") or "."), DB_NAME)
+
+
+def connect(paths):
+    path = db_path(paths)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    conn = sqlite3.connect(path)
+    conn.executescript(SCHEMA)
+    return conn
+
+
+def sha16(data):
+    return hashlib.sha256(data).hexdigest()[:16]
+
+
+def _signal_files(paths, channel):
+    """找到该通道的原始信号文件（capture 落盘）。"""
+    root = str(paths.get("runtime_root") or ".")
+    out = []
+    for base in (os.path.join(root, "capture"), os.path.join(root, "raw")):
+        if not os.path.isdir(base):
+            continue
+        for name in sorted(os.listdir(base)):
+            if channel and channel not in name:
+                continue
+            full = os.path.join(base, name)
+            if os.path.isfile(full) and not name.endswith((".jsonl", ".json", ".meta")):
+                out.append(full)
+    return out
+
+
+def build(paths, channel="", with_fields=False, block=BLOCK):
+    """扫描原始文件建索引。返回 {chunks, bytes, seconds, db}。"""
+    started = time.time()
+    conn = connect(paths)
+    conn.execute("DELETE FROM chunks WHERE channel = ?", (channel or "",))
+    total = 0
+    for path in _signal_files(paths, channel):
+        size = os.path.getsize(path)
+        offset = 0
+        with io.open(path, "rb") as handle:
+            while offset < size:
+                handle.seek(offset)
+                data = handle.read(block)
+                if not data:
+                    break
+                lines = data.count(b"\n")
+                conn.execute(
+                    "INSERT INTO chunks(channel, day, file, offset, size, ts_from, ts_to,"
+                    " lines, bytes, head_sha16) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                    (channel or os.path.basename(path), time.strftime("%Y-%m-%d",
+                                                                     time.localtime(
+                                                                         os.path.getmtime(path))),
+                     path, offset, len(data), 0, 0, lines, len(data), sha16(data[:16])))
+                total += 1
+                offset += len(data)
+    conn.commit()
+    conn.close()
+    return {"chunks": total, "seconds": round(time.time() - started, 2),
+            "db": db_path(paths)}
+
+
+def fetch(paths, chunk_id):
+    """按 chunks.offset/size 取回一段，校验 head_sha16；不一致就抛错。"""
+    conn = connect(paths)
+    row = conn.execute("SELECT file, offset, size, head_sha16 FROM chunks WHERE id = ?",
+                       (int(chunk_id),)).fetchone()
+    conn.close()
+    if not row:
+        raise ValueError("没有这个 chunk：%s" % chunk_id)
+    file_path, offset, size, want = row
+    with io.open(file_path, "rb") as handle:
+        handle.seek(int(offset))
+        data = handle.read(int(size))
+    got = sha16(data[:16])
+    if got != want:
+        raise ValueError("索引与原始不一致（chunk %s：期望 %s，实得 %s），拒绝返回"
+                         % (chunk_id, want, got))
+    return data
+
+
+def query(paths, kind="chunks", channel="", from_ms=0, to_ms=0, tag="", limit=50):
+    conn = connect(paths)
+    try:
+        if kind == "actions":
+            rows = conn.execute(
+                "SELECT ts_ms, kind, summary FROM actions WHERE kind LIKE ? "
+                "ORDER BY ts_ms DESC LIMIT ?", ("%" + (tag or "") + "%", int(limit))).fetchall()
+            return [{"ts_ms": r[0], "kind": r[1], "summary": r[2]} for r in rows]
+        if kind == "fields":
+            rows = conn.execute(
+                "SELECT ts_ms, chunk_id, tag, value FROM fields WHERE tag = ? LIMIT ?",
+                (tag, int(limit))).fetchall()
+            return [{"ts_ms": r[0], "chunk_id": r[1], "tag": r[2], "value": r[3]} for r in rows]
+        sql = "SELECT id, channel, file, offset, size, lines, head_sha16 FROM chunks WHERE 1=1"
+        args = []
+        if channel:
+            sql += " AND channel = ?"
+            args.append(channel)
+        sql += " ORDER BY id LIMIT ?"
+        args.append(int(limit))
+        rows = conn.execute(sql, args).fetchall()
+        return [{"id": r[0], "channel": r[1], "file": r[2], "offset": r[3],
+                 "size": r[4], "lines": r[5], "head_sha16": r[6]} for r in rows]
+    finally:
+        conn.close()
+
+
+def act(paths, kind, summary, ref_chunk=None, ts_ms=None):
+    conn = connect(paths)
+    conn.execute("INSERT INTO actions(ts_ms, kind, summary, ref_chunk) VALUES(?,?,?,?)",
+                 (int(ts_ms or time.time() * 1000), str(kind), str(summary), ref_chunk))
+    conn.commit()
+    conn.close()

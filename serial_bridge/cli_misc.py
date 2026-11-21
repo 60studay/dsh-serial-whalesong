@@ -276,7 +276,6 @@ def add_raw_parser(sub):
     raw.add_argument("--question", default="", help="给升级链的问题（决定走哪一级）")
     return raw
 
-
 def add_capture_parser(sub):
     """注册 `bridge.py capture`（看/重启 capture 写者）。"""
     cap = sub.add_parser("capture")
@@ -476,7 +475,6 @@ def cmd_watch(paths, args):
 
 PROMPT_SECTIONS = ("这是什么", "关键字段", "常见坑", "怎么问", "不要做什么")
 
-
 def _write_prompt(target, name, body):
     """写 prompt.md：五段式（没写的段落也给空标题，方便以后补）。"""
     import os as _os
@@ -497,7 +495,6 @@ def _write_prompt(target, name, body):
             handle.write("## %s\n\n%s\n\n" % (
                 section, "\n".join(blocks.get(section) or []).strip() or "（待补）"))
     return path
-
 
 def cmd_scene_create(paths, args):
     """给 AI / 用户留的建场景通道（20:30）。
@@ -520,6 +517,28 @@ def cmd_scene_create(paths, args):
     baud = int(getattr(args, "baud", 0) or 0)
     if baud <= 0:
         raise BridgeError("config", "baud rate is required, e.g. --baud 115200")
+
+    # 先校验 extra_polls，再动文件系统（对面缺陷：报错却留下空场景目录）
+    polls_parsed = []
+    _polls_raw = str(getattr(args, "extra_polls", "") or "").strip()
+    if _polls_raw:
+        try:
+            _polls = _json.loads(_polls_raw)
+        except ValueError as exc:
+            raise BridgeError("config", "extra_polls 不是合法 JSON：%s" % exc,
+                              hint=['例：[{"command":"E","every_ms":300}]'])
+        if isinstance(_polls, dict):
+            _polls = [_polls]
+        if not isinstance(_polls, list):
+            raise BridgeError("config", "extra_polls 要是数组（收到 %s）"
+                              % type(_polls).__name__)
+        bad = [i for i, item in enumerate(_polls)
+               if not isinstance(item, dict) or not str(item.get("command") or "").strip()
+               or "every_ms" not in item]
+        if bad:
+            raise BridgeError("config", "extra_polls 第 %d 条缺字段（必填 command、every_ms）"
+                              % (bad[0] + 1))
+        polls_parsed = _polls
 
     primary = _os.path.join(BASE, "protocols")
     target = _os.path.join(primary, name)
@@ -569,19 +588,11 @@ def cmd_scene_create(paths, args):
     if prompt_body:
         _write_prompt(target, name, prompt_body)
 
-    polls_raw = str(getattr(args, "extra_polls", "") or "").strip()
-    if polls_raw:
-        try:
-            polls = _json.loads(polls_raw)
-            if isinstance(polls, dict):
-                polls = [polls]
-            if isinstance(polls, list) and polls:
-                cfg["extra_polls"] = polls
-                with io.open(_os.path.join(target, "config.json"), "w", encoding="utf-8",
-                             newline="\n") as handle:
-                    handle.write(_json.dumps(cfg, ensure_ascii=False, indent=2) + "\n")
-        except ValueError:
-            pass
+    if polls_parsed:
+        cfg["extra_polls"] = polls_parsed
+        with io.open(_os.path.join(target, "config.json"), "w", encoding="utf-8",
+                     newline="\n") as handle:
+            handle.write(_json.dumps(cfg, ensure_ascii=False, indent=2) + "\n")
 
     enabled = scene_gate.enable(paths["runtime_root"], name, on=True)
     resolved = ""
