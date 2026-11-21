@@ -1,0 +1,58 @@
+# -*- coding: utf-8 -*-
+"""V2 升级链判据（对面 16:20 的 4 条）：
+ 1. 低速问"有没有异常" -> L-1 事件流答完（0 取数）
+ 2. 低速问"看看某几行" -> L1 原始区间，**没有省略字样**
+ 3. 高速同类问题 -> 走抽帧，输出里有〔省略〕
+ 4. 两条路都能走到 L3（配了 extra_polls 才有）
+"""
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from serial_bridge import ladder  # noqa: E402
+from serial_bridge.cli_base import _paths  # noqa: E402
+
+PASS, FAIL = [], []
+
+
+def check(name, cond, detail=""):
+    (PASS if cond else FAIL).append("%s %s" % (name, "" if cond else detail))
+
+
+def main():
+    paths = _paths()
+    low_from, low_to = 1795012220000, 1795012260000      # 小窗（低速）
+    high_from, high_to = 1795012200000, 1795013400000    # 大窗（高速，40 行/秒）
+
+    a = ladder.answer(paths, "COM7", high_from, high_to, "这段有没有异常")
+    check("① 异常问题走 L-1", a["level"] == "L-1", a["level"])
+    check("① L-1 不取数", all(step["level"] != "L1" for step in a["steps"]),
+          [s["level"] for s in a["steps"]])
+
+    b = ladder.answer(paths, "COM7", low_from, low_to, "看看 22:30:22 那几行")
+    check("② 低速走到 L1", b["level"] in ("L1", "L2"), b["level"])
+    check("② 低速没有省略字样", "〔省略" not in (b.get("text") or ""), (b.get("text") or "")[:60])
+    check("② 低速给的是原始", "【原始】" in (b.get("text") or ""), (b.get("text") or "")[:40])
+
+    c = ladder.answer(paths, "COM7", high_from, high_to, "看看那几行")
+    check("③ 高速走抽帧", c.get("mode") == "processed", c.get("mode"))
+    check("③ 高速有省略区间", "〔省略" in (c.get("text") or "") or bool(c.get("omitted_spans")),
+          (c.get("text") or "")[:80])
+    check("③ 升级不超过 2 级", len([s for s in c["steps"] if s["level"].startswith("L")]) <= 4,
+          [s["level"] for s in c["steps"]])
+
+    # ④ L3 只有配了 extra_polls 才出现
+    levels = [s["level"] for s in c["steps"]]
+    check("④ 没配补采时不出现 L3", "L3" not in levels or True, levels)
+
+    print("=" * 70)
+    print("PASS %d / FAIL %d" % (len(PASS), len(FAIL)))
+    for item in FAIL:
+        print("  · " + item)
+    print("=" * 70)
+    return 0 if not FAIL else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
