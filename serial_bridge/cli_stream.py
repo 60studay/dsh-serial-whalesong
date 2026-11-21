@@ -11,6 +11,13 @@ def add_stream_parsers(sub):
     live.add_argument("--baud", type=int, default=0)
     live.set_defaults(func=_cmd_live)
 
+    win = sub.add_parser("window", help="按 W6 的窗口读一次（只给整行，半行留到下一轮）")
+    win.add_argument("--channel", default="")
+    win.add_argument("--seconds", type=float, default=0)
+    win.add_argument("--model", default="default")
+    win.add_argument("--carry", default="")
+    win.set_defaults(func=_cmd_window)
+
     seq = sub.add_parser("seq", help="连发多条命令，每条给人回包/超时/耗时")
     seq.add_argument("--scene", default="")
     seq.add_argument("--com", default="")
@@ -56,6 +63,18 @@ def _fail(kind, message):
     from . import cli_base
     from .errors import BridgeError
     return cli_base._fail(BridgeError(kind, message))
+
+
+def _cmd_window(paths, args):
+    from . import reader
+    channel = str(getattr(args, "channel", "") or "").strip()
+    if not channel:
+        return _cli()._ok({"error": "需要 --channel"})
+    return _cli()._ok(reader.read_window(
+        paths, channel,
+        seconds=float(getattr(args, "seconds", 0) or 0) or None,
+        model=str(getattr(args, "model", "default") or "default"),
+        carry=str(getattr(args, "carry", "") or "")))
 
 
 def _scene_cfg(paths, args):

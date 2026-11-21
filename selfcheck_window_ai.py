@@ -2,6 +2,7 @@
 """W6 调窗 + W8 盯值 + ai-knobs 六键（对面 07:10 的判据）。"""
 import json
 import os
+import random
 import shutil
 import sys
 import tempfile
@@ -18,6 +19,7 @@ def check(name, cond, detail=""):
 
 
 def main():
+    random.seed(7)      # 探索是随机的，固定种子免得自检抖动
     root = tempfile.mkdtemp(prefix="w6-")
     paths = {"runtime_root": root}
     try:
