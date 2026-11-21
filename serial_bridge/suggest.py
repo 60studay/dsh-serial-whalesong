@@ -1,0 +1,189 @@
+# -*- coding: utf-8 -*-
+"""W4：建议式映射（从 protocol.md 给 type 建议，**不自动落盘**）。
+
+规则（设计稿 §4）：
+  · 从 protocol.md 的指令/字段描述 + 回包样本给出**建议**（带出处行号、置信度）
+  · 不自动写入；确认后才落盘，并记 provenance {decided_by, evidence, at}
+  · 不做全自动推断（推错一个 type 会让所有统计失效）
+"""
+import io
+import json
+import os
+import re
+import time
+
+# 关键词 -> 语义类型（只做"建议"，命中就带出处行号）
+KEYWORDS = (
+    ("speed_rpm", ("rpm", "转/分", "转速 rpm")),
+    ("speed", ("speed", "速度", "分速", "mm/s", "线速度")),
+    ("count", ("count", "计数", "累计", "脉冲数")),
+    ("angle", ("angle", "角度", "yaw", "pitch", "roll", "姿态")),
+    ("angular_rate", ("角速度", "angular rate", "gyro")),
+    ("distance", ("distance", "里程", "位移", "mm")),
+    ("voltage", ("voltage", "电压", "mv", "volt")),
+    ("current", ("current", "电流", "amp")),
+    ("temperature", ("temperature", "温度", "℃", "temp")),
+    ("state", ("state", "状态", "模式")),
+    ("flags", ("flags", "标志位", "bit")),
+    ("duty", ("duty", "占空比", "pwm")),
+    ("freq", ("freq", "频率", "hz")),
+)
+
+
+NAME_HINTS = (
+    ("spd", "speed"), ("speed", "speed"), ("vel", "speed"),
+    ("rpm", "speed_rpm"), ("raw", "count"), ("cnt", "count"), ("total", "distance"),
+    ("dist", "distance"), ("pos", "position"), ("yaw", "angle"), ("pitch", "angle"),
+    ("roll", "angle"), ("ang", "angle"), ("temp", "temperature"), ("volt", "voltage"),
+    ("cur", "current"), ("st", "state"), ("state", "state"), ("flag", "flags"),
+    ("duty", "duty"), ("freq", "freq"),
+)
+
+
+def _field_by_name(name):
+    """按字段名的样子给一个语义 type（只是建议）。"""
+    low = str(name or "").lower()
+    for needle, type_name in NAME_HINTS:
+        if needle in low:
+            return type_name
+    return ""
+
+
+def _clean(line):
+    return re.sub(r"[*`#>]+", "", str(line or "")).strip()
+
+
+def resolve_scene_dir(scene_dir):
+    """scene 目录可能是 "根1;根2/场景" 这种多根拼法，逐个试到存在为止。"""
+    raw = str(scene_dir or "")
+    if os.path.isdir(raw):
+        return raw
+    for part in raw.replace(";", os.pathsep).split(os.pathsep):
+        part = part.strip()
+        if not part:
+            continue
+        candidate = part if os.path.isdir(part) else os.path.dirname(part)
+        if candidate and os.path.isdir(candidate) and os.path.isfile(
+                os.path.join(candidate, "protocol.md")):
+            return candidate
+        # "根/场景" 被拼成 "根;根" 时，用最后一段场景名去试每个根
+        name = os.path.basename(raw.rstrip("/\\"))
+        joined = os.path.join(part, name)
+        if name and os.path.isdir(joined):
+            return joined
+    return raw
+
+
+def read_protocol(scene_dir):
+    path = os.path.join(resolve_scene_dir(scene_dir), "protocol.md")
+    if not os.path.isfile(path):
+        return ""
+    try:
+        with io.open(path, encoding="utf-8") as handle:
+            return handle.read()
+    except OSError:
+        return ""
+
+
+def suggest_from_protocol(protocol_text):
+    """从 protocol.md 每行找"字段名 + 关键词"，给建议（**只读**）。"""
+    out = []
+    for number, raw in enumerate(str(protocol_text or "").splitlines(), start=1):
+        line = _clean(raw)
+        if not line:
+            continue
+        low = line.lower()
+        # 回包样例行（一行多个 key=value）：按**字段名本身**给建议，出处就是这行
+        assignments = re.findall(r"([A-Za-z_][A-Za-z0-9_]*)\s*=", line)
+        if len(assignments) >= 2:
+            for name in assignments:
+                type_name = _field_by_name(name)
+                if not type_name:
+                    continue
+                out.append({"field": name, "suggest_type": type_name,
+                            "why": "回包样例里的字段名像「%s」" % name,
+                            "source": "protocol.md:%d" % number,
+                            "confidence": 0.6, "line": line[:120]})
+            continue
+        for type_name, words in KEYWORDS:
+            hit = next((word for word in words if word.lower() in low), "")
+            if not hit:
+                continue
+            field = _guess_field(line)
+            out.append({"field": field, "suggest_type": type_name,
+                        "why": "protocol.md 这行提到「%s」" % hit,
+                        "source": "protocol.md:%d" % number,
+                        "confidence": 0.8 if field else 0.5,
+                        "line": line[:120]})
+            break
+    best = {}
+    for row in out:
+        key = row["field"]
+        if not key:
+            continue
+        if key not in best or float(row["confidence"]) > float(best[key]["confidence"]):
+            best[key] = row
+    return list(best.values())
+
+
+def _guess_field(line):
+    """从描述里猜字段名：优先反引号/等号前的标识符，其次英文单词。"""
+    tick = re.findall(r"`([A-Za-z_][A-Za-z0-9_]*)`", line)
+    if tick:
+        return tick[0]
+    assign = re.findall(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*=", line)
+    if assign:
+        return assign[0]
+    words = re.findall(r"\b([A-Za-z][A-Za-z0-9_]{1,15})\b", line)
+    for word in words:
+        if word.lower() not in ("the", "and", "cmd", "command", "data"):
+            return word
+    return ""
+
+
+def suggest_for_fields(protocol_text, fields):
+    """把建议对到已有字段名上（返回 field 有匹配的那些）。"""
+    wanted = {str(item.get("name") or ""): item for item in (fields or [])}
+    out = []
+    for row in suggest_from_protocol(protocol_text):
+        name = row["field"]
+        if name in wanted:
+            out.append(dict(row, index=wanted[name].get("index")))
+    return out
+
+
+def apply(profile_path, suggestions, decided_by="ai", evidence=""):
+    """**确认后**才落盘：把 type 写进 profile 的字段，并记 provenance。"""
+    with io.open(profile_path, encoding="utf-8-sig") as handle:
+        profile = json.load(handle) or {}
+    chosen = {row["field"]: row for row in suggestions or []}
+    changed = 0
+    for frame in profile.get("frames") or []:
+        for field in frame.get("fields") or []:
+            name = str(field.get("name") or "")
+            if name not in chosen:
+                continue
+            row = chosen[name]
+            field["type"] = row["suggest_type"]
+            field["provenance"] = {
+                "decided_by": str(decided_by),
+                "evidence": str(row.get("source") or "") + " " + str(row.get("why") or ""),
+                "at": round(time.time(), 3),
+                "sample": str(row.get("line") or "")[:120],
+            }
+            changed += 1
+    if changed:
+        with io.open(profile_path, "w", encoding="utf-8", newline="\n") as handle:
+            json.dump(profile, handle, ensure_ascii=False, indent=2)
+    return {"changed": changed, "path": str(profile_path)}
+
+
+def report(suggestions):
+    """人读的清单：一行一条，带出处，错了能看出是哪行描述有问题。"""
+    lines = []
+    for row in suggestions or []:
+        lines.append("%s -> %s（%s，置信 %.1f）%s"
+                     % (row.get("field") or "?", row.get("suggest_type"),
+                        row.get("source"), float(row.get("confidence") or 0),
+                        (row.get("why") or "")))
+    return "\n".join(lines)
