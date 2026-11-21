@@ -33,11 +33,11 @@ class Semantics:
             self.history.append({"command": command, "at": _now()})
 
     def _mode_ok(self, spec):
-        after = str(spec.get("mode_after") or "")
-        before = str(spec.get("mode_before") or "")
-        if after and after != self.last_command:
+        after = list(spec.get("mode_after") or [])
+        before = list(spec.get("mode_before") or [])
+        if after and self.last_command not in after:
             return False
-        if before and before == self.last_command:
+        if before and self.last_command in before:
             return False
         return True
 
@@ -49,8 +49,18 @@ class Semantics:
             got = frames.parse_line(line, spec)
             if not got:
                 continue
-            return {"matched": True, "tag": got["tag"], "ch": got["ch"],
-                    "values": got["values"], "type": spec.get("type") or "raw",
+            names = [str(f.get("name") or "f%d" % (i + 1))
+                     for i, f in enumerate(spec.get("fields") or [])]
+            fields = {}
+            for index, value in enumerate(got["values"]):
+                key = names[index] if index < len(names) else "f%d" % (index + 1)
+                fields[key] = value
+            tag_shown = got["tag"]
+            return {"matched": True, "tag": tag_shown, "ch": got["ch"],
+                    "values": got["values"],
+                    "spec": "%s/%s" % (tag_shown or "?", spec.get("type") or "raw"),
+                    "fields": fields,
+                    "type": spec.get("type") or "raw",
                     "shape": spec.get("shape") or "numbers", "raw": str(line).strip()}
         text = str(line).strip()
         if text:

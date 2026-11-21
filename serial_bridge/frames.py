@@ -32,6 +32,42 @@ def _error(message, hint=None):
     return BridgeError("profile_spec", message, hint=hint or [])
 
 
+def _as_modes(value, key):
+    """mode_after/mode_before：字符串 -> 单元素列表；列表 -> 原样；其它 -> 报错。"""
+    if value in (None, ""):
+        return []
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, (list, tuple)):
+        out = []
+        for item in value:
+            if not isinstance(item, str):
+                raise _error("%s 里出现非字符串：%r" % (key, item))
+            out.append(item)
+        return out
+    raise _error("%s 只能是字符串或字符串列表（收到 %r）" % (key, value))
+
+
+def _literal_tag(tag_re_text):
+    """tag_re 里"第一个捕获组之前的字面部分"，用来当默认 tag。"""
+    plain = []
+    escaped = False
+    for ch in str(tag_re_text or ""):
+        if escaped:
+            plain.append(ch)
+            escaped = False
+            continue
+        if ch == "\\":
+            escaped = True
+            continue
+        if ch in "([{":
+            break
+        if ch in "^$.*+?|)":
+            continue
+        plain.append(ch)
+    return "".join(plain).strip().rstrip(",;= \t")
+
+
 def validate(spec):
     """校验一份帧规格，非法就抛 BridgeError（并列出可选值）。
 
@@ -72,10 +108,15 @@ def validate(spec):
     if ch_group and ch_group > compiled.groups:
         raise _error("ch_group=%d 超出正则分组数 %d" % (ch_group, compiled.groups),
                      ["正则里要有对应的括号组"])
+    explicit_tag = str(match.get("tag") or "").strip()
+    # 有 2 个以上分组且 ch_group 不是第一组 -> 第一组就是标签（如 $D1, / $P,3）
+    tag_from_group = bool(compiled.groups >= 2 and ch_group not in (0, 1))
     return {"shape": shape, "type": kind, "tag_re": compiled, "ch_group": ch_group,
-            "tag": str(match.get("tag") or ""), "fields": fields,
-            "mode_after": str(spec.get("mode_after") or ""),
-            "mode_before": str(spec.get("mode_before") or "")}
+            "tag": explicit_tag or ("" if tag_from_group else _literal_tag(tag_re)),
+            "tag_from_group": tag_from_group,
+            "fields": fields,
+            "mode_after": _as_modes(spec.get("mode_after"), "mode_after"),
+            "mode_before": _as_modes(spec.get("mode_before"), "mode_before")}
 
 
 def parse_line(line, spec):
@@ -87,10 +128,16 @@ def parse_line(line, spec):
     match = rule["tag_re"].search(text)
     if not match:
         return None
-    tag = rule.get("tag") or (match.group(1) if match.groups() else text[:4])
+    groups = list(match.groups() or ())
+    tag = rule.get("tag") or (groups[0] if (rule.get("tag_from_group") and groups) else "")
+    if not tag:
+        tag = text[:4]
     ch = match.group(rule["ch_group"]) if rule["ch_group"] else ""
     rest = text[match.end():].lstrip(",;= \t")
     values = [part.strip() for part in re.split(r"[,;\s=]+", rest) if part.strip()]
+    if not values:      # 整行都被正则吃掉时，用非通道组的捕获兜底
+        values = [value for index, value in enumerate(groups, start=1)
+                  if value is not None and index != rule.get("ch_group")]
     return {"tag": tag, "ch": ch, "values": values}
 
 

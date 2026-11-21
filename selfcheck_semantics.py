@@ -56,6 +56,31 @@ def main():
     check("④ 升级后能解析", again.get("matched") is True, again)
     check("④ pending 里没了", "AB 500" not in sem.pending, list(sem.pending))
 
+    # ⑨ mode_after 写成列表：任一命中即可（对面 09:55 问题 1）
+    list_spec = [{"match": {"tag_re": r"^\$P,(\d+)$"}, "type": "position",
+                  "shape": "numbers", "mode_after": ["A", "W"]}]
+    sem3 = semantics.Semantics(list_spec)
+    sem3.note_command("W")
+    check("⑨ 列表里任一命中", sem3.parse("$P,3").get("matched") is True, sem3.parse("$P,3"))
+    sem4 = semantics.Semantics(list_spec)
+    sem4.note_command("X")
+    check("⑨ 列表外不命中", sem4.parse("$P,3").get("matched") is False, sem4.parse("$P,3"))
+    bad_mode = None
+    try:
+        semantics.Semantics([{"mode_after": 123}])
+    except Exception as exc:
+        bad_mode = str(exc)
+    check("⑨ 数字 mode 报错", bool(bad_mode) and "字符串或字符串列表" in bad_mode, bad_mode)
+
+    # ⑩ tag 取字面前缀；parse 返回 spec/fields
+    tag_only = semantics.Semantics([{"match": {"tag_re": r"^\$P,(\d+)$"},
+                                     "type": "position", "shape": "numbers",
+                                     "fields": [{"name": "x"}]}])
+    row = tag_only.parse("$P,3")
+    check("⑩ tag 取字面前缀", row.get("tag") == "$P", row.get("tag"))
+    check("⑩ 返回带 spec", row.get("spec") == "$P/position", row.get("spec"))
+    check("⑩ 返回带 fields", row.get("fields") == {"x": "3"}, row.get("fields"))
+
     # ⑤ 静默回归：0 行不动 t、不写 calib
     import tempfile, shutil, json
     root = tempfile.mkdtemp(prefix="w3-")
