@@ -134,8 +134,22 @@ def _dense_quota_left(runtime_root, channel, t0_ms, dense_used=0):
         return None
 
 
+E_LINE = re.compile(r"^E(\d)\s+raw=(-?\d+)\s+total=(-?\d+)\s+spd=(-?\d+)\s*$")
+
+
+def normalize_e_lines(lines):
+    """补采行 "E1 raw=… total=… spd=…" -> "$E1,raw,total,spd"（段摘要按通道分组）。"""
+    out = []
+    for line in lines or []:
+        text = line.decode("utf-8", "replace") if isinstance(line, (bytes, bytearray)) else str(line)
+        hit = E_LINE.match(text.strip())
+        out.append("$E%s,%s,%s,%s" % hit.groups() if hit else text)
+    return out
+
+
 def summarize_segment(lines, source="active", wraps=None):
     """把一段的行集合成一行摘要（lines 是 str 列表）。"""
+    lines = normalize_e_lines(lines)
     tags = {}
     texts = {}
     errors = 0

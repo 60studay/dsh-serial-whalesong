@@ -38,6 +38,13 @@ def _index_answer(paths, channel, from_ms, to_ms, question):
     try:
         from . import events
         rows = events.listing(paths["runtime_root"], from_ms / 1000.0, to_ms / 1000.0)
+        # 对面 20:20：窗口过滤必须在本地再做一次（listing 的区间不一定生效）
+        if from_ms or to_ms:
+            lo = float(from_ms or 0) / 1000.0
+            hi = float(to_ms or 0) / 1000.0
+            rows = [row for row in rows
+                    if (not hi or float(row.get("t0") or 0) <= hi)
+                    and (not lo or float(row.get("t1") or row.get("t0") or 0) >= lo)]
         facts["events"] = rows
     except Exception:
         facts["events"] = []
