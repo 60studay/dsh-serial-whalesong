@@ -99,7 +99,11 @@ def debounce(values, stable=3):
 
 
 def frame_loss_rate(expected, got):
-    """丢帧率：expected 是应该收到多少帧，got 是实收。"""
+    """丢帧率 = (期望到达 - 实际到达) / 期望到达。
+
+    入参是**计数**（expected=100, got=97 -> 0.03），不是到达率；
+    想要"到达率"请用 arrival_rate(got, expected)（=0.97）。
+    """
     expected = int(expected or 0)
     got = int(got or 0)
     if expected <= 0:
@@ -133,3 +137,24 @@ def OPERATORS():
         "frame_loss_rate": "丢帧率",
         "jitter": "抖动 σ / 峰峰值",
     }
+
+
+def arrival_rate(got, expected):
+    """到达率 = 实际到达 / 期望到达（got=97, expected=100 -> 0.97）。
+
+    与 frame_loss_rate 互为补数：arrival_rate + frame_loss_rate == 1。
+    """
+    expected = int(expected or 0)
+    if expected <= 0:
+        return 0.0
+    return round(max(0, int(got or 0)) / float(expected), 4)
+
+
+def loss_from_windows(per_window_counts, expected_per_window):
+    """按窗口算丢帧率：per_window_counts 是每个窗口的实到数（不是期望数）。"""
+    counts = [int(value) for value in per_window_counts or []]
+    expected = int(expected_per_window or 0)
+    if not counts or expected <= 0:
+        return 0.0
+    total_expected = expected * len(counts)
+    return frame_loss_rate(total_expected, sum(counts))
