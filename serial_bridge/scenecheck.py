@@ -91,9 +91,14 @@ def check(paths, scene):
                        "fix_file": "protocols/%s/profile.json" % name})
 
     if not cfg.get("ack_pattern"):
+        # D13：按 protocol.md 里实际出现的确认词给建议（如 OK / ERR / +START 的 "+"）
+        words = [("\\+" if word == "+" else word)
+                 for word in ("OK", "ERR", "+") if word in protocol]
+        pattern = "^(%s)" % "|".join(words) if words else "^(OK|ERR)"
         issues.append({"id": "no-ack", "problem": "config 里没有 ack_pattern",
-                       "impact": "动作命令的确认句（OK RUNNING 等）会被当作普通行丢掉",
-                       "fix": '加 "ack_pattern": "^(OK|ERR)(\\\\s|$)"（按设备实际确认句改）',
+                       "impact": "动作命令的确认句（OK RUNNING / +START）会被当普通行丢掉",
+                       "fix": '建议写成 "ack_pattern": "%s"' % pattern,
+                       "suggest": {"ack_pattern": pattern},
                        "fix_file": "protocols/%s/config.json" % name})
 
     if str(cfg.get("com") or "").strip():

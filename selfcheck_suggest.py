@@ -83,7 +83,8 @@ def main():
         check("③ provenance 有 decided_by", prov.get("decided_by") == "human", prov)
         check("③ provenance 有 evidence 与行号",
               "protocol.md:" in str(prov.get("evidence")), prov.get("evidence"))
-        check("③ apply 改了 2 条", got["changed"] == 2, got)
+        check("③ apply 改了字段（会顺带给缺的 tag 新建帧）",
+              got["changed"] >= 2, got)
 
         # ⑥ 位置对位：draft 的 f1/f2/f3 + 建议 -> changed=3 且改名
         draft = os.path.join(scene, "profile-draft.json")
@@ -119,20 +120,20 @@ def main():
               [field["type"] for field in fields7] == ["position", "angle"],
               [field["type"] for field in fields7])
 
-        # ⑧ 对不上且没 mapping -> 报错并列出帧内字段
-        bad_path = os.path.join(scene, "profile-bad.json")
-        with open(bad_path, "w", encoding="utf-8") as handle:
+        # ⑧ 对不上的 tag -> D12 会新建帧（不再报错）
+        draft_path = os.path.join(scene, "profile-newtag.json")
+        with open(draft_path, "w", encoding="utf-8") as handle:
             json.dump({"frames": [{"match": {"tag": "$ZZZ"},
                                    "fields": [{"index": 1, "name": "aa"}]}]},
                       handle, ensure_ascii=False)
-        bad8 = None
-        try:
-            suggest.apply(bad_path, [row for row in rows if row.get("tag") == "$P"],
-                          decided_by="tester", evidence="对不上")
-        except Exception as exc:
-            bad8 = str(exc)
-        check("⑧ 对不上要报错并列出字段",
-              bool(bad8) and "对不上号" in bad8 and "frame_fields" in bad8, (bad8 or "")[:80])
+        got8 = suggest.apply(draft_path,
+                             [row for row in rows if row.get("tag") == "$P"],
+                             decided_by="tester", evidence="新建帧")
+        frames8 = json.load(open(draft_path, encoding="utf-8"))["frames"]
+        check("⑧ 对不上的 tag 会新建帧",
+              got8.get("created_frames", 0) >= 1 and any(
+                  frame["match"]["tag"] == "$P" for frame in frames8),
+              (got8.get("created_frames"), [frame["match"]["tag"] for frame in frames8]))
 
         # ④ 建议错了能看出是哪一行
         listed = suggest.report(rows)

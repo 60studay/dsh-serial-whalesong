@@ -255,12 +255,39 @@ def apply(profile_path, suggestions, decided_by="ai", evidence="", mapping=None)
                                   "frame_fields": names,
                                   "hint": "该帧里没有对应字段，请给 mapping"})
 
+    # D12：建议里有、profile 里没有的 tag -> 新建一条帧（字段按建议顺序编号）
+    existing = {"$" + str((frame.get("match") or {}).get("tag") or "").lstrip("$")
+                for frame in (profile.get("frames") or [])}
+    created = 0
+    for tag, rows in by_tag.items():
+        if not tag or tag in existing:
+            continue
+        fields = []
+        for index, row in enumerate(rows, start=1):
+            fields.append({"index": index, "name": str(row.get("field") or "f%d" % index),
+                           "type": str(row.get("suggest_type") or "raw"),
+                           "source": "suggest",
+                           "provenance": {
+                               "decided_by": str(decided_by),
+                               "evidence": str(row.get("source") or "") + " "
+                                           + str(row.get("why") or ""),
+                               "at": round(time.time(), 3),
+                               "sample": str(row.get("line") or "")[:120]}})
+        if not fields:
+            continue
+        profile.setdefault("frames", []).append({"match": {"tag": tag},
+                                                 "fields": fields,
+                                                 "source": "suggest"})
+        created += 1
+        changed += len(fields)
+
     if changed:
         with io.open(profile_path, "w", encoding="utf-8", newline="\n") as handle:
             json.dump(profile, handle, ensure_ascii=False, indent=2)
     if not changed and suggestions:
         raise ValueError("建议对不上号：%s" % json.dumps(unmatched[:3], ensure_ascii=False))
-    return {"changed": changed, "unmatched": unmatched, "path": str(profile_path)}
+    return {"changed": changed, "created_frames": created,
+            "unmatched": unmatched, "path": str(profile_path)}
 
 
 def report(suggestions):
