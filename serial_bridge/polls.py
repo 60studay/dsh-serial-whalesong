@@ -23,6 +23,24 @@ _loop = {"thread": None, "stop": None}
 DEBOUNCE_S = 30.0
 
 
+def _rotate_log(path, limit=1024 * 1024, keep=2):
+    """polls.log 超过 limit 就轮转，保留 keep 份。"""
+    try:
+        if os.path.getsize(path) <= limit:
+            return
+        for index in range(keep, 0, -1):
+            old = "%s.%d" % (path, index)
+            new = "%s.%d" % (path, index + 1)
+            if os.path.isfile(old):
+                if index == keep:
+                    os.remove(old)
+                else:
+                    os.replace(old, new)
+        os.replace(path, path + ".1")
+    except OSError:
+        pass
+
+
 def _log(paths, message):
     """补采日志（排查"序列到底写没写"用）。"""
     import time as _t
@@ -141,7 +159,17 @@ def start(paths, cfg, device, scene=""):
                     msg = "采样 0 行（命令 %s，设备 %s，原因 %s：%s）" % (
                         poll["command"], device, info.get("error") or "?",
                         (info.get("reply") or "")[:60])
-                    _log(paths, msg)
+                    try:
+                        bump_counters(paths, ok=False)
+                    except Exception:
+                        pass
+                    # 降噪：同一原因不重复刷；每 60 秒最多一条
+                    prev = read_state(paths) or {}
+                    last_msg = str(prev.get("last_err") or "")
+                    last_at = float(prev.get("last_err_at") or 0)
+                    if msg != last_msg or (time.time() - last_at) >= 60:
+                        _log(paths, msg)
+                        write_state(paths, last_err_at=round(time.time(), 3))
                     state = read_state(paths)
                     write_state(paths, active=True, pid=os.getpid(), configured=True,
                                 device=device, scene=scene,
@@ -165,9 +193,10 @@ def start(paths, cfg, device, scene=""):
                         write_state(paths, active=True, pid=os.getpid(), configured=True,
                                     device=device, scene=scene, every_ms=poll["every_ms"],
                                     last_ok_at=round(time.time(), 3), last_err="")
-                        _log(paths, "series +%d（tag=%s ch=%s）"
-                             % (written.get("written", 0), poll["command"],
-                                row["fields"].get("ch") or "?"))
+                        try:
+                            bump_counters(paths, ok=True)   # M1：成功计数
+                        except Exception:
+                            pass
                     except Exception:
                         pass
                     raw = "\n".join(row["line"] for row in rows) + "\n"
@@ -246,8 +275,14 @@ def bump_counters(paths, ok=True, rate_window_s=3600):
 
 
 def write_state(paths, **values):
-    """把补采状态落盘（页面进程写，CLI 读；线程本身跨进程看不到）。"""
+    """把补采状态落盘（页面进程写，CLI 读；线程本身跨进程看不到）。
+
+    合并写：调用方只给自己知道的键，别把 ok_count/rate_1h 这类计数键冲掉（M1）。
+    """
     import json as _json
+    merged = read_state(paths) or {}
+    merged.update(values)
+    values = merged
     path = _state_path(paths)
     try:
         os.makedirs(os.path.dirname(path), exist_ok=True)

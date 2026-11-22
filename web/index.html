@@ -454,5 +454,34 @@
 
   <!-- R2b：逻辑拆成 ES module（js/core.js + js/layout.js + app.js 本体）。 -->
   <script type="module" src="/app.js"></script>
+
+  <!-- N6 兜底：app.js 起来之前，先用最小脚本把顶栏填对（失败就显示"连不上"） -->
+  <script>
+  (function () {
+    var tries = 0;
+    function fill() {
+      if (window.__sbBooted) return;
+      if (++tries > 40) { return; }
+      fetch('/status', { cache: 'no-store' }).then(function (r) { return r.json(); })
+        .then(function (data) {
+          if (!data || !data.ok || window.__sbBooted) return;
+          var set = function (id, text) {
+            var el = document.getElementById(id);
+            if (el) el.textContent = text;
+          };
+          set('sceneName', data.scene ? '· ' + data.scene : '· 未选场景');
+          set('portPill', data.port ? data.port : '—');
+          set('portOwner', data.control === 'ai' ? 'AI 托管' : '人工');
+          set('modePill', data.mode === 'watch' ? '监视模式（占口）' : '轻模式（不占口）');
+        })
+        .catch(function () {
+          var el = document.getElementById('sceneName');
+          if (el && !window.__sbBooted) el.textContent = '连不上（重试中）';
+        })
+        .then(function () { if (!window.__sbBooted) setTimeout(fill, 800); });
+    }
+    fill();
+  })();
+  </script>
 </body>
 </html>

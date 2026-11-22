@@ -494,7 +494,9 @@ var startedOnce = false;
 
   function startPolling() {
     if (pollTimer) return;
+    window.__sbBooted = true;   // N6：告诉 index.html 里的兜底脚本"正式逻辑已接手"
     pollTimer = setInterval(tick, 700);
+    tick();
   }
 
   /* 服务死了：标题加 `[已失效]` 前缀（最前面，标签栏里才认得出）。
