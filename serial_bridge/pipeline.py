@@ -246,6 +246,23 @@ def _to_processed(payload, paths, scene):
     if view.get("text"):
         view["text"] = _trim_half_line(view["text"])
 
+    # D1~D4（对面 05:25 要求不许撤）：两条路统一走白话呈现
+    try:
+        from . import plain as _plain
+        _profile = None
+        try:
+            from . import profile as _profile_mod
+            _dir = _profile_mod.scene_dir(paths, scene) if scene else ""
+            _profile = _profile_mod.load_active(_dir) if _dir else None
+        except Exception:
+            _profile = None
+        _plain_out = _plain.render([r["raw"] for r in rows],
+                                   profile=_profile, has_scene=bool(scene))
+        if _plain_out.get("text"):
+            view = {"text": _plain_out["text"], "mode": "plain",
+                    "lossy": True, "overflow": "", "omitted": {}}
+    except Exception as _exc:
+        view["note"] = "白话渲染不可用：%r" % (_exc,)
     # 动作确认句（OK RUNNING / OK IDLE / OK 4 TARGETS / ERR…）—— 两种视图都要保留
     try:
         import re as _re

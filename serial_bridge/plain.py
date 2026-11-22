@@ -72,7 +72,7 @@ def render(lines, profile=None, has_scene=True, max_chars=800):
     """把若干行为渲染成一段给人/AI 看的文本（<=800，末行完整）。"""
     rows = [str(line).strip() for line in lines or [] if str(line).strip()]
     if not rows:
-        return {"text": "", "changed": []}
+        return {"text": "", "changed": [], "omitted": {}, "overflow": ""}
 
     grouped = {}
     for line in rows:
@@ -113,4 +113,4 @@ def render(lines, profile=None, has_scene=True, max_chars=800):
         text = text[:max_chars]
         cut = text.rfind("\n")
         text = text[:cut] if cut > 0 else text
-    return {"text": text, "changed": changed}
+    return {"text": text, "changed": changed, "omitted": {}, "overflow": ""}
