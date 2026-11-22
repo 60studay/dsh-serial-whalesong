@@ -235,6 +235,14 @@ def _main():
         original = scene.watch_cfg
         scene.watch_cfg = lambda: {**original(), **bad, "check_enabled": True,
                                    "check_source": "both"}
+        # 环境判定：先发一条，读不到东西说明当前口上不是蓝牙AT板（比如烧了别的固件）
+        probe = manual("P")
+        probe_text = probe.get("rx_text", "") if isinstance(probe, dict) else ""
+        if not str(probe_text).strip():
+            print("SKIP: 当前口上不是蓝牙AT板（读不到回包），这一节跳过")
+            scene.watch_cfg = original
+            return
+
         baseline = len(alerts())
         srv.loop._run_checks("anything at all", "watch")
         time.sleep(0.3)
