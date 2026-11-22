@@ -175,7 +175,7 @@ def set_enabled(runtime_root, names):
     """
     keep = [str(n).strip() for n in (names or [])
             if str(n).strip() and not str(n).strip().startswith(".")]
-    # 21:10（对面复核：车底盘被连带禁了）——origin=user 的场景是用户自己的，
+    # 21:10（对面复核：示例设备被连带禁了）——origin=user 的场景是用户自己的，
     # 批量替换时**必须保留**（已经在启用列表里的那些），否则一次提交就把主场景关掉。
     before = set(enabled(runtime_root))
     for scene in before:

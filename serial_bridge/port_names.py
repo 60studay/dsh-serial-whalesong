@@ -8,11 +8,11 @@ CH340 一批货还没有序列号 —— 同型号之间**除了 USB 位置没�
 所以：位置当主键，人名/别名给人看和给人说。
 
 ```json
-{"1-9": "车底盘线", "1-3.1": "STC8G 调试线"}
+{"1-9": "示例设备线", "1-3.1": "示例板 调试线"}
 ```
 
-- 页面显示 `车底盘线 · COM7(1-9)`
-- `serial_send(where="车底盘线")` 直接用它（`where` **只收别名**，不收口号）
+- 页面显示 `示例设备线 · COM7(1-9)`
+- `serial_send(where="示例设备线")` 直接用它（`where` **只收别名**，不收口号）
 
 ## 为什么不把口号也塞进 where
 
@@ -86,7 +86,7 @@ def location_of(runtime_root, alias):
 
 
 def label(runtime_root, device, location=""):
-    """显示用：`车底盘线 · COM7(1-9)`；没有别名就 `COM7(1-9)`。"""
+    """显示用：`示例设备线 · COM7(1-9)`；没有别名就 `COM7(1-9)`。"""
     device = str(device or "").strip()
     loc = str(location or "").strip()
     alias = name_of(runtime_root, loc) if loc else ""

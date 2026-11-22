@@ -72,7 +72,7 @@ def _kind_from_reply(text, label=""):
     """按"哪条探针回的"来分类，而不是只看回什么。
 
     为什么：很多设备对 `V` 就回 `OK VER ...`，光看 "OK" 会误判成 AT 设备
-    （实测 STC8G：AT → `ERR CMD A`，V → `OK VER stc8g-lab v4`）。
+    （实测 示例板：AT → `ERR CMD A`，V → `OK VER 示例板-lab v4`）。
     """
     body = (text or "").strip()
     if not body:
@@ -246,7 +246,7 @@ def probe(cfg, device, seconds=3.0, i_know_the_risk=False, bauds=None, probes=No
                 score = _readability(text)
                 # 设备回"不支持这条命令"（ERR CMD / ERROR）也算"有回应"，
                 # 但**别停在这里** —— 继续试下一条探针，往往能拿到真正的版本号。
-                # （实测：STC8G 对 AT 回 `ERR CMD A`，对 V 才回 `OK VER ...`）
+                # （实测：示例板 对 AT 回 `ERR CMD A`，对 V 才回 `OK VER ...`）
                 looks_error = text.upper().startswith("ERR")
                 kind_guess = _kind_from_reply(text, label)
                 better = (

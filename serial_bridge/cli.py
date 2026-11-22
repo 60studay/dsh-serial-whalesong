@@ -92,7 +92,7 @@ def cmd_send(paths, args):
           and cli_forward.scene_for_location(
               paths, _where_location or str(getattr(args, "location", "") or "").strip())):
         # 16:25：where/location 命中的位置上有"最近的场景" → **借它的 baud/newline/规则**，
-        # 只把口位置换掉。否则车底盘(38400)会按 115200 发，回包全是乱码。
+        # 只把口位置换掉。否则示例设备(38400)会按 115200 发，回包全是乱码。
         _loc = _where_location or str(getattr(args, "location", "") or "").strip()
         _borrowed = cli_forward.scene_for_location(paths, _loc)
         scene = _scene(paths, _borrowed)
@@ -597,7 +597,7 @@ def build_parser():
     send.add_argument("--location", default="",
                       help="按 USB 位置定位（如 1-9，插拔不变）")
     send.add_argument("--where", default="",
-                      help="按**别名**定位（如 车底盘线）；口号请用 --com")
+                      help="按**别名**定位（如 示例设备线）；口号请用 --com")
     send.add_argument("--name", default="",
                       help="配合 --location：给这个位置起名（别名）")
     send.add_argument("--send-budget", dest="send_budget", type=float, default=0.0,

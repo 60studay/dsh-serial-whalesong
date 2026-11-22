@@ -2,13 +2,13 @@
 """协议指纹（第二级识别）：这个口上**现在**插的是谁。
 
 为什么位置不够用（2026-11-17 21:40）
-    同一块 CH340 插在 1-9，车底盘和 STC8G 两个场景的 match_location 都是 1-9 ——
+    同一块 CH340 插在 1-9，示例设备和 示例板 两个场景的 match_location 都是 1-9 ——
     位置只能回答"这口插过谁"，回答不了"现在是谁"。
     位置匹配在"同一个口轮流插不同板"这件事上天生无解，所以必须有第二级。
 
 第二级怎么判
     用"波特率 + 回包特征"打分：
-      · 场景 config 里加 protocol_fingerprint：{"baud": 115200, "expect": ["OK VER stc8g-lab"]}
+      · 场景 config 里加 protocol_fingerprint：{"baud": 115200, "expect": ["OK VER 示例板-lab"]}
       · 先按该场景的 baud 试收发（先空读 300ms，再发一条探针命令）
       · 回包命中 expect 任一条 -> 该场景得分 1.0；全不中 -> 0
       · 最高分唯一 -> 认它；并列/全 0 -> **不猜**，返回 ambiguous 让人决定
@@ -64,7 +64,7 @@ def score_attempts(texts, signature):
 def identify(candidates, probe_reader):
     """按指纹识别设备。
 
-    candidates: [{"scene": "STC8G测试板", "signature": {...}}]
+    candidates: [{"scene": "示例板测试板", "signature": {...}}]
     probe_reader: callable(baud, command) -> 收到的文本（真实环境里是 io.transact）
     返回 {"scene": 名字或 "", "confidence": 0..1, "evidence": [...],
           "ambiguous": bool, "candidates": [{scene, score}]}

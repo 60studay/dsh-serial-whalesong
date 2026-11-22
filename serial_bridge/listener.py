@@ -201,7 +201,7 @@ def last_known_baud(paths, device):
 def start(paths, cfg, device, scene="", idle_gap_s=0.5, force=False):
     """开监听线程（幂等：已在跑就直接返回状态）。
 
-    【4】对面 20:30：页面绑的是 STC8G(115200)、口上其实是车底盘(38400) 时，
+    【4】对面 20:30：页面绑的是 示例板(115200)、口上其实是示例设备(38400) 时，
     监听照样按 115200 读，读成乱码还一直"已暂停"。所以启动前先比一次速率。
     """
     runtime_root = paths.get("runtime_root")

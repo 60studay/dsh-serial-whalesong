@@ -123,7 +123,7 @@ export function initCommandPalette(deps) {
     const list = document.createElement('div');
     list.className = 'palette-list';
     // 11:00：顶部固定一行说明"这是全部还是兜底"——
-    // 用户在 STC8G 场景看到 6 条会以为坏了，其实是该场景没有命令表、回退到白名单
+    // 用户在 某个只有白名单的场景看到 6 条会以为坏了，其实是该场景没有命令表、回退到白名单
     const head = document.createElement('div');
     head.className = 'palette-source';
     if (source === 'whitelist') {

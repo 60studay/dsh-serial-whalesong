@@ -41,7 +41,7 @@ def cmd_profile(paths, args):
     action = str(getattr(args, "action", "show") or "show")
     name = str(getattr(args, "scene", "") or "").strip()
     if not name:
-        return _ok({"error": "需要 --scene（比如 --scene 车底盘）"})
+        return _ok({"error": "需要 --scene（比如 --scene 示例设备）"})
     scene_dir = _scene_dir(paths, name)
     if action == "show":
         published = profile._read(profile.profile_path(scene_dir))

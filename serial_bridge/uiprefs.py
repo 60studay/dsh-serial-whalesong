@@ -178,7 +178,7 @@ def write_prefs(paths, patch):
                     "config",
                     "%s 只能是 %s，收到 %r"
                     % (key, " / ".join(_CHOICE_KEYS["pipeline_mode"]), value),
-                    hint=["例如 --scene 车底盘 --mode processed"],
+                    hint=["例如 --scene 示例设备 --mode processed"],
                 )
             merged[key] = picked
             continue

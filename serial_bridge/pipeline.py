@@ -29,7 +29,7 @@ KEY = "pipeline_mode"
 def source_of(paths, scene=""):
     """生效模式"来自哪里"（对面 14:40 第 ③ 条）：global / scene:<名字> / default。
 
-    返回 {"mode":.., "source":"global"|"scene:车底盘"|"default", "scene":名字,
+    返回 {"mode":.., "source":"global"|"scene:示例设备"|"default", "scene":名字,
           "overrides": {场景: 模式}} —— overrides 用来提示"有 N 个场景会覆盖全局"。
     """
     name = str(scene or "").strip()

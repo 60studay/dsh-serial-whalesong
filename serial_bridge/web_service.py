@@ -449,7 +449,7 @@ def _open_web_impl(paths, scene, port=0, mode="light", open_browser=False,
         raise BridgeError(
             "scene_missing",
             "「%s」是管理目录，不是场景，不能开页面。" % str(scene).strip(),
-            hint=["pick a real scene (serial_list 里的名字，比如 车底盘)",
+            hint=["pick a real scene (serial_list 里的名字，比如 示例设备)",
                   "if you meant to clear the deleted-scene trash, it is not a scene"],
         )
 

@@ -173,7 +173,7 @@ class Session(object):
                 return {"ok": True, "submitted": True, "seq": n}
             raw = b""
             deadline = time.time() + 1.2
-            # ⚠️ 总预算必须有：车底盘这类**主动上报**的设备 10Hz 刷 `$P/$M/$S`，
+            # ⚠️ 总预算必须有：示例设备这类**主动上报**的设备 10Hz 刷 `$P/$M/$S`，
             # "等线路安静"永远等不到 —— 静默窗口每来一字节就续命，这条 send 就永不返回
             # （实测：CLI 卡 8 秒后被 watchdog 杀掉，连接被重置）。
             total = deadline + 0.6

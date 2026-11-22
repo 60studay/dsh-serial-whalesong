@@ -25,7 +25,7 @@ from .ports import resolve_port
 from .transport import create_transport
 
 # 单次收发最多收多少字节。防止"设备一直刷数据"把内存吃满，
-# 也给刷屏设备一个硬上限（实测 STC8G 靶子会连发 OK PONG）。
+# 也给刷屏设备一个硬上限（实测 示例板 靶子会连发 OK PONG）。
 MAX_RX_BYTES = 256 * 1024
 
 # ── 轻模式保活口（20:5x 丙，测试方选的方案）──────────────────────────────
@@ -383,7 +383,7 @@ def _transact_impl(cfg, device, payload, baud=None, raw_bytes=None):
     newline = decode_newline(cfg.get("newline"), "\\r\\n")
     # 总预算：首字节等待 + 静默窗口。
     # ⚠️ 必须先判预算再读：早期版本把预算检查放在"读到空"的分支里，
-    # 一旦设备**持续刷数据**（实测：STC8G 靶子连发 OK PONG），循环永远不检查 → 卡死 25s。
+    # 一旦设备**持续刷数据**（实测：示例板 靶子连发 OK PONG），循环永远不检查 → 卡死 25s。
     total_budget_ms = first_byte_ms + gap_ms
 
     started = time.time()

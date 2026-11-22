@@ -1,0 +1,78 @@
+{
+  "profile_version": 2,
+  "status": "confirmed",
+  "splitter": {
+    "mode": "lines",
+    "sep": "\r\n"
+  },
+  "frames": [
+    {
+      "match": {
+        "tag": "$P"
+      },
+      "fields": [
+        {
+          "index": 1,
+          "name": "f1",
+          "kind": "constant",
+          "source": "inferred"
+        },
+        {
+          "index": 2,
+          "name": "f2",
+          "kind": "constant",
+          "source": "inferred"
+        },
+        {
+          "index": 3,
+          "name": "f3",
+          "kind": "constant",
+          "source": "inferred"
+        }
+      ],
+      "samples": 20,
+      "source": "inferred"
+    },
+    {
+      "match": {
+        "tag": "$M"
+      },
+      "fields": [
+        {
+          "index": 1,
+          "name": "f1",
+          "kind": "constant",
+          "source": "inferred"
+        },
+        {
+          "index": 2,
+          "name": "f2",
+          "kind": "constant",
+          "source": "inferred"
+        },
+        {
+          "index": 3,
+          "name": "f3",
+          "kind": "changing",
+          "source": "inferred"
+        }
+      ],
+      "samples": 20,
+      "source": "inferred"
+    }
+  ],
+  "provenance": {
+    "source": "inferred",
+    "by": "infer v1",
+    "at": "2026-11-19T20:01:47",
+    "sample_sha256": "9ab06bb0c0a695bb6a6dbc63283032a532dd278519d56739f2ef9d0d7e73c5b0",
+    "sample_head_hex": "24 50 2c 30",
+    "lines": 49,
+    "confidence": 0.75
+  },
+  "confirmed": {
+    "by": "human",
+    "at": "2026-11-19T20:05:06",
+    "note": "测试方临时激活，跑完流水线请用户确认是否保留"
+  }
+}

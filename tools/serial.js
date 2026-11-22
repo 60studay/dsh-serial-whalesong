@@ -79,7 +79,7 @@ register({
         lines.push('<ports>');
         for (const port of value.ports) {
           const extra = port.vidPid ? `  [${port.vidPid}]` : '';
-          // 16:25：显示成「车底盘线 · COM7(1-9)  描述」，口号不再是唯一信息
+          // 16:25：显示成「示例设备线 · COM7(1-9)  描述」，口号不再是唯一信息
           // 16:35 A2：没起名的位置也要看得出来，别只剩一个口号
           const tag = port.alias ? `${port.alias} · `
             : (port.location ? `未命名口(${port.location}) · ` : '');

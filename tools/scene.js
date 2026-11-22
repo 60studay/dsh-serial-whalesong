@@ -23,7 +23,7 @@ export function register(ctx) {
       '(e.g. per-wheel counters). Parsing rules live in config; no device commands are hardcoded.\n' +
       'Use it when a conversation pins down a device so the knowledge is kept.',
     parameters: {
-      name: { type: 'string', required: true, description: 'Scene name, e.g. "车底盘".' },
+      name: { type: 'string', required: true, description: 'Scene name, e.g. "示例设备".' },
       baud: { type: 'integer', required: true, description: 'Baud rate, e.g. 115200.' },
       com: { type: 'string', description: 'Pin an exact port, e.g. "COM7" (optional).' },
       match_location: { type: 'string', description: 'Pin a USB location, e.g. "1-4" (optional, better than com).' },

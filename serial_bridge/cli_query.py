@@ -78,7 +78,7 @@ def cmd_scan(paths, args):
     except Exception:
         pass
 
-    # 16:25：每个口带别名（没有就空）——页面/工具都能显示"车底盘线 · COM7(1-9)"
+    # 16:25：每个口带别名（没有就空）——页面/工具都能显示"示例设备线 · COM7(1-9)"
     try:
         from . import port_names
         for _item in ports:

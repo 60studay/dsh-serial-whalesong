@@ -18,7 +18,7 @@ SECTIONS = (
         ("ladder", "升级链（索引->取数->回取->补采）：ladder --channel COM7 --question \"…\""),
     )),
     ("发命令", (
-        ("serial_send", "发一条：send --scene 车底盘 --command P"),
+        ("serial_send", "发一条：send --scene 示例设备 --command P"),
         ("serial_seq", "连发多条给耗时：seq --scene X --commands \"A|W 300 300 300 300|X\""),
         ("serial_diff", "和上次比：diff --scene X --command P"),
     )),

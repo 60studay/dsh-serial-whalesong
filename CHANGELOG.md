@@ -1,6 +1,58 @@
 # 更新日志
 
+## 2.3.0 — 2026-11-23
+
+### 场景语义
+- 通道正则与通道组（`tag_re` / `ch_group`），4 路与 6 路同一份代码解析
+- 语义词表与行形态分开：`shape`（numbers/keyvalue/mixed/text）+ `type`（22 个语义类型）
+- 建议式映射：从 `protocol.md` 给字段类型建议（带出处行号），确认后才落盘并记 provenance
+- 多通道计算分开：逐通道统计 / 指定通道 / 显式混合（sum/avg/min/max/diff/ratio），缺样本拒绝不填 0
+
+### 读取窗口
+- 求最小可行窗口（0.9 / 1.3 步长、每 10 次探索、连续 5 次 bad 重置、按模型分组）
+- 到点不截断：只交出以换行结尾的整行，半行留到下一轮
+- 静默不学：整窗 0 行时不进窗口学习、不放大窗口
+
+### 检索与现场
+- SQLite 索引（chunks / actions），取数按 offset/size 读并校验 `head_sha16`，可重建
+- 线索 mark / 直达 bypass（sha 校验）/ 零检索 recent
+- 升级链 ladder（索引 -> 取数 -> 回取 -> 补采），最多升两级并写明原因
+- live / seq / diff：现场连收摘要、连发多条给耗时、与上次结果比对
+- 计算算子表（校验 / NMEA / CRC16 / 位域 / 定点 / 占空比 / 频率 / 去抖 / 丢帧率 / 抖动）
+- 速查 help（1~2K）
+
+### 值守
+- 中断型事件叫醒：错误词 / 告警 / 帧丢失 / 没回包 / 超时 / 重新上电
+- 遥测数据流不叫醒；同类 60 秒去重；一小时内全局最多 6 次，超了只记账
+
+### 已知限制
+- 车底盘真机验收未做（等接板）
+- W4 的"建场景顺道给建议"未做
+- 算子默认不跑，需 `detail=full` 或显式调用
+
+
 > 从 v2.2.0 起，发布说明由人写；完整提交号请看 `git log`（本项目从 v2.1.0 开始对外）。
+
+## 未发布 — 2026-11-16（**紧急修复**：一个参数名废掉所有轮次）
+
+> ⚠️ 这个故障的症状极具误导性：插件**加载成功**、18 个工具都在，但 DSH 里
+> **每一轮对话都失败**，报错只有一行
+> `Invalid schema for function 'serial_raw': {...} is not of type "string"`
+> —— 很容易被当成"DSH 服务挂了""网络又断了"。实际是本地工具清单被模型 API 拒收。
+
+- 根因：`serial_raw`（v2.2.7 新增）把参数名写成了 `format`。`format` 是 JSON Schema
+  的保留注解关键字（合规值必须是字符串），校验器按关键字去读，于是把它当对象拒掉。
+  **一处坏 → 整份工具清单一起被拒 → 该工作区每一轮请求都失败**，与串口、
+  与该工具是否被调用完全无关。
+- 修：参数改名 `format` → `resultFormat`（`tools/raw.js` 声明处 + `execute()` 各一处）。
+  CLI 侧 `--format` 不发给模型，保持原样；`enum` / `description` / `type` 全部保留，行为不变。
+- 新增 `selfcheck_param_names.py`：用 DSH 自带 node 真跑 `apply()`，收集 18 个工具的
+  68 个参数名，逐个比对 JSON Schema 保留字；并做反向验证（合成一个带 `format` 参数的
+  工具 → 必须报红；改名后 → 必须变绿）。
+- 给后来的人（含 AI）：**参数名不能用的**——`format` / `title` / `description` /
+  `default` / `enum` / `type` / `required` / `pattern` / `items` / `properties` /
+  `additionalProperties` / `const` / `examples` / `minimum` / `maximum` 等。
+  这些名字只能出现在 `properties`/`output.schema` 里，**不能当入参键名**。
 
 ## v2.2.6 — 2026-11-11（**紧急修复**：v2.2.5 装不上）
 

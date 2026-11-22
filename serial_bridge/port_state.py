@@ -176,7 +176,7 @@ def refresh_scene_map(runtime_root, paths):
     """按**当前解析结果**重写"场景 → 口"的映射（1.101）。
 
     为什么需要：迁移时我直接信了旧 state 文件里的 `scene` 字段，于是出现
-    "COM11.json 说是 STC8G测试板，可现场 STC8G 明明解析到 COM10" 这种**状态不一致**。
+    "COM11.json 说是 示例板测试板，可现场 示例板 明明解析到 COM10" 这种**状态不一致**。
     场景现在到底落在哪个口，只有 `resolve_port()` 知道 —— 就按它写。
 
     解析不出来的场景（歧义/没config）**跳过**，不猜。
@@ -221,7 +221,7 @@ def refresh_scene_map(runtime_root, paths):
         mapping[name] = device
         updated += 1
     # 关键：**清掉搬走的旧映射** —— 场景换了口以后，老那个口不该还写着它的名字
-    # （测试方 13:00 抓到的正是这个：COM11.json 说是 STC8G，可 STC8G 解析到 COM10）
+    # （测试方 13:00 抓到的正是这个：COM11.json 说是 示例板，可 示例板 解析到 COM10）
     for device, record in all_ports(runtime_root).items():
         scene_name = str(record.get("scene") or "")
         if not scene_name or scene_name not in mapping:

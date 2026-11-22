@@ -10,9 +10,9 @@
 
 ```json
 {
-  "scenes":  {"车底盘": {"port": "COM7", "location": "1-9", "vid_pid": "1A86:7523",
+  "scenes":  {"示例设备": {"port": "COM7", "location": "1-9", "vid_pid": "1A86:7523",
                           "ok_count": 3, "last_ok_at": 1794...}},
-  "by_port": {"COM7": "车底盘", "COM11": "STC8G测试板"},
+  "by_port": {"COM7": "示例设备", "COM11": "示例板测试板"},
   "ports":   {"COM7": {"location": "1-9", "vid_pid": "1A86:7523", "last_ok_at": 1794...}}
 }
 ```

@@ -411,7 +411,7 @@ def resolve_where(paths, where):
 
 
 def maybe_rename_port(paths, args):
-    """`send --location 1-9 --name 车底盘线`：不起发送，只登记别名（15:45）。"""
+    """`send --location 1-9 --name 示例设备线`：不起发送，只登记别名（15:45）。"""
     location = str(getattr(args, "location", "") or "").strip()
     alias = str(getattr(args, "name", "") or "").strip()
     if not (location and alias):
@@ -489,8 +489,8 @@ def _require_reply(data, cfg):
 def scene_for_location(paths, location):
     """where/location 定位到某个位置时，返回"占着这个位置的那个场景"的名字。
 
-    16:25 的漏：`--where 车底盘线` 只换了口，没带场景的 baud/newline →
-    车底盘 38400 却按 115200 发，回包全是乱码。
+    16:25 的漏：`--where 示例设备线` 只换了口，没带场景的 baud/newline →
+    示例设备 38400 却按 115200 发，回包全是乱码。
     """
     try:
         from . import port_history

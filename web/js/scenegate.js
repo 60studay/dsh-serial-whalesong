@@ -151,7 +151,7 @@ export function initSceneGate(deps) {
 
   /* ── 新建场景 ─────────────────────────────────────────── */
   function openCreate() {
-    const name = window.prompt('新场景叫什么？（例如 车底盘）');
+    const name = window.prompt('新场景叫什么？（例如 示例设备）');
     if (!name) return;
     const baud = window.prompt('波特率？（例如 115200）', '115200');
     if (!baud) return;

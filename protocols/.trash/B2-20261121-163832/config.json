@@ -1,0 +1,11 @@
+{
+  "com": "COM99",
+  "baud": 115200,
+  "newline": "\r\n",
+  "origin": "user",
+  "extra_polls": [
+    {
+      "command": "E"
+    }
+  ]
+}
