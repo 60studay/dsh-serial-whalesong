@@ -19,6 +19,7 @@ export function renderGuard(data, body, deps) {
     try {
       paintNotes(data);
     } catch (exc) {
+      if (window.__sbShowError) window.__sbShowError('renderStatus:notes: ' + ((exc && exc.message) || exc));
       console.error('renderStatus:notes', exc);
     }
   }
@@ -27,6 +28,7 @@ export function renderGuard(data, body, deps) {
     try {
       paintPending(data);
     } catch (exc) {
+      if (window.__sbShowError) window.__sbShowError('renderStatus:pending: ' + ((exc && exc.message) || exc));
       console.error('renderStatus:pending', exc);
     }
   }
@@ -35,6 +37,7 @@ export function renderGuard(data, body, deps) {
     try {
       paintPorts(data);
     } catch (exc) {
+      if (window.__sbShowError) window.__sbShowError('renderStatus:ports: ' + ((exc && exc.message) || exc));
       console.error('renderStatus:ports', exc);
     }
   }
@@ -52,12 +55,14 @@ export function renderGuard(data, body, deps) {
       }
     }
   } catch (exc) {
+      if (window.__sbShowError) window.__sbShowError('renderStatus:observe: ' + ((exc && exc.message) || exc));
     console.error('renderStatus:observe', exc);
   }
 
   try {
     body(data);
   } catch (exc) {
+      if (window.__sbShowError) window.__sbShowError('renderStatus:body: ' + ((exc && exc.message) || exc));
     console.error('renderStatus:body', exc);
     try {
       if (typeof pushEvent === 'function') {

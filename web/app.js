@@ -128,6 +128,7 @@ var frames = createFrameView({
   }
 
   function renderStatusBody(data) {
+    window.__sbStatusRendered = true;   // N6：真正画过一次，index.html 的兜底才让位
     if (data && data.web_watching && data.web_watching.cleaned) {
       pushEvent('', '刚才那个页面实例已退出，记录已清理');
     }
@@ -637,17 +638,22 @@ var startedOnce = false;
     setInterval(pollChannel, 2000);
   }
 
+  // N6：先让界面活起来（不依赖任何网络请求），再各自去补数据
+  tick();
+  startPolling();
+
   api('/status').then(function (data) {
-    if (data.ok) renderStatus(data);
-    return api('/ports');
-  }).then(function (data) {
+    if (data && data.ok) { statusLoaded = true; renderStatus(data); }
+  }).catch(function (error) {
+    pushEvent('bad', '拿状态失败：' + errText(error));
+  });
+
+  api('/ports').then(function (data) {
     if (data && data.ok) renderPorts({ ports: data.ports, bauds: data.bauds,
                                        port: lastState && lastState.port,
                                        baud: lastState && lastState.baud });
     onRulesSaved(tick);
     loadRules();
-    tick();
-    startPolling();
   const notes = initNotes({ $, post, api, pushEvent, errLine, pushEventRaw });
   initCommandPalette({ $, post, api, pushEvent });
 initComposer({ $, post, pushEvent, errLine });

@@ -460,11 +460,11 @@
   (function () {
     var tries = 0;
     function fill() {
-      if (window.__sbBooted) return;
+      if (window.__sbStatusRendered) return;
       if (++tries > 40) { return; }
       fetch('/status', { cache: 'no-store' }).then(function (r) { return r.json(); })
         .then(function (data) {
-          if (!data || !data.ok || window.__sbBooted) return;
+          if (!data || !data.ok || window.__sbStatusRendered) return;
           var set = function (id, text) {
             var el = document.getElementById(id);
             if (el) el.textContent = text;
@@ -476,9 +476,9 @@
         })
         .catch(function () {
           var el = document.getElementById('sceneName');
-          if (el && !window.__sbBooted) el.textContent = '连不上（重试中）';
+          if (el && !window.__sbStatusRendered) el.textContent = '连不上（重试中）';
         })
-        .then(function () { if (!window.__sbBooted) setTimeout(fill, 800); });
+        .then(function () { if (!window.__sbStatusRendered) setTimeout(fill, 800); });
     }
     fill();
   })();
