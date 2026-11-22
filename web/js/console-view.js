@@ -82,7 +82,23 @@ export function createConsoleView(opts) {
       curRx = newRow('dev', devLabel(framePort, fromLog), ts);
       curRx.classList.add('rx');
     }
-    curRx.appendChild(document.createTextNode(text));
+    // 17:00：页面显示要像普通串口工具 —— 去掉"【原始】+时间戳"前缀；
+    // 〔总结〕〔响应〕〔省略〕这类附注行原地标灰（不加新区域、不折叠）
+    var lines = String(text).split("\n");
+    for (var i = 0; i < lines.length; i += 1) {
+      var line = lines[i];
+      var shown = line.replace(/^【原始】\s*\d{2}:\d{2}:\d{2}(\.\d)?\s*/, "")
+                      .replace(/^【原始】\s*/, "");
+      if (i) curRx.appendChild(document.createTextNode("\n"));
+      if (/^〔.*〕/.test(shown)) {
+        var dim = document.createElement("span");
+        dim.className = "note note-dim";
+        dim.textContent = shown;
+        curRx.appendChild(dim);
+      } else {
+        curRx.appendChild(document.createTextNode(shown));
+      }
+    }
     consoleEl.scrollTop = consoleEl.scrollHeight;
     trimConsole();
   }
