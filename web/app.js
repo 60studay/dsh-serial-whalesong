@@ -65,7 +65,9 @@ var pendingBox = null;   // 16:45 B1: 待回答问题那一行   // 16:45 B2: �
   var appendTx = consoleView.appendTx;
 
   // 帧渲染（1.58/1.59/1.61）：去重记忆、历史载入都在 js/frames.js
-  var frames = createFrameView({
+  var statusLoaded = false;   // N6：首屏没拿到 /status 之前不画默认值
+
+var frames = createFrameView({
     appendTx: function (who, cmd, ts) { appendTx(who, cmd, ts); },
     append: function (text, ts, port, fromLog) { append(text, ts, port, fromLog); },
     appendNote: function (text) { appendNote(text); },
@@ -470,7 +472,15 @@ var startedOnce = false;
     // startedOnce 之前 frameCursor 是 -1 → 只取从现在起的帧；回来后服务器给 cursor
 
     api('/status').then(function (data) {
-      if (data && data.ok) { connState(false); renderStatus(data); } else { connState(true); }
+      if (data && data.ok) { statusLoaded = true; connState(false); renderStatus(data); }
+      else {
+        // N6：拿不到状态就明说，不把默认值当成真实状态画出去
+        connState(true);
+        var scene = $('sceneName');
+        if (scene && !statusLoaded) scene.textContent = '连不上（重试中）';
+        var mode = $('ctrlMode');
+        if (mode && !statusLoaded) mode.textContent = '加载中';
+      }
     }, function () { connState(true); });
     api('/poll?since=' + frameCursor).then(function (data) {
       // 游标推进必须留在这里（1.61 把渲染搬进 frames.js 时丢了这段，

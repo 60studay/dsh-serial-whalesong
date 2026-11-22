@@ -16,6 +16,14 @@ def guard(paths, wait_s=0.6):
             handle.write("1")
     except OSError:
         marker = None
+    # N7：先向页面/监听发"让口请求"（跨进程标记），再等它真的放开
+    root = str((paths or {}).get("runtime_root") or ".")
+    requested = False
+    try:
+        from . import listener as _listener
+        requested = _listener.request_pause(root, timeout=2.0)
+    except Exception:
+        requested = False
     # 让 polls 看到标记后结束当前那一拍、把句柄放掉，再往下走
     if wait_s:
         import time as _t
@@ -23,6 +31,12 @@ def guard(paths, wait_s=0.6):
     try:
         yield
     finally:
+        if requested:
+            try:
+                from . import listener as _listener2
+                _listener2.release_pause(root)
+            except Exception:
+                pass
         if marker:
             try:
                 os.unlink(marker)
