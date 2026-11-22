@@ -4,7 +4,11 @@
 
 def add_poll_parser(sub):
     node = sub.add_parser("poll", help="补采：status / start / stop")
-    node.add_argument("--action", default="status", choices=["status", "start", "stop"])
+    node.add_argument("--action", default="status",
+                      choices=["status", "start", "stop", "backfill"])
+    node.add_argument("--channel", default="")
+    node.add_argument("--from-ms", dest="from_ms", type=int, default=0)
+    node.add_argument("--to-ms", dest="to_ms", type=int, default=0)
     node.add_argument("--scene", default="")
     return node
 
@@ -17,7 +21,20 @@ def cmd_poll(paths, args):
     if action == "stop":
         return cli_base._ok(polls.stop())
     if action == "status":
-        return cli_base._ok(polls.status())
+        return cli_base._ok(polls.status(paths))
+    if action == "backfill":
+        from . import series
+        from .config import load_scene
+        name = str(getattr(args, "scene", "") or "").strip()
+        if not name:
+            return cli_base._ok({"error": "backfill 需要 --scene"})
+        scene = load_scene(paths["common_config"], paths["protocol_root"], name)
+        cfg = dict(scene.cfg or {})
+        channel = str(getattr(args, "channel", "") or cfg.get("com") or "")
+        got = series.backfill(paths, cfg, channel,
+                              int(getattr(args, "from_ms", 0) or 0),
+                              int(getattr(args, "to_ms", 0) or 0), scene=name)
+        return cli_base._ok(got)
     name = str(getattr(args, "scene", "") or "").strip()
     if not name:
         return cli_base._ok({"error": "start 需要 --scene"})

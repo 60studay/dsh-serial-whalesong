@@ -44,28 +44,39 @@ def cmd_calc(paths, args):
         return cli_base._ok({"source": "series", **got})
 
     cfg = _scene_cfg(paths, scene)
+    if not channel:
+        channel = str(cfg.get("com") or "") or str(cfg.get("match") or "")
     polls = (cfg.get("extra_polls") or [])
     if not polls:
         return cli_base._ok({"source": "none",
                              "text": "该场景没配补采（extra_polls），取不到这个维度",
                              "channels": []})
 
-    # 兜底：按配置解析 capture 原始行
+    # 兜底：按配置解析 capture 原始行（带"扫到多少 / 匹配多少 / 用的正则"）
     try:
         from . import capture, polls as polls_mod
-        rows = []
         from_ms = from_ms or 0
         to_ms = to_ms or int(__import__("time").time() * 1000)
         data = capture.read_any(paths, channel, from_ms, to_ms, 0)
-        text = b"".join(chunk.get("bytes") or b"" for chunk in (data.get("chunks") or []))
+        chunks = data.get("chunks") or []
+        text = b"".join(chunk.get("bytes") or b"" for chunk in chunks)
+        lines = text.decode("utf-8", "replace").splitlines()
         rule = polls_mod.polls_of(cfg)[0]
-        for line in text.decode("utf-8", "replace").splitlines():
+        pattern = (rule.get("parse") or {}).get("regex")
+        matched = 0
+        rows = []
+        for line in lines:
             fields = polls_mod.parse_line(line, rule.get("parse"))
             if fields:
                 rows.append(fields)
+                matched += 1
+        detail = {"channel": channel, "scanned": len(lines), "matched": matched,
+                  "regex": pattern.pattern if pattern else "(没配 parse.pattern)",
+                  "samples": [line[:60] for line in lines[:3]]}
         if not rows:
-            return cli_base._ok({"source": "capture", "text": "这段时间没有可解析的补采行",
-                                 "channels": []})
+            return cli_base._ok({"source": "capture", "channels": [], "detail": detail,
+                                 "text": "窗口内扫到 %d 行、匹配 0 行（正则 %s）—— 是没数据还是规则不对，看 detail"
+                                         % (len(lines), detail["regex"])})
         table = {}
         stamp = to_ms
         for fields in rows:
@@ -75,7 +86,7 @@ def cmd_calc(paths, args):
             except (TypeError, ValueError):
                 continue
             table.setdefault(ch, []).append((stamp, value))
-        lines = []
+        lines_out = []
         channels = []
         for ch in sorted(table):
             values = table[ch]
@@ -83,9 +94,9 @@ def cmd_calc(paths, args):
             delta = nums[-1] - nums[0] if len(nums) >= 2 else 0.0
             channels.append({"channel": ch, "delta": delta, "samples": len(nums),
                              "direction": series.direction(values)})
-            lines.append("%s %+d（%s，%d 个样本）"
-                         % (ch, int(round(delta)), series.direction(values), len(nums)))
-        return cli_base._ok({"source": "capture", "channels": channels,
-                             "text": "\n".join(lines)[:800], "tag": tag, "field": field})
+            lines_out.append("%s %+d（%s，%d 个样本）"
+                             % (ch, int(round(delta)), series.direction(values), len(nums)))
+        return cli_base._ok({"source": "capture", "channels": channels, "detail": detail,
+                             "text": "\n".join(lines_out)[:800], "tag": tag, "field": field})
     except Exception as exc:
         return cli_base._ok({"source": "error", "text": "算不了：%r" % (exc,)})

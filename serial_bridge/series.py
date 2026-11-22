@@ -114,3 +114,35 @@ def summarize(paths, tag="", field="", from_ms=0, to_ms=0, scene=""):
         text = text[:800]
         text = text[:text.rfind("\n")] if "\n" in text else text
     return {"channels": channels, "text": text, "tag": tag, "field": field}
+
+
+def backfill(paths, cfg, channel, from_ms=0, to_ms=0, scene=""):
+    """按场景配置的 extra_polls 解析 capture 原始行，补成序列（不用等设备说话）。"""
+    from . import capture, polls as polls_mod
+
+    rules = polls_mod.polls_of(cfg)
+    if not rules:
+        return {"written": 0, "reason": "该场景没配 extra_polls"}
+    data = capture.read_any(paths, channel, int(from_ms or 0),
+                           int(to_ms or 0), 0)
+    chunks = data.get("chunks") or []
+    # 用 chunk 的真实时间做 ts（没有就退到窗口末）
+    rows = []
+    matched = 0
+    scanned = 0
+    for chunk in chunks:
+        stamp = int(chunk.get("ts_ms") or 0)
+        body = (chunk.get("bytes") or b"").decode("utf-8", "replace")
+        for line in body.splitlines():
+            scanned += 1
+            for rule in rules:
+                fields = polls_mod.parse_line(line, rule.get("parse"))
+                if not fields:
+                    continue
+                matched += 1
+                rows += rows_from_fields(stamp, fields.get("ch") or fields.get("channel") or "",
+                                         rule["command"], fields, scene=scene)
+                break
+    result = append(paths, rows)
+    return {"written": result.get("written", 0), "scanned": scanned,
+            "matched": matched, "chunks": len(chunks), "channel": channel}

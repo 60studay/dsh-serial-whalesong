@@ -101,6 +101,9 @@ def start(paths, cfg, device, scene=""):
                 if event.is_set():
                     break
                 rows = sample_once(cfg, device, poll)
+                if not rows:
+                    _log(paths, "采样 0 行（设备静默或口被监听占着；命令 %s）"
+                         % poll["command"])
                 stats["rounds"] += 1
                 if rows:
                     stats["samples"] += len(rows)
@@ -114,7 +117,10 @@ def start(paths, cfg, device, scene=""):
                                 int(__import__("time").time() * 1000),
                                 row["fields"].get("ch") or row["fields"].get("channel") or "",
                                 poll["command"], row["fields"], scene=scene)
-                        series.append(paths, batch)
+                        written = series.append(paths, batch)
+                        _log(paths, "series +%d（tag=%s ch=%s）"
+                             % (written.get("written", 0), poll["command"],
+                                row["fields"].get("ch") or "?"))
                     except Exception:
                         pass
                     raw = "\n".join(row["line"] for row in rows) + "\n"
@@ -129,6 +135,7 @@ def start(paths, cfg, device, scene=""):
     thread = threading.Thread(target=run, name="polls", daemon=True)
     _loop["thread"] = thread
     thread.start()
+    _log(paths, "补采启动：%d 条配置，间隔 %dms" % (len(polls), polls[0]["every_ms"]))
     write_state(paths, active=True, pid=os.getpid(), configured=True,
                 polls=len(polls), every_ms=polls[0]["every_ms"],
                 started_at=round(time.time(), 3))
@@ -200,6 +207,19 @@ def boot(paths, scene_name, device):
 
 
 DEBOUNCE_S = 30.0
+
+
+def _log(paths, message):
+    """补采日志（排查"序列到底写没写"用）。"""
+    import os as _os
+    import time as _t
+    path = _os.path.join(str((paths or {}).get("runtime_root") or "."), "state", "polls.log")
+    try:
+        _os.makedirs(_os.path.dirname(path), exist_ok=True)
+        with io.open(path, "a", encoding="utf-8", newline="\n") as handle:
+            handle.write("%s %s\n" % (_t.strftime("%H:%M:%S"), message))
+    except OSError:
+        pass
 
 
 def try_once(paths, cfg, device, now=None):
