@@ -6,7 +6,7 @@ import os
 
 
 @contextlib.contextmanager
-def guard(paths):
+def guard(paths, wait_s=0.6):
     marker = None
     try:
         root = str((paths or {}).get("runtime_root") or ".")
@@ -16,6 +16,10 @@ def guard(paths):
             handle.write("1")
     except OSError:
         marker = None
+    # 让 polls 看到标记后结束当前那一拍、把句柄放掉，再往下走
+    if wait_s:
+        import time as _t
+        _t.sleep(float(wait_s))
     try:
         yield
     finally:

@@ -249,8 +249,17 @@ def _to_processed(payload, paths, scene):
     # 动作确认句（OK RUNNING / OK IDLE / OK 4 TARGETS / ERR…）—— 两种视图都要保留
     try:
         import re as _re
+        pattern = r"^\s*(OK|ERR)(\s|$)"
+        try:
+            from .config import load_scene
+            if scene:
+                cfg = dict(load_scene(paths["common_config"], paths["protocol_root"],
+                                      scene).cfg or {})
+                pattern = str(cfg.get("ack_pattern") or pattern)
+        except Exception:
+            pass
         need = [line.strip() for line in str(text).splitlines()
-                if _re.match(r"^\s*(OK|ERR)(\s|$)", line.strip())]
+                if _re.match(pattern, line.strip())]
         shown = str(view.get("text") or "")
         if need and shown and "〔响应〕" not in shown:
             view["text"] = (shown + "\n〔响应〕" + "；".join(need[:3]))[:800]
