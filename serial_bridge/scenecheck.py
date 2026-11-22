@@ -25,9 +25,23 @@ def _read_json(path):
 def _scene_dir(paths, scene):
     try:
         from . import profile as profile_mod
-        return profile_mod.scene_dir(paths, scene)
+        found = profile_mod.scene_dir(paths, scene)
     except Exception:
-        return ""
+        found = ""
+    if found and os.path.isdir(found):
+        return found
+    # 兜底：直接按协议根找（工具/测试里可能只给了 protocol_root）
+    roots = paths.get("protocol_roots") or paths.get("protocol_root") or ""
+    if isinstance(roots, str):
+        roots = [part for part in roots.split(";") if part.strip()]
+    for root in roots:
+        root = str(root).strip()
+        if not root:
+            continue
+        candidate = os.path.join(root, scene)
+        if os.path.isdir(candidate):
+            return candidate
+    return ""
 
 
 def check(paths, scene):
@@ -124,6 +138,32 @@ def check(paths, scene):
                        "fix": "在 protocol.md 补：低速死区、raw 与 total 的关系、每圈计数",
                        "fix_file": "protocols/%s/protocol.md" % name})
 
+    # M1：补采成功率（低成功率意味着设备可能根本不回这条命令）
+    try:
+        from . import polls as polls_mod
+        st = polls_mod.read_state(paths) or {}
+        rate = st.get("rate_1h")
+        if cfg.get("extra_polls") and rate is not None and rate < 0.5:
+            issues.append({"id": "polls-rate", "problem": "补采成功率 %.0f%%（近 %d 次）"
+                           % (rate * 100, int(st.get("samples_1h") or 0)),
+                           "impact": "设备可能不响应补采命令，单轮计数/增量会缺",
+                           "fix": "确认设备是否支持该命令；或把 extra_polls 的 command 改对",
+                           "fix_file": "protocols/%s/config.json" % name})
+    except Exception:
+        pass
+
+    # G1：config 被整体重写后最容易丢的三处
+    if not str(cfg.get("com") or "").strip() and not (cfg.get("match") or cfg.get("match_location")):
+        issues.append({"id": "no-port", "problem": "没有 com，也没有 match/match_location",
+                       "impact": "解析不到串口，设备根本连不上",
+                       "fix": '补 "com": "COMx"，或写 "match": "CH340" / "match_location": "1-4"',
+                       "fix_file": "protocols/%s/config.json" % name})
+    if not cfg.get("extra_polls") and re.search(r"E\d|轮|计数|四路", protocol):
+        issues.append({"id": "no-polls", "problem": "协议里像是有多通道计数，但 config 没配 extra_polls",
+                       "impact": "单轮计数、按通道增量这些维度会整块丢失",
+                       "fix": '加 "extra_polls": [{"command": "E", "every_ms": 300}]',
+                       "fix_file": "protocols/%s/config.json" % name})
+
     lines = []
     for index, issue in enumerate(issues, start=1):
         lines.append("%d. %s\n   影响：%s\n   怎么补：%s（%s）"
@@ -131,5 +171,8 @@ def check(paths, scene):
                         issue["fix_file"]))
     if not issues:
         lines.append("场景配置看起来齐全：字段有名字与类型、有状态帧、有确认句规则")
+    # G2：改场景的安全提醒（每次都给，避免"更新场景把别人配置删了"）
+    lines.append("提醒：改场景时不要整体重写 config.json / profile.json，"
+                 "只增删你需要的键，其它键保留；改完再跑一次 scene-check。")
     score = max(0, 100 - 15 * len(issues))
     return {"issues": issues, "score": score, "text": "\n".join(lines)}

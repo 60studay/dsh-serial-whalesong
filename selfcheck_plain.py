@@ -47,6 +47,20 @@ def main():
     check("⑨ 长度 <=800", len(got) <= 800, len(got))
     check("⑩ 末行完整（不以半个字段结尾）", not got.rstrip().endswith(","), got[-20:])
 
+    # B1：长回包（46 行）不许崩，必须出现〔省略〕且末行完整
+    long_rows = [(1000 + i * 100, ["$P,0,0,0", "$M,0,-14,-13"][i % 2]) for i in range(46)]
+    try:
+        long_text = plain.render(long_rows, profile=None, has_scene=True)["text"]
+    except Exception as exc:                     # noqa: BLE001
+        long_text = ""
+        check("B1 长回包不抛异常", False, repr(exc))
+    else:
+        check("B1 长回包不抛异常", True, "")
+    check("B1 长回包有〔省略〕", "〔省略" in long_text, long_text[:60])
+    check("B1 长回包末行完整", bool(long_text) and not long_text.rstrip().endswith(","),
+          long_text[-30:])
+    check("B1 长回包 <=800", len(long_text) <= 800, len(long_text))
+
     print("=" * 70)
     print("PASS %d / FAIL %d" % (len(PASS), len(FAIL)))
     for item in FAIL:

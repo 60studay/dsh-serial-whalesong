@@ -47,7 +47,9 @@ def main():
         line = observe.render_line(data)
         check("③ 有模式", "processed" in line, line)
         check("③ 有解析状态", "解析 ok" in line, line)
-        check("③ 有省了多少", "2306→87" in line, line)
+        check("③ 有字节/字符与压缩比",
+              ("2306→87" in line) or ("2306 字节" in line and "87 字符" in line),
+              line)
         check("③ 有省略项", "lines×147" in line, line)
 
         # ④ 解析失败时理由要能看到（这就是"哪里出过错"）

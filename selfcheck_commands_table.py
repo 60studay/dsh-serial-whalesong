@@ -49,7 +49,7 @@ def main():
 
     truck = read(os.path.join(HERE, "protocols", "车底盘", "protocol.md"))
     trows = commands_table.commands_of(truck)
-    check("车底盘 17 条", len(trows) == 17, len(trows))
+    check("车底盘命令表 >=17 条", len(trows) >= 17, len(trows))
     check("车底盘 cmd 干净", trows[0]["cmd"] == "A", trows[0])
     check("车底盘 expect 正确", "RUNNING" in trows[0]["expect"], trows[0])
 

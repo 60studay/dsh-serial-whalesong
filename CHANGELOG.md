@@ -1,6 +1,15 @@
 # 更新日志
 
 ## 2.3.1 — 2026-11-24
+### 修复（2026-11-24 晚）
+- B1：`plain._condense` 里 `typed_flags` 未定义，长回包（40+ 行）会抛异常并回退旧字段摘要
+- B2：plain 渲染失败不再静默回退 —— `view.note` 与正文都写"plain 渲染失败：<原因>"
+- B3：观测行不再写">100%"的压缩比，改成"原始 N 字节 / 视图 M 字符"，只有真压缩才写百分比
+- M1：`polls.json` 增加 `ok_count/fail_count/rate_1h`；`scene-check` 报补采成功率过低
+- M2：场景 `config.json` 支持 `on_connect: ["F1"]`（连接后发一次；v0.9 的 $P/$M 默认关）
+- G1：`scene-check` 兜住 config 被整体重写：缺端口 / 缺 ack_pattern / 缺 extra_polls 都会报
+- G2：`scene-check` 返回与 README 都写明"不要整体重写 config/profile，只增删需要的键"
+
 
 ### 呈现层（给人看的）
 - 原文逐行输出（带时间戳）；连续且间隔均匀（±5%）的重复行压成 ×N

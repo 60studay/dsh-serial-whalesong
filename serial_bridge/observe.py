@@ -109,8 +109,14 @@ def render_line(data):
         from . import parse_state
         parts.append(parse_state.label(data["parse"]))
     if data.get("ratio") is not None:
-        parts.append("%d→%d 字符（%.0f%%）" % (data.get("before") or 0, data.get("after") or 0,
-                                             data["ratio"] * 100))
+        before = data.get("before") or 0
+        after = data.get("after") or 0
+        ratio = data["ratio"]
+        # B3：不再写"197→491 字符（249%）"这种看着像膨胀的百分比
+        if ratio < 1:
+            parts.append("原始 %d 字节 / 视图 %d 字符（压到 %.0f%%）" % (before, after, ratio * 100))
+        else:
+            parts.append("原始 %d 字节 / 视图 %d 字符" % (before, after))
     omitted = data.get("omitted") or {}
     if omitted:
         parts.append("省略 " + "、".join("%s×%s" % (k, v) for k, v in omitted.items()))

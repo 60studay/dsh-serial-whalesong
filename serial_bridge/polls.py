@@ -207,6 +207,44 @@ def _state_path(paths):
     return os.path.join(str((paths or {}).get("runtime_root") or "."), "state", "polls.json")
 
 
+def bump_counters(paths, ok=True, rate_window_s=3600):
+    """M1：累计成功/失败次数，并算最近一小时的样本（用 state/polls-hits.jsonl）。"""
+    import json as _json
+    import time as _time
+    root = str((paths or {}).get("runtime_root") or ".")
+    state = read_state(paths) or {}
+    state["ok_count"] = int(state.get("ok_count") or 0) + (1 if ok else 0)
+    state["fail_count"] = int(state.get("fail_count") or 0) + (0 if ok else 1)
+    hits_path = os.path.join(root, "state", "polls-hits.jsonl")
+    now = _time.time()
+    rows = []
+    try:
+        os.makedirs(os.path.dirname(hits_path), exist_ok=True)
+        rows = [{"t": now, "ok": bool(ok)}]
+        if os.path.isfile(hits_path):
+            with io.open(hits_path, encoding="utf-8") as handle:
+                for line in handle:
+                    line = line.strip()
+                    if not line:
+                        continue
+                    try:
+                        row = _json.loads(line)
+                    except ValueError:
+                        continue
+                    if now - float(row.get("t") or 0) <= rate_window_s:
+                        rows.append(row)
+        with io.open(hits_path, "w", encoding="utf-8", newline="\n") as handle:
+            for row in rows:
+                handle.write(_json.dumps(row) + "\n")
+    except OSError:
+        rows = []
+    good = sum(1 for row in rows if row.get("ok"))
+    state["rate_1h"] = round(good / len(rows), 3) if rows else None
+    state["samples_1h"] = len(rows)
+    write_state(paths, **state)
+    return state
+
+
 def write_state(paths, **values):
     """把补采状态落盘（页面进程写，CLI 读；线程本身跨进程看不到）。"""
     import json as _json
@@ -263,6 +301,15 @@ def boot(paths, scene_name, device=""):
     elif device and not resolved:
         resolved = device
     result = start(paths, cfg, resolved, scene=scene_name)
+    # M2：连接后一次性命令（固件 v0.9：$P/$M 默认关，要发 F1 才开）
+    for command in (cfg.get("on_connect") or []):
+        try:
+            from . import io as serial_io
+            serial_io.transact(cfg, resolved, str(command), timeout_s=1.0,
+                               expect="", note="on_connect")
+            _log(paths, "on_connect 已发：%s" % command)
+        except Exception as exc:
+            _log(paths, "on_connect 失败：%s（%r）" % (command, exc))
     write_state(paths, device=resolved, scene=scene_name,
                 active=bool(result.get("active")), configured=True,
                 polls=int(result.get("polls") or 0),

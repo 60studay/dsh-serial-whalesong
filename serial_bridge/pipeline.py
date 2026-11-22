@@ -264,7 +264,12 @@ def _to_processed(payload, paths, scene):
             view = {"text": _plain_out["text"], "mode": "plain",
                     "lossy": True, "overflow": "", "omitted": {}}
     except Exception as _exc:
-        view["note"] = "白话渲染不可用：%r" % (_exc,)
+        # B2：不许静默回退 —— note 与正文都要能看出"为什么格式变了"
+        reason = "plain 渲染失败：%r" % (_exc,)
+        view["note"] = reason
+        if view.get("text"):
+            view["text"] = (str(view["text"]) + "\n〔" + reason + "〕")[:3000]
+        view["mode"] = "plain-failed"
     # 动作确认句（OK RUNNING / OK IDLE / OK 4 TARGETS / ERR…）—— 两种视图都要保留
     try:
         import re as _re

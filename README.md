@@ -10,6 +10,22 @@
 > an AI agent and a human share one UART line. Windows only.
 > Keywords: `serial` · `serial port` · `COM port` · `UART` · `RS232` · `USB-serial` · `CH340` · `Modbus` · `AI agent`
 
+## 场景怎么改
+
+改场景时**不要整体重写** `config.json` / `profile.json` —— 只增删你需要的键，其它键
+（`com` / `match` / `match_location` / `ack_pattern` / `extra_polls` / `rules` /
+`commands` / `expect`）原样保留。整体重写会把别人配好的端口、确认句、补采一起删掉。
+
+改完跑一次 `scene-check`：清单应为 0 条，或只剩"测试机写死端口（com）"这类已知项。
+`scene-check` 会检查：字段名是否还是 f1、有没有 type/unit、有没有状态帧、有没有确认句、
+端口是否写死、补采有没有解析规则、补采成功率是否过低、协议里像有多通道计数但没配补采。
+
+## 自适应窗口只用于连续流
+
+时间窗（`window_s`）自适应**只用于连续流**：`window` / `live` / `tap` 会读一段时间并调窗；
+`send` / `seq` / `calc` / `ladder` 是"一问一答"，**不调时间窗**，只受字符上限约束
+（软阈值 800、安全阀 3000）。给 `send` 套时间窗没有意义，回包多长由设备决定。
+
 ## 一句话
 
 **AI 自己写个 pyserial 脚本就能发字节 —— 难的是发得靠得住、事后说得清。**

@@ -99,6 +99,7 @@ def _condense(items, room, profile, has_scene):
             order.append(tag)
         grouped[tag].append((ts, line))
 
+    typed_local = {}          # B1：这里也要有 typed 表（之前引用了不存在的名字）
     out = []
     if not has_scene:
         out.append("（无场景）")
@@ -113,7 +114,7 @@ def _condense(items, room, profile, has_scene):
         middle = rows[2:-2]
         cols_list = [_cols(line) for _ts, line in middle]
         width = max((len(cols) for cols in cols_list), default=0)
-        names = _profile_names(profile, tag, typed_flags)
+        names = _profile_names(profile, tag, typed_local)
         trends = []
         for col in range(min(2, width)):
             values = [cols[col] if len(cols) > col else "" for cols in cols_list]
