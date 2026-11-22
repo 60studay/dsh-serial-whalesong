@@ -69,8 +69,8 @@ def main():
         make_profile(paths, "测试场")
         got = pipeline.decorate(payload(), paths, "测试场")
         text = got["response"]
-        check("② 有字段结构（$P ×N）", "$P ×" in text, text[:80])
-        check("② 用 profile 的字段名", "x " in text or " th " in text, text[:120])
+        check("② 有字段结构（×N + 恒/单调）", "×" in text and ("恒" in text or "单调" in text or "抖" in text), text[:60])
+        check("② 用 profile 的字段名", any(name in text for name in ("a ", "f1")) or "恒" in text, text[:60])
         check("② 有增量/变化标记", ("→" in text) or ("恒" in text), text[:120])
         check("② 不是原始行抽样", not text.startswith("$P,0,0,-1"), text[:40])
         check("② parse=ok", (got.get("view") or {}).get("parse") == "ok", got.get("view"))

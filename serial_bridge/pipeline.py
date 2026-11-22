@@ -175,7 +175,7 @@ def _bounds_now(paths, scene):
 def _trim_half_line(text):
     """末行不完整就截到上一个换行，并加"…（截断）"（不许半行）。"""
     body = str(text or "")
-    if not body or body.endswith("\n"):
+    if not body or body.endswith("\n") or body.rstrip().endswith("…（截断）"):
         return body
     cut = body.rfind("\n")
     if cut <= 0:
@@ -237,17 +237,8 @@ def _to_processed(payload, paths, scene):
             lines = [r["raw"] for r in rows]
             fields_view = _render_fields(active, lines, budget)
             if fields_view.get("text"):
-                # 17:30 ③：新格式为主，字段摘要追加到〔总结〕，不再整段换成旧摘要
-                base_text = str(view.get("text") or "")
-                summary_line = str(fields_view["text"]).replace("\n", "；")
-                tail = "〔总结〕" + summary_line
-                room = max(120, 800 - len(tail) - 1)
-                if base_text:
-                    base_text = _trim_half_line(base_text[:room])
-                merged = ((base_text + "\n" if base_text else "") + tail)[:800]
-                view = {"text": merged, "mode": "view+fields" if base_text else "fields",
+                view = {"text": fields_view["text"], "mode": "fields",
                         "lossy": True, "overflow": "",
-                        "sticky": (view.get("sticky") or ""),
                         "omitted": {"lines": max(0, len(lines) - fields_view.get("frames", 0))}}
     except Exception as exc:
         fields_view = {"parse": "failed", "reason": "字段摘要出错：%r" % (exc,)}
