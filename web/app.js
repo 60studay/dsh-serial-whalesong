@@ -60,9 +60,7 @@ var pendingBox = null;   // 16:45 B1: 待回答问题那一行   // 16:45 B2: �
     nowText: nowText,
     getPort: function () { return curPort; }
   });
-  var append = consoleView.append;
-  var appendNote = consoleView.appendNote;
-  var appendTx = consoleView.appendTx;
+  var append = consoleView.append, appendNote = consoleView.appendNote, appendTx = consoleView.appendTx;
 
   // 帧渲染（1.58/1.59/1.61）：去重记忆、历史载入都在 js/frames.js
   var statusLoaded = false;   // N6：首屏没拿到 /status 之前不画默认值
@@ -529,7 +527,6 @@ var startedOnce = false;
     }
   }
 
-
   function send() {
     var raw = $('cmd').value;
     if (!raw.trim()) return;
@@ -638,15 +635,11 @@ var startedOnce = false;
     setInterval(pollChannel, 2000);
   }
 
-  // N6：先让界面活起来（不依赖任何网络请求），再各自去补数据
-  tick();
-  startPolling();
-
+  // N6：先让界面活起来（不依赖网络），再各自补数据
+  tick(); startPolling();
   api('/status').then(function (data) {
     if (data && data.ok) { statusLoaded = true; renderStatus(data); }
-  }).catch(function (error) {
-    pushEvent('bad', '拿状态失败：' + errText(error));
-  });
+  }).catch(function (error) { pushEvent('bad', '拿状态失败：' + errText(error)); });
 
   api('/ports').then(function (data) {
     if (data && data.ok) renderPorts({ ports: data.ports, bauds: data.bauds,
