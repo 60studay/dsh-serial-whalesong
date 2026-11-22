@@ -246,6 +246,19 @@ def _to_processed(payload, paths, scene):
     if view.get("text"):
         view["text"] = _trim_half_line(view["text"])
 
+    # D1~D4：没有确认 profile（或没有场景）时，用白话呈现真实行 + 名字标出处
+    try:
+        if not (fields_view.get("parse") == "ok" and fields_view.get("text")):
+            from . import plain as _plain
+            rendered = _plain.render(
+                [r["raw"] for r in rows],
+                profile=(fields_view.get("profile") or None),
+                has_scene=bool(scene))
+            if rendered.get("text"):
+                view = {"text": rendered["text"], "mode": "plain",
+                        "lossy": True, "overflow": ""}
+    except Exception:
+        pass
     # 动作确认句（OK RUNNING / OK IDLE / OK 4 TARGETS / ERR…）—— 两种视图都要保留
     try:
         import re as _re
