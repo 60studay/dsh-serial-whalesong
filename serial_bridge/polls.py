@@ -105,6 +105,18 @@ def start(paths, cfg, device, scene=""):
                 if rows:
                     stats["samples"] += len(rows)
                     stats["last"] = rows[-1]["fields"]
+                    # N22：解析结果落结构化序列（不再只写原始行）
+                    try:
+                        from . import series
+                        batch = []
+                        for row in rows:
+                            batch += series.rows_from_fields(
+                                int(__import__("time").time() * 1000),
+                                row["fields"].get("ch") or row["fields"].get("channel") or "",
+                                poll["command"], row["fields"], scene=scene)
+                        series.append(paths, batch)
+                    except Exception:
+                        pass
                     raw = "\n".join(row["line"] for row in rows) + "\n"
                     try:
                         capture.record(paths, device, raw.encode("utf-8", "replace"),
@@ -117,23 +129,64 @@ def start(paths, cfg, device, scene=""):
     thread = threading.Thread(target=run, name="polls", daemon=True)
     _loop["thread"] = thread
     thread.start()
+    write_state(paths, active=True, pid=os.getpid(), configured=True,
+                polls=len(polls), every_ms=polls[0]["every_ms"],
+                started_at=round(time.time(), 3))
     return {"active": True, "polls": len(polls),
             "line": "补采中（%d 条，间隔 %dms）" % (len(polls), polls[0]["every_ms"])}
 
 
-def stop():
+def stop(paths=None):
     event = _loop.get("stop")
     if event is not None:
         event.set()
     _loop["thread"] = None
     _loop["stop"] = None
+    if paths:
+        write_state(paths, active=False, pid=os.getpid(), configured=True,
+                    stopped_at=round(time.time(), 3))
     return {"active": False, "line": "补采已停"}
 
 
-def status():
+def _state_path(paths):
+    return os.path.join(str((paths or {}).get("runtime_root") or "."), "state", "polls.json")
+
+
+def write_state(paths, **values):
+    """把补采状态落盘（页面进程写，CLI 读；线程本身跨进程看不到）。"""
+    import json as _json
+    path = _state_path(paths)
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with io.open(path, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(_json.dumps(values, ensure_ascii=False))
+    except OSError:
+        pass
+
+
+def read_state(paths):
+    import json as _json
+    try:
+        with io.open(_state_path(paths), encoding="utf-8") as handle:
+            return _json.load(handle) or {}
+    except (OSError, ValueError):
+        return {}
+
+
+def status(paths=None):
     thread = _loop.get("thread")
-    return {"active": bool(thread is not None and thread.is_alive()),
-            "line": "补采中" if thread is not None and thread.is_alive() else "未在补采"}
+    alive = bool(thread is not None and thread.is_alive())
+    saved = read_state(paths) if paths else {}
+    if alive:
+        return {"active": True, "pid": os.getpid(),
+                "line": "补采中（本进程）", "last_ok_at": saved.get("last_ok_at")}
+    if saved.get("configured") and saved.get("active") is False:
+        return {"active": False, "pid": saved.get("pid"),
+                "line": "配了补采但线程没起（页面重启过？）",
+                "last_ok_at": saved.get("last_ok_at")}
+    if saved.get("configured") is False:
+        return {"active": False, "line": "未配置补采（extra_polls 为空）"}
+    return {"active": False, "line": "未在补采"}
 
 
 def boot(paths, scene_name, device):

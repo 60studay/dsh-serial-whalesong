@@ -1,0 +1,116 @@
+# -*- coding: utf-8 -*-
+"""N22：采集 -> 序列 -> 计算 的中间层。
+
+现状（对面 15:55）：polls 解析出 {ch,raw,total,spd} 后只把原始行落盘，fields 被丢掉；
+calc 要 {通道: [(ts, 值)]}，两头没接上。
+
+本模块做两件事：
+  append(...)  把解析结果写成结构化序列（state/series.jsonl）
+  series(...)  按 tag/field/时间窗取出来，直接喂给 calc
+"""
+import io
+import json
+import os
+
+FIELDS = ("ts_ms", "channel", "tag", "field", "value", "scene")
+
+
+def _path(paths):
+    return os.path.join(str(paths.get("runtime_root") or "."), "state", "series.jsonl")
+
+
+def append(paths, rows):
+    """rows: [{ts_ms, channel, tag, field, value, scene}]，追加写。"""
+    if not rows:
+        return {"written": 0}
+    path = _path(paths)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    written = 0
+    with io.open(path, "a", encoding="utf-8", newline="\n") as handle:
+        for row in rows:
+            clean = {key: row.get(key) for key in FIELDS}
+            if clean["field"] is None or clean["value"] is None:
+                continue
+            handle.write(json.dumps(clean, ensure_ascii=False) + "\n")
+            written += 1
+    return {"written": written}
+
+
+def rows_from_fields(ts_ms, channel, tag, fields, scene=""):
+    """把 polls 解析出来的 {字段: 值} 摊成多行（一条 E 行出 4 条）。"""
+    out = []
+    for name, value in (fields or {}).items():
+        out.append({"ts_ms": int(ts_ms), "channel": str(channel or ""),
+                    "tag": str(tag or ""), "field": str(name),
+                    "value": value, "scene": str(scene or "")})
+    return out
+
+
+def series(paths, tag="", field="", from_ms=0, to_ms=0, scene=""):
+    """按 tag/field/时间窗取序列 -> {通道: [(ts, 值)]}（值为 float，转不了就跳过）。"""
+    path = _path(paths)
+    out = {}
+    if not os.path.isfile(path):
+        return out
+    with io.open(path, encoding="utf-8") as handle:
+        for line in handle:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                row = json.loads(line)
+            except ValueError:
+                continue
+            if tag and str(row.get("tag")) != tag:
+                continue
+            if field and str(row.get("field")) != field:
+                continue
+            if scene and str(row.get("scene")) != scene:
+                continue
+            stamp = int(row.get("ts_ms") or 0)
+            if from_ms and stamp < from_ms:
+                continue
+            if to_ms and stamp > to_ms:
+                continue
+            try:
+                value = float(row.get("value"))
+            except (TypeError, ValueError):
+                continue
+            channel = str(row.get("channel") or "?")
+            out.setdefault(channel, []).append((stamp, value))
+    for channel in out:
+        out[channel].sort()
+    return out
+
+
+def direction(values):
+    """方向：增 / 减 / 不动（按首末差）。"""
+    nums = [float(value) for _stamp, value in values or []]
+    if len(nums) < 2:
+        return "样本不足"
+    delta = nums[-1] - nums[0]
+    if abs(delta) < 1e-9:
+        return "不动"
+    return "正向" if delta > 0 else "反向"
+
+
+def summarize(paths, tag="", field="", from_ms=0, to_ms=0, scene=""):
+    """每通道一行：CH1 -3381（反向，120 个样本）—— 总长 <=800。"""
+    table = series(paths, tag, field, from_ms, to_ms, scene)
+    if not table:
+        return {"channels": [], "text": "这段时间没有序列数据（先让补采跑起来）"}
+    lines = []
+    channels = []
+    for channel in sorted(table):
+        values = table[channel]
+        nums = [value for _stamp, value in values]
+        delta = (nums[-1] - nums[0]) if len(nums) >= 2 else 0.0
+        channels.append({"channel": channel, "delta": delta, "samples": len(nums),
+                         "direction": direction(values)})
+        lines.append("%s %+d（%s，%d 个样本）"
+                     % (channel, int(round(delta)), direction(values), len(nums)))
+    text = "\n".join(lines)
+    if len(text) > 800:
+        text = text[:800]
+        text = text[:text.rfind("\n")] if "\n" in text else text
+    return {"channels": channels, "text": text, "tag": tag, "field": field}

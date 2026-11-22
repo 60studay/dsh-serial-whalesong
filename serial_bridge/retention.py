@@ -46,6 +46,17 @@ def settings(paths):
     return out
 
 
+PROTECTED = ("theme", "protocols", "config.json", "ui-prefs.json",
+             "ui-theme.json", "ai-knobs.json")
+
+
+def is_protected(path):
+    """受保护路径：只统计用量，永不删除。"""
+    text = str(path or "").replace("\\", "/")
+    return any(("/" + name + "/") in ("/" + text + "/") or text.endswith("/" + name)
+               for name in PROTECTED)
+
+
 def usage(runtime_root):
     """各目录的 files/bytes（页面"当前占用"用）。"""
     result = {}

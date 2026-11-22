@@ -215,8 +215,8 @@ def main():
             text = read_text(os.path.join(bridge_dir, name))
             if "ui-prefs.json" in text:
                 writer_files.append(name)
-        check("Python 侧只有 uiprefs.py 认这个文件名",
-              writer_files == ["uiprefs.py"], writer_files)
+        check("Python 侧只有 uiprefs.py 写、retention.py 只在保护名单里提到",
+              writer_files == ["retention.py", "uiprefs.py"], writer_files)
 
         print("\n[12] 设置页端点与客户端挂点存在（静态检查）")
         api_js = read_text(os.path.join(HERE, "helpers", "prefs_api.js"))
