@@ -84,6 +84,46 @@ def _uniform(stamps):
     return all(abs(gap - median) <= median * INTERVAL_TOL for gap in gaps)
 
 
+def _condense(items, room, profile, has_scene):
+    """超长时的压缩版：每组保留首末，中间写成〔省略 N 行（区间）：走势〕。"""
+    grouped = {}
+    order = []
+    for ts, line in items:
+        hit = TAG.match(line)
+        tag = "$" + hit.group(1) if hit else "（非帧行）"
+        if tag not in grouped:
+            grouped[tag] = []
+            order.append(tag)
+        grouped[tag].append((ts, line))
+
+    out = []
+    if not has_scene:
+        out.append("（无场景）")
+    for tag in order:
+        rows = grouped[tag]
+        if len(rows) <= 6:
+            for ts, line in rows:
+                out.append(("【原始】%s  " % _ts(ts) if ts else "【原始】") + line)
+            continue
+        for ts, line in rows[:2]:
+            out.append(("【原始】%s  " % _ts(ts) if ts else "【原始】") + line)
+        middle = rows[2:-2]
+        cols_list = [_cols(line) for _ts, line in middle]
+        width = max((len(cols) for cols in cols_list), default=0)
+        names = _profile_names(profile, tag)
+        trends = []
+        for col in range(min(2, width)):
+            values = [cols[col] if len(cols) > col else "" for cols in cols_list]
+            label = names.get(col + 1, ("第 %d 个数" % (col + 1), ""))[0]
+            trends.append("%s %s" % (label, _trend(values)))
+        out.append("〔省略 %d 行（%s~%s）：%s〕"
+                   % (len(middle), _ts(middle[0][0]), _ts(middle[-1][0]),
+                      "；".join(trends) or "该段无变化"))
+        for ts, line in rows[-2:]:
+            out.append(("【原始】%s  " % _ts(ts) if ts else "【原始】") + line)
+    return out
+
+
 def render(rows, profile=None, has_scene=True, max_chars=800):
     """rows: [(ts_ms, line)] 或 [line]；返回 {text, changed, omitted, overflow}。"""
     items = []
@@ -163,8 +203,11 @@ def render(rows, profile=None, has_scene=True, max_chars=800):
     room = max(120, max_chars - len(tail) - 1)
     body_text = "\n".join(body)
     if len(body_text) > room:
-        cut = body_text[:room].rfind("\n")
-        body_text = body_text[:cut] if cut > 0 else body_text[:room]
+        condensed = _condense(items, room, profile, has_scene)
+        body_text = "\n".join(condensed)
+        if len(body_text) > room:
+            cut = body_text[:room].rfind("\n")
+            body_text = body_text[:cut] if cut > 0 else body_text[:room]
     text = _plain((body_text + ("\n" if tail else "") + tail))
     if len(text) > max_chars:
         text = text[:max_chars]
