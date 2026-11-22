@@ -321,9 +321,43 @@ def clean_cell(text):
     return out.strip()
 
 
+def parse_any_command_tables(text):
+    """兜底：只要表头首列含"命令"，不管是哪个小节下的表都收。"""
+    rows = []
+    lines = (text or "").splitlines()
+    index = 0
+    while index < len(lines):
+        line = lines[index].strip()
+        if not (line.startswith("|") and "命令" in line.split("|")[1]):
+            index += 1
+            continue
+        header = [cell.strip() for cell in line.strip("|").split("|")]
+        expect_col = 2
+        for position, cell in enumerate(header):
+            if any(word in cell for word in ("回包", "期望", "应答", "回应")):
+                expect_col = position
+                break
+        index += 1
+        while index < len(lines) and lines[index].strip().startswith("|"):
+            cells = [cell.strip() for cell in lines[index].strip().strip("|").split("|")]
+            joined = "".join(cells)
+            if cells and not set(joined) <= set("-: "):
+                command = clean_cell(cells[0]).strip("`")
+                if command:
+                    rows.append({"id": command, "cmd": command,
+                                 "note": clean_cell(cells[1]) if len(cells) > 1 else "",
+                                 "expect": clean_cell(cells[expect_col])
+                                 if len(cells) > expect_col else ""})
+            index += 1
+    return rows
+
+
 def commands_of(text):
     """统一入口：先找 ```commands 块，没有再退回 Markdown 表格。"""
     parsed = parse_commands(text)
     if parsed:
         return parsed
-    return parse_markdown_commands(text)
+    rows = parse_markdown_commands(text)
+    if rows:
+        return rows
+    return parse_any_command_tables(text)
