@@ -16,7 +16,7 @@ DEDUPE_S = 60
 MAX_PER_HOUR = 6
 
 INTERRUPT_KINDS = ("错误", "error", "fail", "fault", "告警", "alert", "帧丢失",
-                   "没回包", "timeout", "重新上电", "reboot", "power", "reset")
+                   "没回包", "超时", "timeout", "重新上电", "reboot", "power", "reset")
 TELEMETRY_HINTS = ("帧间隔异常", "高频", "字段跳变", "遥测", "telemetry", "read_mode")
 
 
@@ -55,35 +55,59 @@ def _recent(paths, now, seconds):
     return [row for row in rows if float(row.get("at") or 0) >= now - seconds]
 
 
+def classify(kind="", summary=""):
+    """三分类：telemetry / interrupt / unknown（未知不再静默当遥测）。"""
+    text = ("%s %s" % (kind or "", summary or "")).lower()
+    for hint in TELEMETRY_HINTS:
+        if hint.lower() in text:
+            return "telemetry"
+    for hint in INTERRUPT_KINDS:
+        if hint.lower() in text:
+            return "interrupt"
+    return "unknown"
+
+
+def is_interrupt(kind="", summary=""):
+    """未知类型按中断处理（宁可多叫，靠去重与小时上限兜住）。"""
+    return classify(kind, summary) in ("interrupt", "unknown")
+
+
 def decide(paths, kind, summary="", now=None):
-    """决定这次中断要不要叫醒；返回 {wake, reason, kind}（会记账）。"""
+    """决定这次中断要不要叫醒；返回 {wake, reason, kind, category}（会记账）。"""
     now = float(now if now is not None else time.time())
     kind = str(kind or "event")
     summary = str(summary or "")
+    category = classify(kind, summary)
 
-    if not is_interrupt(kind, summary):
+    if category == "telemetry":
+        reason = "遥测型：不叫醒（只落盘）"
         _write(paths, {"at": now, "kind": kind, "summary": summary[:200],
-                       "wake": False, "reason": "遥测型：不叫醒（只落盘）"})
-        return {"wake": False, "reason": "遥测型：不叫醒（只落盘）", "kind": kind}
+                       "wake": False, "category": category, "reason": reason})
+        return {"wake": False, "reason": reason, "kind": kind, "category": category}
+
+    prefix = "中断型：立刻叫醒" if category == "interrupt" else "未知类型，按中断处理"
 
     recent = _recent(paths, now, 3600)
-    same = [row for row in recent if row.get("kind") == kind and row.get("wake")]
+    woke_rows = [row for row in recent if row.get("wake")]
+    # ① 全局小时上限：不分 kind，一小时内叫满 6 次就只记账
+    if len(woke_rows) >= MAX_PER_HOUR:
+        reason = "一小时已叫 %d 次，超上限只记账" % len(woke_rows)
+        _write(paths, {"at": now, "kind": kind, "summary": summary[:200],
+                       "wake": False, "category": category, "reason": reason})
+        return {"wake": False, "reason": reason, "kind": kind, "category": category}
+
+    same = [row for row in woke_rows if row.get("kind") == kind]
     last = same[-1] if same else None
     if last and now - float(last.get("at") or 0) < DEDUPE_S:
         reason = "同类 60 秒内已叫过（%.0f 秒前）" % (now - float(last["at"]))
         _write(paths, {"at": now, "kind": kind, "summary": summary[:200],
-                       "wake": False, "reason": reason})
-        return {"wake": False, "reason": reason, "kind": kind}
+                       "wake": False, "category": category, "reason": reason})
+        return {"wake": False, "reason": reason, "kind": kind, "category": category}
 
-    if len(same) >= MAX_PER_HOUR:
-        reason = "一小时已叫 %d 次，超上限只记账" % len(same)
-        _write(paths, {"at": now, "kind": kind, "summary": summary[:200],
-                       "wake": False, "reason": reason})
-        return {"wake": False, "reason": reason, "kind": kind}
-
+    reason = prefix
     _write(paths, {"at": now, "kind": kind, "summary": summary[:200],
-                   "wake": True, "reason": "中断型：立刻叫醒"})
-    return {"wake": True, "reason": "中断型：立刻叫醒", "kind": kind}
+                   "wake": True, "category": category, "reason": reason})
+    return {"wake": True, "reason": reason, "kind": kind, "category": category}
 
 
 def _write(paths, row):
