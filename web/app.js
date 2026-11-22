@@ -1,5 +1,6 @@
 import { $, api, post, errText, errLine, pushEvent, pushEventRaw, nowText } from '../js/core.js';
 import { autoGrow } from '../js/layout.js';
+import { refillPortControls } from './js/refill.js';
 import { loadRules, onRulesSaved } from './js/rules.js';
 import { pollChannel, bindShowAll } from './js/channel.js';
 // 1.19 拆出去的两块（原来都在这个文件里，各 115 / 136 行）
@@ -240,6 +241,7 @@ var frames = createFrameView({
       ? '已释放：' + data.hold_released_reason
       : (running ? '网页仍可用，只是把串口让给串口助手。' : '当前未占用串口，网页可正常使用。');
 
+    refillPortControls($, data);   // N9：侧栏端口/波特率与顶部一致
     var st = data.control || 'human';
     var el = $('controlstate');
     el.dataset.state = st;
@@ -685,8 +687,7 @@ initComposer({ $, post, pushEvent, errLine });
     if (countdown) countdown.start();
     setInterval(renewWhileComposing, 4000);
     startViewerHeartbeat({ onDead: markPageDead });
-    initTheme();
-    startChannel();
+    initTheme(); startChannel(); tick(); startPolling();   // N9：成功分支也要起轮询
   }).catch(function () {
     onRulesSaved(tick);
     loadRules();
