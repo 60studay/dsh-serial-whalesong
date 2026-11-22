@@ -81,7 +81,14 @@ def cmd_profile(paths, args):
         tail = int(getattr(args, "tail", 300) or 0)
         if tail > 0:
             rows = rows[-tail:]
-        data = b"\n".join(r["bytes"] for r in rows)
+        # 对面 17:05：跨 chunk 拼接必须保留分隔符，否则多行会被当成一行
+        clean = []
+        for row in rows:
+            body = row["bytes"].replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+            for line in body.split(b"\n"):
+                if line.strip():
+                    clean.append(line)
+        data = b"\n".join(clean) + b"\n"
         result = infer.infer(data)
         sample = {"sha256": hashlib.sha256(data).hexdigest(),
                   "head_hex": data[:4].hex(" "), "lines": len(rows)}

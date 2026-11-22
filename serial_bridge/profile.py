@@ -115,6 +115,9 @@ def frames_from(inferred):
     tags = positions.get("tags") or {}
     frames = []
     for tag, info in tags.items():
+        if "\n" in str(tag) or "\r" in str(tag):
+            raise ValueError("切分异常：tag 里出现换行（%r）—— 样本被粘成一行，先修切分"
+                             % str(tag)[:80])
         changing = set(info.get("changing") or [])
         constant = set(info.get("constant") or [])
         fields = []
