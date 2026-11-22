@@ -130,6 +130,11 @@ def start(paths, cfg, device, scene=""):
             for poll in polls:
                 if event.is_set():
                     break
+                # 让口：页面正在发命令时这一拍跳过（不抢口）
+                busy = os.path.join(str(paths.get("runtime_root") or "."), "state", "send.busy")
+                if os.path.isfile(busy):
+                    event.wait(0.2)
+                    continue
                 info = {}
                 rows = sample_once(cfg, device, poll, detail=info)
                 if not rows:

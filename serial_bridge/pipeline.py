@@ -245,6 +245,12 @@ def _to_processed(payload, paths, scene):
     # B3：解析失败 -> 按阈值**自动**出问包（"一有懵就扔给 AI"）
     if view.get("text"):
         view["text"] = _trim_half_line(view["text"])
+        # 动作命令的确认句（OK RUNNING / OK IDLE / OK 4 TARGETS）不能被压缩吃掉
+        import re as _re
+        confirm = [line.strip() for line in str(text).splitlines()
+                   if _re.match(r"^\s*OK(\s|$)", line.strip())]
+        if confirm and "〔响应〕" not in view["text"]:
+            view["text"] = (view["text"] + "\n〔响应〕" + "；".join(confirm[:3]))[:800]
     if str(fields_view.get("parse")) == "failed":
         try:
             from . import autoask

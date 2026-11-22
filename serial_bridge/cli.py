@@ -33,6 +33,7 @@ argparse 定义"四层。现在：
 
 import argparse
 import json
+import io
 import os
 import sys
 import time
@@ -44,7 +45,6 @@ from . import cli_ask, cli_identify, cli_infer, cli_notes, cli_profile, cli_shad
 from . import io as serial_io
 from . import session as session_mod
 from . import push as push_mod
-# 插件根目录（1.91-B：判断"是不是自己人"必须用绝对路径，不能按名字匹配）
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 from . import cli_forward
 from . import diag
@@ -53,7 +53,6 @@ from . import (cli_directory, cli_segments, cli_events, cli_tap, cli_raw, cli_po
 from . import cli_misc
 from .cli_base import (BASE, Logger, _coerce, _emit, _fail, _guard_refuse, _guard_stop, _ok, _paths,
                        _scene, default_log_root)
-# `_default_scene` 是 webctl 的老入口，外部（selfcheck_webctl.py）还在从 cli 导入它
 from .cli_web import _default_scene
 from .errors import BridgeError
 from .dangers import explain as danger_explain, matching as danger_match
@@ -63,7 +62,6 @@ from .ports import resolve_port, same_model_ports
 from .rules import RuleEngine
 from .state import SharedState, _safe_name
 
-# 兼容旧的导入路径：这些名字原来都定义在本文件里，别的地方还在用。
 __all__ = ["BASE", "Logger", "build_parser", "main", "default_log_root",
            "cmd_daemon", "cmd_send", "cmd_watch", "_coerce", "_emit", "_fail",
            "_ok", "_paths", "_scene"]
@@ -78,11 +76,16 @@ def cmd_scene_enable(paths, args):
                 "note": ("已开放，可以用它发命令了" if on else "已关闭")})
 
 def cmd_send(paths, args):
+    from .port_yield import guard
+    with guard(paths):      # 发送期间让补采跳拍，别抢口
+        return _cmd_send_inner(paths, args)
+
+
+def _cmd_send_inner(paths, args):
     # 展示层（G2 第二步）：processed 换压缩视图；legacy 原样（_ok 返回退出码，必须在这里换）
     from . import pipeline as _pm
     _ok_send = lambda p: _ok(_pm.decorate_safe(p, paths, str(getattr(args, "scene", "") or "")))
 
-    # 1.35：场景可省。只给 --com 时造临时场景，用完就丢（场景不是入场券）
     _where_location = cli_forward.resolve_where(paths, getattr(args, "where", ""))
     adhoc_com = str(getattr(args, "com", "") or "").strip()
     adhoc_baud = int(getattr(args, "baud", 0) or 0)
@@ -91,8 +94,6 @@ def cmd_send(paths, args):
     elif (not adhoc_com and (_where_location or getattr(args, "location", ""))
           and cli_forward.scene_for_location(
               paths, _where_location or str(getattr(args, "location", "") or "").strip())):
-        # 16:25：where/location 命中的位置上有"最近的场景" → **借它的 baud/newline/规则**，
-        # 只把口位置换掉。否则示例设备(38400)会按 115200 发，回包全是乱码。
         _loc = _where_location or str(getattr(args, "location", "") or "").strip()
         _borrowed = cli_forward.scene_for_location(paths, _loc)
         scene = _scene(paths, _borrowed)
@@ -113,34 +114,28 @@ def cmd_send(paths, args):
                   "e.g. serial_send(com=\"COM10\", text=\"AT\")"],
         )
     cli_forward.refuse_if_user_waiting(paths)
-    # A4 / 19:45：**场景默认不开放**，用到才开放（workspace 级）。
-    # 直连（只给 --com）不经过这里，所以"不知道用什么"的人永远有一条路可走。
     if args.scene:
         from . import scene_gate
         scene_gate.require(paths["runtime_root"], scene.name)
     if cli_forward.maybe_rename_port(paths, args):
         return _ok_send({"renamed": True})
     cfg = dict(scene.cfg)
-    # L1：让 registry 记下"这个口是谁在用、为什么用"
     cfg["_scene"] = scene.name
     cfg["_runtime_root"] = paths["runtime_root"]   # 16:15 排除法要用历史反查
     cfg["_paths"] = paths                            # 20:45 C：起会话要用 log/protocol 根
     cfg["_keep_ms"] = cli_forward.keep_ms(paths, getattr(args, "keep_ms", 0))
     cfg["_command"] = args.command          # diag 用：判断是不是 AT 类命令
     cfg["_reason"] = "tool" if str(getattr(args, "actor", "") or "").lower() == "ai" else "cli"
-    # 1.38：临时覆盖 com/baud，**不写回config**
     if _where_location or getattr(args, "location", ""):
         cfg["match_location"] = _where_location or str(args.location).strip()
         cfg.pop("_override_com", None)
     if adhoc_com:
-        # 23:20 组 1：显式给 com = 用户指名道姓，**不要再拿场景的位置去拦**
         cfg["_explicit_com"] = True
         cfg["com"] = adhoc_com
         cfg["_override_com"] = adhoc_com
     if adhoc_baud:
         cfg["baud"] = adhoc_baud
     state = SharedState(paths["runtime_root"], scene.name)
-    # 14:25 ①：**位置memory只从 port-history 取**（唯一来源）
     try:
         from . import port_history
         _hist = port_history.for_scene(paths["runtime_root"], scene.name)
@@ -148,7 +143,6 @@ def cmd_send(paths, args):
             cfg["_last_location"] = _hist["location"]
     except Exception:
         pass
-    # ⚠️ 必须放在 state 创建之后 —— 放到前面会 NameError，被 except 吞掉（我踩过一次）
     try:
         saved_loc = str(state.read().get("last_location") or "").strip()
         if saved_loc and not str(cfg.get("match_location") or "").strip():
@@ -162,7 +156,6 @@ def cmd_send(paths, args):
         allowed, current = state.check_ai_allowed()
         if not allowed:
             reason = state.ai_block_reason() or ""
-            # 同样留痕：网页没开的时候，用户事后翻「状态轨道」也能看到这次被拒
             try:
                 state.append_alert({
                     "rule": "控制权拦截",
