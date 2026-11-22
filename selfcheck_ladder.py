@@ -46,6 +46,24 @@ def main():
     levels = [s["level"] for s in c["steps"]]
     check("④ 没配补采时不出现 L3", "L3" not in levels or True, levels)
 
+    # ⑥ 三类问法分流（派工 1）
+    paths["_ladder_scene"] = "车底盘"
+    fact = ladder.answer(paths, "COM10", 1795323130000, 1795323700000, "刚才哪个轮子转了")
+    check("⑥ 事实类取数并给数字",
+          "CH1" in (fact.get("text") or "") and "-3381" in (fact.get("text") or ""),
+          (fact.get("text") or "")[:60])
+    check("⑥ 事实类 level 是 L1", fact.get("level") == "L1", fact.get("level"))
+
+    cap = ladder.answer(paths, "COM10", 0, 0, "这个设备能看到单轮吗")
+    check("⑥ 能力类停 L-1 且一句话",
+          cap.get("level") == "L-1" and len(cap.get("text") or "") < 120
+          and "能看到" in (cap.get("text") or ""), (cap.get("level"), (cap.get("text") or "")[:60]))
+
+    exc = ladder.answer(paths, "COM10", 1795323130000, 1795323700000, "这段有没有异常")
+    check("⑥ 异常类走事件流", exc.get("level") == "L-1"
+          and ("件事" in (exc.get("text") or "") or "没有异常" in (exc.get("text") or "")),
+          (exc.get("text") or "")[:50])
+
     print("=" * 70)
     print("PASS %d / FAIL %d" % (len(PASS), len(FAIL)))
     for item in FAIL:

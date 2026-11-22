@@ -13,8 +13,10 @@ import time
 
 MAX_STEPS = 2
 EXCEPTION_WORDS = ("异常", "错误", "出过事", "报错", "故障")
-CAPABILITY_WORDS = ("能不能看到", "能不能查到", "有没有", "支持吗", "能看到", "看得到",
-                    "哪个轮子", "单轮", "分速", "转速", "四路")
+CAPABILITY_WORDS = ("能不能看到", "能不能查到", "支持吗", "能看到", "看得到",
+                    "有没有补采", "能不能测", "支持不支持")
+FACT_WORDS = ("哪个轮子", "哪个", "多少", "几圈", "什么时候", "是不是", "有没有动",
+              "转了多少", "动了", "变化", "增量", "转速")
 
 
 def _mode_of(paths, channel, from_ms, to_ms):
@@ -46,8 +48,9 @@ def _index_answer(paths, channel, from_ms, to_ms, question):
         facts["bytes"] = got.get("bytes")
     except Exception:
         facts["chunks"], facts["bytes"] = 0, 0
+    asked_fact = any(word in str(question or "") for word in FACT_WORDS)
     asked_capability = any(word in str(question or "") for word in CAPABILITY_WORDS)
-    if asked_capability:
+    if asked_capability and not asked_fact:
         # 能力类问题：能力表直接答，0 取数（对面 18:55 ①）
         from . import bounds as _bounds
         scope = _bounds.describe(paths, str(paths.get("_ladder_scene") or ""))
@@ -73,6 +76,26 @@ def _index_answer(paths, channel, from_ms, to_ms, question):
                     "reason": "L-1 事件流能直接回答（0 取数）"}
         return {"answered": True, "text": "这段时间事件流里没有异常记录",
                 "reason": "L-1 事件流为空（0 取数）"}
+    if asked_fact:
+        try:
+            from . import series as series_mod
+            table = series_mod.series(paths, tag="E", field="total",
+                                      from_ms=int(from_ms or 0), to_ms=int(to_ms or 0))
+            if table:
+                rows = []
+                for channel in sorted(table):
+                    values = table[channel]
+                    nums = [value for _stamp, value in values]
+                    delta = (nums[-1] - nums[0]) if len(nums) >= 2 else 0.0
+                    rows.append("CH%s %+d（%s，%d 个样本）"
+                                % (channel, int(round(delta)),
+                                   series_mod.direction(values), len(nums)))
+                return {"answered": True, "level": "L1",
+                        "reason": "事实类：用补采序列算增量（%d 路）" % len(table),
+                        "text": "\n".join(rows)[:780]}
+        except Exception:
+            pass
+
     if facts["chunks"] == 0:
         return {"answered": True, "text": "这段时间没有数据（可查 silence：是没数据还是让口了）",
                 "reason": "L-1 目录显示 0 块（0 取数）"}
@@ -113,8 +136,8 @@ def answer(paths, channel, from_ms, to_ms, question="", budget=800):
     index = _index_answer(paths, channel, from_ms, to_ms, question)
     _step("L-1", index["reason"], index.get("text") or "")
     if index.get("answered"):
-        return {"level": "L-1", "text": index["text"], "steps": steps,
-                "omitted_spans": []}
+        return {"level": index.get("level") or "L-1", "text": index["text"],
+                "steps": steps, "omitted_spans": []}
 
     mode, _got = _mode_of(paths, channel, from_ms, to_ms)
     _step("L0", "读法判定：%s" % mode)
