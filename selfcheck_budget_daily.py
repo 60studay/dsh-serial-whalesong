@@ -29,7 +29,7 @@ def main():
     try:
         text = "x" * 500
         last = None
-        for _ in range(60):
+        for _ in range(budget.SESSION_CAP // 500 + 5):
             last = budget.allow(text, root, file_path="a.txt")
         check("① 60 次后还有正文或刚好到界", last is not None, "")
         blocked = budget.allow(text, root, file_path="a.txt")

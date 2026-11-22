@@ -281,7 +281,12 @@ def _to_processed(payload, paths, scene):
                 if _re.match(pattern, line.strip())]
         shown = str(view.get("text") or "")
         if need and shown and "〔响应〕" not in shown:
-            view["text"] = (shown + "\n〔响应〕" + "；".join(need[:3]))[:800]
+            tail = "〔响应〕" + "；".join(need[:3])
+            room = max(120, 3000 - len(tail) - 1)     # 先给尾巴留位
+            if len(shown) > room:
+                cut = shown[:room].rfind("\n")
+                shown = shown[:cut] if cut > 0 else shown[:room]
+            view["text"] = (shown + "\n" + tail)[:3000]
     except Exception:
         pass
     if str(fields_view.get("parse")) == "failed":

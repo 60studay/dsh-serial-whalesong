@@ -1,8 +1,7 @@
 # -*- coding: utf-8 -*-
-"""W6 调窗 + W8 盯值 + ai-knobs 六键（对面 07:10 的判据）。"""
+"""新控制器判据：三态方向 / k 乘法 / 稳定期与探针 / calib 字段 / 上下限。"""
 import json
 import os
-import random
 import shutil
 import sys
 import tempfile
@@ -19,97 +18,64 @@ def check(name, cond, detail=""):
 
 
 def main():
-    random.seed(7)      # 探索是随机的，固定种子免得自检抖动
-    root = tempfile.mkdtemp(prefix="w6-")
+    root = tempfile.mkdtemp(prefix="w-")
     paths = {"runtime_root": root}
     try:
-        # ① 六键：写合法键 OK，写非法键报错
-        W.write_knobs(paths, read_seconds=3, note="测试")
-        knobs = W.read_knobs(paths)
-        check("① 六键可写可读", knobs["knobs"]["read_seconds"] == 3, knobs["knobs"])
-        bad = None
-        try:
-            W.write_knobs(paths, threshold=1)
-        except Exception as exc:
-            bad = str(exc)
-        check("① 非法键被拒", bool(bad) and "拒绝" in bad, bad)
+        # ① 三态分类
+        check("① over（截断）", W.classify(10, 900, True) == "over", "")
+        check("① under（行少）", W.classify(3, 200) == "under", "")
+        check("① in（300~800）", W.classify(10, 500) == "in", "")
+        check("① over（超软阈值）", W.classify(10, 1200) == "over", "")
 
-        # ② 文件里混入非白名单键 -> 只读不生效
-        with open(W._knob_path(paths), "w", encoding="utf-8") as handle:
-            json.dump({"read_seconds": 3, "secret": 1}, handle)
-        got = W.read_knobs(paths)
-        check("② 非白名单键被列进 ignored", "secret" in got["ignored"], got["ignored"])
-        check("② 非白名单键不进 knobs", "secret" not in got["knobs"], got["knobs"])
+        # ② 欠量 -> t 变大；超限 -> t 变小；区间内不动
+        t0 = W.next_window(paths, "s", "c", "m")
+        r1 = W.record(paths, "s", "c", "m", lines=3, chars=200)
+        check("② 欠量放大", r1["t"] > t0, (t0, r1["t"]))
+        r2 = W.record(paths, "s", "c", "m", lines=10, chars=1200, truncated=True)
+        check("② 超限缩小", r2["t"] < r1["t"], (r1["t"], r2["t"]))
+        r3 = W.record(paths, "s", "c", "m", lines=10, chars=500)
+        check("② 区间内不动", r3["t"] == r2["t"], (r2["t"], r3["t"]))
 
-        # ③ 调窗：连续够用 -> t 变小；不够用 -> t 变大；夹在 0.5~10
-        first = W.record(paths, "m1", "ok")["window_s"]
-        for _ in range(5):
-            W.record(paths, "m1", "ok")
-        after_ok = W.next_window(paths, "m1")
-        check("③ 够用后窗口压小", after_ok < first or after_ok <= 0.5, (first, after_ok))
-        for _ in range(4):
-            W.record(paths, "m1", "bad", expanded=True)
-        after_bad = W.next_window(paths, "m1")
-        check("③ 不够用后窗口变大", after_bad > after_ok, (after_ok, after_bad))
-        check("③ 窗口在 0.5~10 之间", 0.5 <= after_bad <= 10.0, after_bad)
-
-        # ④ 连续 5 次 bad -> 重置 5s
-        for _ in range(6):
-            W.record(paths, "m2", "bad", expanded=True)
-        reset = W.next_window(paths, "m2")
-        check("④ 连续 bad 会重置到 5s 附近", 4.0 <= reset <= 6.5, reset)
-
-        # ⑤ 探索：30 次 ok 里至少 2 次 explore=True，且 t 有反弹
-        seq, explores = [], 0
+        # ③ 乘法调窗 + 夹紧
         for _ in range(30):
-            row = W.record(paths, "m3", "ok")
-            seq.append(row["window_s"])
-            explores += 1 if row.get("explore") else 0
-        check("⑤ 30 次里至少 2 次探索", explores >= 2, explores)
-        check("⑤ t 有反弹（不再一路贴地）",
-              any(seq[i + 1] > seq[i] for i in range(len(seq) - 1)), seq[:10])
+            W.record(paths, "s2", "c", "m", lines=2, chars=100)
+        t_hi = W.next_window(paths, "s2", "c", "m")
+        check("③ 上限夹在 10s", t_hi <= 10.0, t_hi)
+        for _ in range(60):
+            W.record(paths, "s2", "c", "m", lines=10, chars=1200, truncated=True)
+        t_lo = W.next_window(paths, "s2", "c", "m")
+        check("③ 下限夹在 0.5s", t_lo >= 0.5, t_lo)
 
-        # ⑤b 接近下限后步长变 0.95
-        near = [s for s in seq if 0.5 <= s <= 0.8]
-        if len(near) >= 2:
-            ratio = round(near[1] / near[0], 2) if near[0] else 0
-            check("⑤b 0.8 以下按 0.95 缩", ratio in (0.95, 1.0) or ratio > 0.9,
-                  (near[0], near[1], ratio))
-
-        # ⑤c record 返回字段
-        row = W.record(paths, "m3", "ok")
-        check("⑤c record 返回 verdict/explore/note",
-              set(("window_s", "verdict", "explore", "note")) <= set(row), list(row))
-
-        # ⑥ 按 model 分组，互不影响
-        W.record(paths, "a", "ok")
-        W.record(paths, "b", "bad", expanded=True)
-        ta = W.next_window(paths, "a")
-        tb = W.next_window(paths, "b")
-        check("⑥ 不同 model 分开算", ta != tb, (ta, tb))
-
-        # ⑦ 报告：样本不足要标出来；够 30 条后能给最小可行窗口
-        small = W.report(paths, "m2")
-        check("⑦ 样本不足有提示", "样本不足" in (small.get("note") or ""), small.get("note"))
+        # ④ 稳定期后出现探针，且探针不参与 k（连续 5 条 probe，k 不变）
+        for _ in range(4):
+            W.record(paths, "s3", "c", "m", lines=10, chars=500)
+        probes = []
         for _ in range(40):
-            W.record(paths, "m9", "ok")
-        big = W.report(paths, "m9")
-        check("⑦ 报告有表", bool(big["table"]), big["table"][:2])
-        check("⑦ 给了最小可行窗口", big["feasible_s"] is not None, big["feasible_s"])
-        if float(big["feasible_s"] or 0) <= 0.5:
-            check("⑦ 落下限时有诚实说明",
-                  "结论落在下限" in (big.get("note") or ""), big.get("note"))
-        # ⑧ watch_for：命中前豁免学习；命中后有监视时长；清除后返回里没有
-        W.write_knobs(paths, watch_for={"tag": "$S", "equals": "1"}, monitor_s=300)
-        check("⑧ 未命中时 watch_hit 为 None",
-              W.watch_hit(W.read_knobs(paths)["knobs"], ["$S,0"]) is None, "")
-        hit = W.watch_hit(W.read_knobs(paths)["knobs"], ["$S,1"])
-        check("⑧ 命中返回该行", hit == "$S,1", hit)
-        skipped = W.record(paths, "m9", "ok", watched=True)
-        check("⑧ 命中前不进学习", "豁免" in (skipped.get("note") or ""), skipped)
-        W.clear_knobs(paths)
-        after = W.read_knobs(paths)["knobs"]
-        check("⑧ 清除后没有 watch_for", after.get("watch_for") is None, after)
+            got = W.record(paths, "s3", "c", "m", lines=10, chars=500)
+            if got["probe"]:
+                probes.append(got)
+        check("④ 稳定期后会探针", bool(probes), len(probes))
+        if probes:
+            ks = [p["k"] for p in probes[:5]]
+            check("④ 探针 k 不参与自适应（5 条内不变）", len(set(ks)) == 1, ks)
+
+        # ⑤ calib 字段：9 个 + state/probe
+        rows = []
+        with open(os.path.join(root, "state", "calib.jsonl"), encoding="utf-8") as handle:
+            for line in handle:
+                if line.strip():
+                    rows.append(json.loads(line))
+        need = {"window_s", "k", "direction", "lines", "chars", "truncated",
+                "scene", "channel", "model"}
+        check("⑤ calib 含 9 个字段", need <= set(rows[-1]), sorted(set(rows[-1]) - need))
+        check("⑤ calib 有 state/probe", {"state", "probe"} <= set(rows[-1]), "")
+
+        # ⑥ 按 (场景,通道,模型) 分开
+        W.record(paths, "sA", "c1", "m", lines=2, chars=100)      # 欠量 -> 放大
+        W.record(paths, "sA", "c2", "m", lines=10, chars=1200, truncated=True)  # 超限 -> 缩小
+        t1 = W.next_window(paths, "sA", "c1", "m")
+        t2 = W.next_window(paths, "sA", "c2", "m")
+        check("⑥ 不同通道各自学", t1 > t2, (t1, t2))
     finally:
         shutil.rmtree(root, ignore_errors=True)
 

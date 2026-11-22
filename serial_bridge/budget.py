@@ -15,7 +15,7 @@ import os
 import time
 
 CAP_CHARS = 800
-SESSION_CAP = 20000
+SESSION_CAP = 60000
 BUDGET_FILE = "read-budget.json"
 
 
