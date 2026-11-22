@@ -172,6 +172,17 @@ def _bounds_now(paths, scene):
         return {}
 
 
+def _trim_half_line(text):
+    """末行不完整就截到上一个换行，并加"…（截断）"（不许半行）。"""
+    body = str(text or "")
+    if not body or body.endswith("\n"):
+        return body
+    cut = body.rfind("\n")
+    if cut <= 0:
+        return body + "…（截断）"
+    return body[:cut] + "\n…（截断）"
+
+
 def _to_processed(payload, paths, scene):
     """processed：把 response/response_hex 换成 ≤600 字符的窗口视图。
 
@@ -226,12 +237,23 @@ def _to_processed(payload, paths, scene):
             lines = [r["raw"] for r in rows]
             fields_view = _render_fields(active, lines, budget)
             if fields_view.get("text"):
-                view = {"text": fields_view["text"], "mode": "fields",
+                # 17:30 ③：新格式为主，字段摘要追加到〔总结〕，不再整段换成旧摘要
+                base_text = str(view.get("text") or "")
+                summary_line = str(fields_view["text"]).replace("\n", "；")
+                tail = "〔总结〕" + summary_line
+                room = max(120, 800 - len(tail) - 1)
+                if base_text:
+                    base_text = _trim_half_line(base_text[:room])
+                merged = ((base_text + "\n" if base_text else "") + tail)[:800]
+                view = {"text": merged, "mode": "view+fields" if base_text else "fields",
                         "lossy": True, "overflow": "",
+                        "sticky": (view.get("sticky") or ""),
                         "omitted": {"lines": max(0, len(lines) - fields_view.get("frames", 0))}}
     except Exception as exc:
         fields_view = {"parse": "failed", "reason": "字段摘要出错：%r" % (exc,)}
     # B3：解析失败 -> 按阈值**自动**出问包（"一有懵就扔给 AI"）
+    if view.get("text"):
+        view["text"] = _trim_half_line(view["text"])
     if str(fields_view.get("parse")) == "failed":
         try:
             from . import autoask
