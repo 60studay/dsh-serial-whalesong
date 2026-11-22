@@ -99,3 +99,56 @@ def aggregate(series, mix, window_ms=GROUP_WINDOW_MS):
                                                    "ratio": "/"}.get(op, ","), channels[1])
                           if len(channels) == 2 else "+".join(channels))
     return {"op": op, "channels": channels, "label": label, "n": len(rows), "rows": rows}
+
+
+# ── N10 后半：算子接入（按 type 限定）──────────────────
+OPS_BY_TYPE = {
+    "state": ("last", "eq", "changed"),
+    "flags": ("last", "bits", "bit", "changed"),
+    "error_code": ("last", "eq", "changed"),
+}
+NUMERIC_EXTRAS = ("duty", "freq", "frame_loss_rate", "jitter", "debounce", "fixed")
+
+
+def allowed_ops(type_name):
+    """这个 type 允许哪些算子（数值型才有 duty/freq/jitter 这些）。"""
+    name = str(type_name or "raw")
+    if name in OPS_BY_TYPE:
+        return list(OPS_BY_TYPE[name])
+    return ["last", "min", "max", "mean", "delta", "rate"] + list(NUMERIC_EXTRAS)
+
+
+def _error_op(type_name, op):
+    raise _error("type=%s 不支持 %s()（可用：%s）"
+                 % (type_name, op, " / ".join(allowed_ops(type_name))))
+
+
+def compute(series, op, type_name="raw", detail="verdict", threshold=0.5,
+            expected=None, stable=3, scale=1.0):
+    """按 type 限定跑一个算子；默认 detail=verdict 时**不返回算子结果**。"""
+    name = str(type_name or "raw")
+    if op not in allowed_ops(name):
+        _error_op(name, op)
+    if str(detail or "verdict") != "full":
+        return {"skipped": True, "reason": "detail=verdict 不算算子（要 full 或显式 calc）"}
+
+    from . import ops
+
+    values, stamps = [], []
+    for channel, rows in (series or {}).items():
+        for ts, value in rows:
+            values.append(value)
+            stamps.append(ts)
+    if op == "duty":
+        return {"op": op, "value": ops.duty(values, threshold)}
+    if op == "freq":
+        return {"op": op, "value": ops.freq(stamps)}
+    if op == "frame_loss_rate":
+        return {"op": op, "value": ops.frame_loss_rate(expected or len(values), len(values))}
+    if op == "jitter":
+        return {"op": op, "value": ops.jitter(values)}
+    if op == "debounce":
+        return {"op": op, "value": ops.debounce(values, stable)}
+    if op == "fixed":
+        return {"op": op, "value": [ops.fixed(value, scale) for value in values[:20]]}
+    return {"op": op, "value": None, "note": "这个算子由 typerender 处理"}
