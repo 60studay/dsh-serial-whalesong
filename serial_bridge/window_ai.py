@@ -59,7 +59,7 @@ def _cell(data, key):
     cell = data.get(key) or {}
     cell.setdefault("t", WIN_DEFAULT)
     cell.setdefault("k", K_MIN)
-    cell.setdefault("direction", 0)         # 1=放大 / -1=缩小 / 0=不动
+    cell["direction"] = int(cell.get("direction") or 0)   # 1=放大 / -1=缩小 / 0=不动
     cell.setdefault("in_a_row", 0)          # 连续 in 的次数
     cell.setdefault("since_probe", 0)       # 离上次探针的读数次数
     cell.setdefault("n", 0)
@@ -174,7 +174,7 @@ def record(paths, scene="", channel="", model="default", lines=0, chars=0,
             elif direction == want:
                 k = min(K_MAX, k * 1.5)          # 连续同向 -> 变大步
             t = prev_t * math.exp(want * k)
-            cell["direction"] = want
+            cell["direction"] = int(want)
             cell["in_a_row"] = 0
             cell["since_probe"] = int(cell["since_probe"]) + 1
             note = "%s（k=%.2f）" % ("放大" if want > 0 else "缩小", k)
@@ -186,8 +186,13 @@ def record(paths, scene="", channel="", model="default", lines=0, chars=0,
     data[key] = cell
     _save(paths, data)
 
+    moved = 0
+    if t > prev_t + 1e-9:
+        moved = 1
+    elif t < prev_t - 1e-9:
+        moved = -1
     row = {"window_s": round(t, 2), "k": round(k, 3),
-           "direction": 1 if t > prev_t else (-1 if t < prev_t else 0),
+           "direction": int(moved),
            "lines": int(lines or 0), "chars": int(chars or 0),
            "truncated": bool(truncated), "scene": scene, "channel": channel,
            "model": model, "state": state, "probe": bool(probe)}

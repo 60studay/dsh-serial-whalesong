@@ -62,7 +62,7 @@ def _paths():
     common_path = os.path.join(BASE, "config.json")
     common = read_json(common_path, {}) or {}
     # 20:30：协议根可以是**多个**目录（用 ; 分隔）：
-    #   protocols/ + _dev/protocols（本地私有场景，不进 npm 包）
+    #   protocols/ + 本地私有协议目录（不进 npm 包）
     # 顺序 = 优先顺序：前面的根里同名场景优先。
     _primary_root = (os.environ.get("SERIAL_BRIDGE_PROTO_DIR")
                      or common.get("protocol_root")

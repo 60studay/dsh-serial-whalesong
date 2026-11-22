@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """F3 知识检索 `kb_search`：在本仓的中文文档里找一句话。
 
-为什么需要：这个项目的知识全散在 `_需求文档/`、`_内务/`、各场景 `protocol.md` 里，
+为什么需要：这个项目的知识全散在 设计文档、团队记录、各场景 `protocol.md` 里，
 每次重新读一遍既贵又慢。这里做一个**只读**的本地检索：给关键词，回"哪几个文件、
 哪几行"，我再决定读哪一段。
 
@@ -27,11 +27,10 @@ def _roots(repo_root):
     """
     parent = os.path.dirname(os.path.normpath(repo_root))
     candidates = []
+    # 默认扫 docs/ 与 protocols/（存在才扫）；调用方可用 kb_dirs 覆盖
     for base in (repo_root, parent):
-        candidates += [os.path.join(base, "_内务"),
-                       os.path.join(base, "_需求文档"),
-                       os.path.join(base, "protocols"),
-                       os.path.join(base, "_dev", "protocols")]
+        for name in ("docs", "protocols"):
+            candidates.append(os.path.join(base, name))
     candidates.append(repo_root)
     out = []
     for path in candidates:

@@ -102,7 +102,7 @@ class Scene(object):
 
 
 def _as_roots(protocol_root):
-    """协议根可以是**一个目录**，也可以是目录列表（20:30 多根：protocols + _dev/protocols）。"""
+    """协议根可以是**一个目录**，也可以是目录列表（20:30 多根：protocols + 本地私有协议目录）。"""
     if isinstance(protocol_root, (list, tuple)):
         return [str(r) for r in protocol_root if str(r or "").strip()]
     text = str(protocol_root or "")

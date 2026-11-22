@@ -189,7 +189,7 @@ def refresh_scene_map(runtime_root, paths):
         return {"updated": 0}
     updated = 0
     mapping = {}
-    # 20:30：协议根可能是多个（protocols + _dev/protocols），**逐个遍历**
+    # 20:30：协议根可能是多个（protocols + 本地私有协议目录），**逐个遍历**
     roots = [r for r in str(protocol_root or "").split(";") if r.strip()]
     names = []
     for base in roots:

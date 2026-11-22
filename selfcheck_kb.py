@@ -25,7 +25,7 @@ def write(path, text):
 def main():
     root = tempfile.mkdtemp(prefix="kb-")
     try:
-        write(os.path.join(root, "_内务", "规则.md"),
+        write(os.path.join(root, "docs", "规则.md"),
               "# 预算规则\n\n每批最多 3 条待办。\n交付时要点编号。\n")
         write(os.path.join(root, "protocols", "甲板", "protocol.md"),
               "# 甲板\n\n## 指令\n\n| 命令 | 说明 |\n|---|---|\n| A | 前进 |\n")
@@ -34,7 +34,7 @@ def main():
 
         hits = kb.search(root, "预算规则", limit=5)
         files = [h["file"] for h in hits]
-        check("① 命中标题行", any("_内务" in f for f in files), files)
+        check("① 命中标题行", any("docs" in f for f in files), files)
         check("② 标题行排前面", hits and hits[0]["text"].startswith("#"), hits[:1])
         check("③ 跳过 logs/", not any("logs" in f for f in files), files)
         check("④ 跳过 node_modules/", not any("node_modules" in f for f in files), files)
