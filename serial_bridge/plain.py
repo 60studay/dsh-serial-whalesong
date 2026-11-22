@@ -87,6 +87,20 @@ def _uniform(stamps):
     return all(abs(gap - median) <= median * INTERVAL_TOL for gap in gaps)
 
 
+POLL_LINE = re.compile(r"^E(\d+)\s+raw=(-?\d+)\s+total=(-?\d+)\s+spd=(-?\d+)")
+
+
+def _poll_rows(lines):
+    """N2：把补采行抽成 [{ch, raw, total, spd}]（extra_polls.parse 已声明这四个字段）。"""
+    rows = []
+    for line in lines or []:
+        hit = POLL_LINE.match(str(line).strip())
+        if hit:
+            rows.append({"ch": int(hit.group(1)), "raw": hit.group(2),
+                         "total": hit.group(3), "spd": hit.group(4)})
+    return rows
+
+
 def _condense(items, room, profile, has_scene):
     """超长时的压缩版：每组保留首末，中间写成〔省略 N 行（区间）：走势〕。"""
     grouped = {}
@@ -120,9 +134,11 @@ def _condense(items, room, profile, has_scene):
             values = [cols[col] if len(cols) > col else "" for cols in cols_list]
             label = names.get(col + 1, ("第 %d 个数" % (col + 1), ""))[0]
             trends.append("%s %s" % (label, _trend(values)))
-        out.append("〔省略 %d 行（%s~%s）：%s〕"
-                   % (len(middle), _ts(middle[0][0]), _ts(middle[-1][0]),
-                      "；".join(trends) or "该段无变化"))
+        span = "%s~%s" % (_ts(middle[0][0]), _ts(middle[-1][0]))
+        if _ts(middle[0][0]) == _ts(middle[-1][0]):      # N3：同一时刻不写区间
+            span = "本帧内"
+        out.append("〔省略 %d 行（%s）：%s〕"
+                   % (len(middle), span, "；".join(trends) or "该段无变化"))
         for ts, line in rows[-2:]:
             out.append(("【原始】%s  " % _ts(ts) if ts else "【原始】") + line)
     return out
@@ -199,6 +215,23 @@ def render(rows, profile=None, has_scene=True, max_chars=800):
                                             ("（%s）" % unit) if unit else ""))
             if trend != "不变":
                 changed.append("%s %s %s" % (tag, label, trend))
+    polls = _poll_rows([line for _ts, line in items])
+    if polls:
+        by_ch = {}
+        for row in polls:
+            by_ch.setdefault(row["ch"], []).append(row)
+        poll_notes = []
+        for ch in sorted(by_ch):
+            rows = by_ch[ch]
+            totals = [row["total"] for row in rows]
+            speeds = [row["spd"] for row in rows]
+            poll_notes.append("CH%d total %s%s" % (
+                ch, totals[-1],
+                "" if _trend(totals) == "不变" else "（%s）" % _trend(totals)))
+            if speeds:
+                poll_notes.append("CH%d spd %s" % (ch, speeds[-1]))
+        out.append("〔补采〕" + "；".join(poll_notes[:8]))
+
     if notes:
         out.append("〔总结〕" + "；".join(notes[:4]))
     if need_type:

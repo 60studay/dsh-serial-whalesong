@@ -132,6 +132,19 @@ def check(paths, scene):
                                   % (index - 1),
                            "fix_file": "protocols/%s/config.json" % name})
 
+    # N4：命令覆盖度（外部 AI 改了权威指令表、却没同步场景文档）
+    if protocol:
+        if not (re.search(r"\bF0\b", protocol) or re.search(r"\bF1\b", protocol)):
+            issues.append({"id": "no-cmd-switch", "problem": "场景文档里没有 F0/F1 开关命令",
+                           "impact": "看不出周期帧怎么开/关（v0.9 的 $P/$M 默认关）",
+                           "fix": "把 F0/F1 两组命令补进 protocol.md（可与权威指令表对照）",
+                           "fix_file": "protocols/%s/protocol.md" % name})
+        if not re.search(r"错误|ERR|NAK|FAIL", protocol):
+            issues.append({"id": "no-cmd-error", "problem": "场景文档里没有错误回包表",
+                           "impact": "出错时看不出设备回了什么、AI 只能瞎猜",
+                           "fix": "补一段错误回包表（错误码/含义/怎么恢复）",
+                           "fix_file": "protocols/%s/protocol.md" % name})
+
     if protocol and not re.search(r"死区|低速|raw|total", protocol):
         issues.append({"id": "doc-thin", "problem": "protocol.md 没写关键约定",
                        "impact": "低速死区、raw/total 关系这类坑要现猜",

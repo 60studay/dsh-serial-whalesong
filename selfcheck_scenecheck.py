@@ -55,6 +55,13 @@ def main():
         got2 = scenecheck.check(paths, "zz")
         check("③ 补采成功率低要报", any(item["id"] == "polls-rate" for item in got2["issues"]),
               [item["id"] for item in got2["issues"]])
+        # ④ N4：协议里没有 F0/F1 与错误回包表
+        with io.open(os.path.join(scene, "protocol.md"), "w", encoding="utf-8") as handle:
+            handle.write("E1 raw=… total=… spd=…\n四路计数\n")
+        got3 = scenecheck.check(paths, "zz")
+        ids3 = {item["id"] for item in got3["issues"]}
+        check("④ N4 缺 F0/F1 要报", "no-cmd-switch" in ids3, sorted(ids3))
+        check("④ N4 缺错误回包表要报", "no-cmd-error" in ids3, sorted(ids3))
     finally:
         shutil.rmtree(root, ignore_errors=True)
 
