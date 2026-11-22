@@ -41,7 +41,11 @@ SECTIONS = (
 
 def help_text(runtime_root="", paths=None):
     """生成速查正文（1~2K 字符，超了截断并给 -v 提示）。"""
-    lines = ["〔鲸歌速查〕常用能力（要细节用 serial_kb_search 或 --help）"]
+    lines = ["〔鲸歌速查〕常用能力（要细节用 serial_kb_search 或 --help）",
+             "## 第一次用（三步）",
+             "- 1) 插上设备，发一条命令看有没有回包",
+             "- 2) 告诉我这台设备的指令集/上报帧格式，我建场景（scene-create）",
+             "- 3) 跑 scene-check 看还缺什么（字段名/类型/单位/状态帧/确认句）"]
     for title, items in SECTIONS:
         lines.append("## " + title)
         for name, usage in items:

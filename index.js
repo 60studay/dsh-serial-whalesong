@@ -40,6 +40,7 @@ import { register as registerLiveTools } from './tools/live.js';
 import { register as registerSeqTools } from './tools/seq.js';
 import { register as registerDiffTools } from './tools/diff.js';
 import { register as registerHelpTools } from './tools/help.js';
+import { register as registerSceneCheckTools } from './tools/scenecheck.js';
 
 const execFileAsync = promisify(execFile);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -525,6 +526,7 @@ registerSceneTools(toolCtx);
   registerSeqTools(toolCtx);
   registerDiffTools(toolCtx);
   registerHelpTools(toolCtx);
+  registerSceneCheckTools(toolCtx);
 
   // 设置页那一个开关的后端入口（没有 webServer 的宿主里自动跳过）。
   registerPrefsApi(ctx, { runCli });

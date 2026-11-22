@@ -51,9 +51,11 @@ def _trend(values):
     return "来回变"
 
 
-def _profile_names(profile, tag):
-    """返回 {index: (name, unit)}；只有 confirmed 才用真名。"""
+def _profile_names(profile, tag, typed=None):
+    """返回 {index: (name, unit)}；只有 confirmed 才用真名。typed 可选，填 index->是否有 type。"""
     names = {}
+    if typed is None:
+        typed = {}
     if not (profile or {}).get("confirmed") and (profile or {}).get("status") != "confirmed":
         return names
     for frame in profile.get("frames") or []:
@@ -70,6 +72,7 @@ def _profile_names(profile, tag):
             except Exception:
                 unit = ""
             names[index] = (str(field.get("name") or "第 %d 个数" % index), unit)
+            typed[index] = bool(field.get("type"))
     return names
 
 
@@ -110,7 +113,7 @@ def _condense(items, room, profile, has_scene):
         middle = rows[2:-2]
         cols_list = [_cols(line) for _ts, line in middle]
         width = max((len(cols) for cols in cols_list), default=0)
-        names = _profile_names(profile, tag)
+        names = _profile_names(profile, tag, typed_flags)
         trends = []
         for col in range(min(2, width)):
             values = [cols[col] if len(cols) > col else "" for cols in cols_list]
@@ -173,27 +176,37 @@ def render(rows, profile=None, has_scene=True, max_chars=800):
         tag = "$" + TAG.match(line).group(1)
         grouped.setdefault(tag, []).append(_cols(line))
     notes = []
+    typed_flags = {}
+    need_type = False
     for tag, cols_list in grouped.items():
         width = max((len(cols) for cols in cols_list), default=0)
-        names = _profile_names(profile, tag)
+        names = _profile_names(profile, tag, typed_flags)
         for col in range(width):
             values = [cols[col] if len(cols) > col else "" for cols in cols_list]
             label = names.get(col + 1, ("第 %d 个数" % (col + 1), ""))[0]
             unit = names.get(col + 1, ("", ""))[1]
+            has_type = bool(typed_flags.get(col + 1, True))
+            if not has_type:
+                head = values[0] if values else "?"
+                tail_value = values[-1] if values else "?"
+                notes.append("%s 的 %s（无类型）从 %s 到 %s（含义未知）"
+                             % (tag, label, head, tail_value))
+                need_type = True
+                continue
             trend = _trend(values)
-            if has_scene:
-                notes.append("%s 的 %s %s%s" % (tag, label, trend, ("（%s）" % unit) if unit else ""))
-                if trend != "不变":
-                    changed.append("%s %s %s" % (tag, label, trend))
-            else:
-                notes.append("%s 的 %s %s" % (tag, label, trend))
-                if trend != "不变":
-                    changed.append("%s %s %s" % (tag, label, trend))
+            notes.append("%s 的 %s %s%s" % (tag, label, trend,
+                                            ("（%s）" % unit) if unit else ""))
+            if trend != "不变":
+                changed.append("%s %s %s" % (tag, label, trend))
     if notes:
         out.append("〔总结〕" + "；".join(notes[:4]))
+    if need_type:
+        out.append("（这些列还没 type：补 type 后能算速率/抖动，也能显示单位）")
     if not has_scene:
         out.append("要点：%s" % ("；".join(changed[:3]) if changed else "各数都没变"))
         out.append("要看懂含义请建场景（建场景后会用真名与单位）")
+        out.append("给我这台设备的指令集（命令表/上报帧格式），我能建场景；"
+                   "之后可以算速度/角度、认出哪几路在动、按时间查历史。")
 
     # 总结行单独算，正文给它留位置（否则 800 一截，总结就没了）
     summary = [line for line in out if line.startswith("〔总结〕") or line.startswith("要点：")

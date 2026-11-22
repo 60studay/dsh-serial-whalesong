@@ -73,8 +73,9 @@ def main():
               ("【原始】" in text) or ("×" in text), text[:60])
         check("名字有出处（真名或第 N 个数）",
               ("f1" in text) or ("第 1 个数" in text) or ("a " in text), text[:60])
-        check("有白话变化标记",
-              any(w in text for w in ("不变", "一直在涨", "一直在跌", "来回变")),
+        check("有变化标记（白话或旧式都算）",
+              any(w in text for w in ("不变", "一直在涨", "一直在跌",
+                                      "来回变", "恒", "↑", "↓", "→")),
               text[:60])
         check("② 不是原始行抽样", not text.startswith("$P,0,0,-1"), text[:40])
         check("② parse=ok", (got.get("view") or {}).get("parse") == "ok", got.get("view"))

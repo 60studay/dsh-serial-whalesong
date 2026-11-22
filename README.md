@@ -1,3 +1,9 @@
+> **第一次用（三步）**
+> 1. 插上设备，发一条命令确认有回包；
+> 2. 把设备的指令集/上报帧格式告诉我，我建场景（scene-create）；
+> 3. 跑 `scene-check` 看还缺什么（字段名/类型/单位/状态帧/确认句）。
+> 场景建好之后，才能算速度/角度、认出哪几路在动、按时间查历史。
+
 # 鲸歌 · dsh-whalesong
 
 > **English**: a serial-port plugin for **DeepSeek Harness (DSH)** — 11 tools + a web UI where
