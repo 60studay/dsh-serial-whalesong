@@ -256,8 +256,10 @@ def _to_processed(payload, paths, scene):
             _profile = _profile_mod.load_active(_dir) if _dir else None
         except Exception:
             _profile = None
-        _plain_out = _plain.render([r["raw"] for r in rows],
-                                   profile=_profile, has_scene=bool(scene))
+        _plain_out = _plain.render(
+            [(stamps[i] if i < len(stamps) else 0, rows[i].get("raw") or "")
+             for i in range(len(rows))],
+            profile=_profile, has_scene=bool(scene))
         if _plain_out.get("text"):
             view = {"text": _plain_out["text"], "mode": "plain",
                     "lossy": True, "overflow": "", "omitted": {}}

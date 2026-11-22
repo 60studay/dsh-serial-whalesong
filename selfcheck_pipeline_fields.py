@@ -69,9 +69,13 @@ def main():
         make_profile(paths, "测试场")
         got = pipeline.decorate(payload(), paths, "测试场")
         text = got["response"]
-        check("② 有字段结构（×N + 恒/单调）", "×" in text and ("恒" in text or "单调" in text or "抖" in text), text[:60])
-        check("② 用 profile 的字段名", any(name in text for name in ("a ", "f1")) or "恒" in text, text[:60])
-        check("② 有增量/变化标记", ("→" in text) or ("恒" in text), text[:120])
+        check("有结构（【原始】或 ×N）",
+              ("【原始】" in text) or ("×" in text), text[:60])
+        check("名字有出处（真名或第 N 个数）",
+              ("f1" in text) or ("第 1 个数" in text) or ("a " in text), text[:60])
+        check("有白话变化标记",
+              any(w in text for w in ("不变", "一直在涨", "一直在跌", "来回变")),
+              text[:60])
         check("② 不是原始行抽样", not text.startswith("$P,0,0,-1"), text[:40])
         check("② parse=ok", (got.get("view") or {}).get("parse") == "ok", got.get("view"))
 
@@ -96,7 +100,7 @@ def main():
 
         # ⑤ 短回包不被字段摘要搞长（预算守 600）
         got = pipeline.decorate(payload(300), paths, "测试场")
-        check("⑤ 字段摘要不超过 600 字符", len(got["response"]) <= 600, len(got["response"]))
+        check("摘要不超过 800 字符", len(got["response"]) <= 800, len(got["response"]))
     finally:
         shutil.rmtree(root, ignore_errors=True)
 

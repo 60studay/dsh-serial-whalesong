@@ -1,28 +1,37 @@
 # -*- coding: utf-8 -*-
-"""D1~D4：呈现层白话化 + 名字标出处 + 无场景备案。
+"""D1~D4 呈现层（v2）：真实行优先 + 连续且间隔均匀才去重 + 非帧行原样 + 名字带出处。
 
-一个入口 render(lines, profile, has_scene)：
-  · 有确认 profile -> 真名 + 单位
-  · 有 draft 但未确认 -> "第 N 个数"
-  · 无场景 -> 第一行"（无场景）"，用"行首(猜测)=$P ｜ 第 N 个数"，并列"哪几位在变、变几次"，
-    末尾提示"要看懂含义请建场景"
-术语一律白话：不变 / 一直在涨 / 一直在跌 / 来回变（不用 恒 / 单调 / 抖）
+规则（对面 05:50 的 7 条）：
+  1) 先给真实行（带时间）；连续相同**且间隔均匀**才压成 ×N
+  2) 不连续的相同行各自保留
+  3) 有 confirmed profile -> 用 profile 的名字；draft -> "第 N 个数"；无场景 -> "行首(猜测)"
+  4) 非帧行（OK/ERR/STATE/CH…）原样保留，不进"第 N 个数"
+  5) 术语白话：不变 / 一直在涨 / 一直在跌 / 来回变（不出现 恒/单调/抖）
 """
 import re
+import time
 
-TERM = (("恒", "不变"), ("单调", "一直在变"), ("抖", "来回变"))
 TAG = re.compile(r"^\$([A-Za-z][A-Za-z0-9]{0,7})[,;\t ]")
+INTERVAL_TOL = 0.05
+TERM_MAP = (("恒", "不变"), ("单调", "一直在变"), ("抖", "来回变"))
 
 
-def plain_terms(text):
+def _plain(text):
     out = str(text or "")
-    for old, fresh in TERM:
-        out = out.replace(old, fresh)
+    for old, new in TERM_MAP:
+        out = out.replace(old, new)
     return out
 
 
+def _ts(ms):
+    if not ms:
+        return ""
+    return time.strftime("%H:%M:%S", time.localtime(float(ms) / 1000.0)) + (
+        ".%d" % int((float(ms) / 1000.0 % 1) * 10))
+
+
 def _cols(line):
-    parts = [part.strip() for part in re.split(r"[,;\s]+", line.strip()) if part.strip()]
+    parts = [part.strip() for part in re.split(r"[,;\s]+", str(line).strip()) if part.strip()]
     return parts[1:] if parts else []
 
 
@@ -33,84 +42,130 @@ def _trend(values):
             nums.append(float(value))
         except (TypeError, ValueError):
             return "来回变"
-    if not nums:
+    if not nums or max(nums) == min(nums):
         return "不变"
-    if max(nums) == min(nums):
-        return "不变"
-    up = all(nums[i] <= nums[i + 1] for i in range(len(nums) - 1))
-    down = all(nums[i] >= nums[i + 1] for i in range(len(nums) - 1))
-    if up:
+    if all(nums[i] <= nums[i + 1] for i in range(len(nums) - 1)):
         return "一直在涨"
-    if down:
+    if all(nums[i] >= nums[i + 1] for i in range(len(nums) - 1)):
         return "一直在跌"
     return "来回变"
 
 
-def _name_for(index, profile, tag):
-    """返回 (名字, 单位)。profile 已确认才用真名。"""
-    if not profile:
-        return "第 %d 个数" % index, ""
+def _profile_names(profile, tag):
+    """返回 {index: (name, unit)}；只有 confirmed 才用真名。"""
+    names = {}
+    if not (profile or {}).get("confirmed") and (profile or {}).get("status") != "confirmed":
+        return names
     for frame in profile.get("frames") or []:
         if "$" + str((frame.get("match") or {}).get("tag") or "").lstrip("$") != tag:
             continue
         for field in frame.get("fields") or []:
-            if int(field.get("index") or 0) == index:
-                name = str(field.get("name") or "第 %d 个数" % index)
-                if name.startswith("f") and name[1:].isdigit():
-                    return "第 %d 个数" % index, ""
+            index = int(field.get("index") or 0)
+            if not index:
+                continue
+            unit = ""
+            try:
+                from . import typerender
+                unit = typerender.UNITS.get(str(field.get("type") or ""), ("", 0))[0]
+            except Exception:
                 unit = ""
-                try:
-                    from . import typerender
-                    unit = typerender.UNITS.get(str(field.get("type") or ""), ("", 0))[0]
-                except Exception:
-                    unit = ""
-                return name, unit
-    return "第 %d 个数" % index, ""
+            names[index] = (str(field.get("name") or "第 %d 个数" % index), unit)
+    return names
 
 
-def render(lines, profile=None, has_scene=True, max_chars=800):
-    """把若干行为渲染成一段给人/AI 看的文本（<=800，末行完整）。"""
-    rows = [str(line).strip() for line in lines or [] if str(line).strip()]
-    if not rows:
+def _uniform(stamps):
+    if len(stamps) < 2:
+        return False
+    gaps = [stamps[i + 1] - stamps[i] for i in range(len(stamps) - 1)]
+    gaps = [gap for gap in gaps if gap > 0]
+    if len(gaps) < 1:
+        return False
+    median = sorted(gaps)[len(gaps) // 2]
+    return all(abs(gap - median) <= median * INTERVAL_TOL for gap in gaps)
+
+
+def render(rows, profile=None, has_scene=True, max_chars=800):
+    """rows: [(ts_ms, line)] 或 [line]；返回 {text, changed, omitted, overflow}。"""
+    items = []
+    for row in rows or []:
+        if isinstance(row, (list, tuple)) and len(row) == 2:
+            items.append((int(row[0] or 0), str(row[1]).strip()))
+        else:
+            items.append((0, str(row).strip()))
+    items = [(ts, line) for ts, line in items if line]
+    if not items:
         return {"text": "", "changed": [], "omitted": {}, "overflow": ""}
-
-    grouped = {}
-    for line in rows:
-        hit = TAG.match(line)
-        tag = "$" + hit.group(1) if hit else "（非帧行）"
-        grouped.setdefault(tag, []).append(line)
 
     out = []
     if not has_scene:
         out.append("（无场景）")
-    changed = []
-    for tag, group in grouped.items():
-        cols_list = [_cols(line) for line in group]
-        width = max((len(cols) for cols in cols_list), default=0)
-        parts = []
-        for index in range(1, width + 1):
-            values = [cols[index - 1] if len(cols) >= index else "" for cols in cols_list]
-            name, unit = _name_for(index, profile, tag)
-            trend = _trend(values)
-            if trend != "不变" or (values and values[0]):
-                parts.append("%s %s%s" % (name, values[0] if values else "", unit))
-                if trend != "不变":
-                    changed.append("%s 的 %s %s（变 %d 次）"
-                                   % (tag, name, trend, sum(
-                                       1 for i in range(1, len(values))
-                                       if values[i] != values[i - 1])))
-        if not has_scene:
-            out.append("行首(猜测)=%s ×%d ｜ %s" % (tag, len(group), " ｜ ".join(parts)))
-        else:
-            out.append("%s ×%d ｜ %s" % (tag, len(group), " ｜ ".join(parts)))
 
+    changed = []
+    index = 0
+    while index < len(items):
+        ts, line = items[index]
+        run = 1
+        while (index + run < len(items) and items[index + run][1] == line):
+            run += 1
+        stamps = [items[index + i][0] for i in range(run)]
+        tag_match = TAG.match(line)
+        if run >= 3 and _uniform(stamps):
+            gaps = [stamps[i + 1] - stamps[i] for i in range(len(stamps) - 1)]
+            median = sorted([gap for gap in gaps if gap > 0])[0] if gaps else 0
+            if tag_match:
+                out.append("【重复】%s ×%d（%s~%s，间隔 %dms±%d，已验证全等）"
+                           % (line, run, _ts(stamps[0]), _ts(stamps[-1]),
+                              int(median), int(median * INTERVAL_TOL)))
+            else:
+                out.append("【重复】%s ×%d（%s~%s）" % (line, run, _ts(stamps[0]), _ts(stamps[-1])))
+        else:
+            for i in range(run):
+                item_ts, item_line = items[index + i]
+                head = "【原始】%s  " % _ts(item_ts) if item_ts else "【原始】"
+                out.append(head + item_line)
+        index += run
+
+    # 〔总结〕：非帧行 + 每列走势（白话）
+    grouped = {}
+    for _ts_value, line in items:
+        if not TAG.match(line):
+            continue
+        tag = "$" + TAG.match(line).group(1)
+        grouped.setdefault(tag, []).append(_cols(line))
+    notes = []
+    for tag, cols_list in grouped.items():
+        width = max((len(cols) for cols in cols_list), default=0)
+        names = _profile_names(profile, tag)
+        for col in range(width):
+            values = [cols[col] if len(cols) > col else "" for cols in cols_list]
+            label = names.get(col + 1, ("第 %d 个数" % (col + 1), ""))[0]
+            unit = names.get(col + 1, ("", ""))[1]
+            trend = _trend(values)
+            if has_scene:
+                notes.append("%s 的 %s %s%s" % (tag, label, trend, ("（%s）" % unit) if unit else ""))
+                if trend != "不变":
+                    changed.append("%s %s %s" % (tag, label, trend))
+            else:
+                notes.append("%s 的 %s %s" % (tag, label, trend))
+                if trend != "不变":
+                    changed.append("%s %s %s" % (tag, label, trend))
+    if notes:
+        out.append("〔总结〕" + "；".join(notes[:4]))
     if not has_scene:
         out.append("要点：%s" % ("；".join(changed[:3]) if changed else "各数都没变"))
         out.append("要看懂含义请建场景（建场景后会用真名与单位）")
 
-    text = plain_terms("\n".join(out))
+    # 总结行单独算，正文给它留位置（否则 800 一截，总结就没了）
+    summary = [line for line in out if line.startswith("〔总结〕") or line.startswith("要点：")
+               or line.startswith("要看懂含义")]
+    body = [line for line in out if line not in summary]
+    tail = "\n".join(summary)
+    room = max(120, max_chars - len(tail) - 1)
+    body_text = "\n".join(body)
+    if len(body_text) > room:
+        cut = body_text[:room].rfind("\n")
+        body_text = body_text[:cut] if cut > 0 else body_text[:room]
+    text = _plain((body_text + ("\n" if tail else "") + tail))
     if len(text) > max_chars:
         text = text[:max_chars]
-        cut = text.rfind("\n")
-        text = text[:cut] if cut > 0 else text
     return {"text": text, "changed": changed, "omitted": {}, "overflow": ""}
