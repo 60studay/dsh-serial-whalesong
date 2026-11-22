@@ -20,6 +20,21 @@ MIN_MS, MAX_MS, DEFAULT_MS = 100, 5000, 300
 _loop = {"thread": None, "stop": None}
 
 
+DEBOUNCE_S = 30.0
+
+
+def _log(paths, message):
+    """补采日志（排查"序列到底写没写"用）。"""
+    import time as _t
+    path = os.path.join(str((paths or {}).get("runtime_root") or "."), "state", "polls.log")
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with io.open(path, "a", encoding="utf-8", newline="\n") as handle:
+            handle.write("%s %s\n" % (_t.strftime("%H:%M:%S"), message))
+    except OSError:
+        pass
+
+
 def polls_of(cfg):
     """从场景配置里取 extra_polls（做范围夹紧 + 过滤非法项）。"""
     out = []
@@ -62,24 +77,39 @@ def parse_line(line, rule):
     return out or None
 
 
-def sample_once(cfg, device, poll, timeout_s=1.0):
+def sample_once(cfg, device, poll, timeout_s=1.0, detail=None, tries=3):
     """发一条补采命令、读回包、按配置解析。返回 [{line, fields}]。
 
-    走 serial_io.transact（和普通发送同一条路），拿不到口就返回 []。
+    设备在主动上报时，一次读取常常只拿到 $P/$M 遥测，E 的回包被错过；
+    所以最多重试 tries 次，每次收到的行都过一遍规则，命中即返回。
+    detail（dict，可选）会写清楚为什么没拿到：error=port_busy/timeout/empty/no-match
     """
     from . import io as serial_io
 
-    try:
-        result = serial_io.transact(cfg, device, poll["command"])
-    except Exception:
-        return []
-    text = result.get("rx_text") or result.get("response") or ""
-    rows = []
-    for line in str(text).splitlines():
-        fields = parse_line(line, poll.get("parse"))
-        if fields:
-            rows.append({"line": line, "fields": fields})
-    return rows
+    info = detail if detail is not None else {}
+    last_text = ""
+    for _attempt in range(max(1, int(tries))):
+        try:
+            result = serial_io.transact(cfg, device, poll["command"])
+        except Exception as exc:
+            info["error"] = type(exc).__name__
+            info["reply"] = str(exc)[:120]
+            continue
+        text = result.get("rx_text") or result.get("response") or ""
+        last_text = last_text or str(text).strip()[:120]
+        rows = []
+        for line in str(text).splitlines():
+            fields = parse_line(line, poll.get("parse"))
+            if fields:
+                rows.append({"line": line, "fields": fields})
+        if rows:
+            info["error"] = ""
+            info["reply"] = last_text
+            info["tries"] = _attempt + 1
+            return rows
+    info["error"] = "no-match" if last_text else "empty"
+    info["reply"] = last_text
+    return []
 
 
 def start(paths, cfg, device, scene=""):
@@ -100,10 +130,19 @@ def start(paths, cfg, device, scene=""):
             for poll in polls:
                 if event.is_set():
                     break
-                rows = sample_once(cfg, device, poll)
+                info = {}
+                rows = sample_once(cfg, device, poll, detail=info)
                 if not rows:
-                    _log(paths, "采样 0 行（设备静默或口被监听占着；命令 %s）"
-                         % poll["command"])
+                    msg = "采样 0 行（命令 %s，设备 %s，原因 %s：%s）" % (
+                        poll["command"], device, info.get("error") or "?",
+                        (info.get("reply") or "")[:60])
+                    _log(paths, msg)
+                    state = read_state(paths)
+                    write_state(paths, active=True, pid=os.getpid(), configured=True,
+                                device=device, scene=scene,
+                                every_ms=poll["every_ms"],
+                                last_ok_at=state.get("last_ok_at"),
+                                last_err=msg)
                 stats["rounds"] += 1
                 if rows:
                     stats["samples"] += len(rows)
@@ -118,6 +157,9 @@ def start(paths, cfg, device, scene=""):
                                 row["fields"].get("ch") or row["fields"].get("channel") or "",
                                 poll["command"], row["fields"], scene=scene)
                         written = series.append(paths, batch)
+                        write_state(paths, active=True, pid=os.getpid(), configured=True,
+                                    device=device, scene=scene, every_ms=poll["every_ms"],
+                                    last_ok_at=round(time.time(), 3), last_err="")
                         _log(paths, "series +%d（tag=%s ch=%s）"
                              % (written.get("written", 0), poll["command"],
                                 row["fields"].get("ch") or "?"))
@@ -138,6 +180,7 @@ def start(paths, cfg, device, scene=""):
     _log(paths, "补采启动：%d 条配置，间隔 %dms" % (len(polls), polls[0]["every_ms"]))
     write_state(paths, active=True, pid=os.getpid(), configured=True,
                 polls=len(polls), every_ms=polls[0]["every_ms"],
+                device=device, scene=scene,
                 started_at=round(time.time(), 3))
     return {"active": True, "polls": len(polls),
             "line": "补采中（%d 条，间隔 %dms）" % (len(polls), polls[0]["every_ms"])}
@@ -196,44 +239,43 @@ def status(paths=None):
     return {"active": False, "line": "未在补采"}
 
 
-def boot(paths, scene_name, device):
-    """页面启动时调用（一行）：按场景配置起补采；没配就是 no-op。"""
+def boot(paths, scene_name, device=""):
+    """页面启动时调用：按**场景当前配置**解析端口后起补采（不用缓存的口）。"""
     from .config import load_scene
     try:
         scene = load_scene(paths["common_config"], paths["protocol_root"], scene_name)
     except Exception:
         return {"active": False}
-    return start(paths, dict(scene.cfg or {}), device, scene=scene_name)
-
-
-DEBOUNCE_S = 30.0
-
-
-def _log(paths, message):
-    """补采日志（排查"序列到底写没写"用）。"""
-    import os as _os
-    import time as _t
-    path = _os.path.join(str((paths or {}).get("runtime_root") or "."), "state", "polls.log")
+    cfg = dict(scene.cfg or {})
+    resolved = ""
     try:
-        _os.makedirs(_os.path.dirname(path), exist_ok=True)
-        with io.open(path, "a", encoding="utf-8", newline="\n") as handle:
-            handle.write("%s %s\n" % (_t.strftime("%H:%M:%S"), message))
-    except OSError:
-        pass
+        from .ports import resolve_port
+        resolved = str(resolve_port(cfg).get("device") or "")
+    except Exception:
+        resolved = str(cfg.get("com") or "")
+    if device and resolved and device != resolved:
+        _log(paths, "端口不一致：缓存 %s / 场景解析 %s -> 用场景的" % (device, resolved))
+    elif device and not resolved:
+        resolved = device
+    result = start(paths, cfg, resolved, scene=scene_name)
+    write_state(paths, device=resolved, scene=scene_name,
+                active=bool(result.get("active")), configured=True,
+                polls=int(result.get("polls") or 0),
+                last_ok_at=read_state(paths).get("last_ok_at"),
+                last_err=read_state(paths).get("last_err"))
+    return result
 
 
 def try_once(paths, cfg, device, now=None):
     """L3：真的发一条补采（30 秒防抖；没有 extra_polls 返回 None）。"""
     import json as _json
-    import os as _os
-    import time as _t
 
     polls = polls_of(cfg)
     if not polls:
         return None
-    now = float(now if now is not None else _t.time())
+    now = float(now if now is not None else time.time())
     root = str((paths or {}).get("runtime_root") or ".")
-    marker = _os.path.join(root, "state", "poll-last.json")
+    marker = os.path.join(root, "state", "poll-last.json")
     try:
         with io.open(marker, encoding="utf-8") as handle:
             last = float((_json.load(handle) or {}).get("at") or 0)
@@ -243,9 +285,10 @@ def try_once(paths, cfg, device, now=None):
         return {"sent": False, "reason": "30 秒内刚补采过（%.0f 秒前）" % (now - last)}
     rows = sample_once(cfg, device, polls[0])
     try:
-        _os.makedirs(_os.path.dirname(marker), exist_ok=True)
+        os.makedirs(os.path.dirname(marker), exist_ok=True)
         with io.open(marker, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write(_json.dumps({"at": round(now, 3), "command": polls[0]["command"]}))
+            handle.write(_json.dumps({"at": round(now, 3),
+                                      "command": polls[0]["command"]}))
     except OSError:
         pass
     return {"sent": True, "command": polls[0]["command"], "rows": rows}
