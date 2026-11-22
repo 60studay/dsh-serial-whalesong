@@ -408,10 +408,13 @@ class PortMixin(object):
                 resp["baud_hint"] = hint
         except Exception:
             pass
-        try:
-            self.remember_baud(resp["port"], int(baud or resp.get("baud") or 0))
-        except Exception:
-            pass
+        # N8：只有"人手动指定了 baud"才记进 port-bauds.json；
+        # 自动解析/初始化不写，避免把错误值固化下来
+        if baud:
+            try:
+                self.remember_baud(resp["port"], int(baud))
+            except Exception:
+                pass
         return resp
         # 波特率提示（07:00 ③）：页面下拉框选了口但波特率还是场景值 -> 提示一句，
         # **不自动改**；给两个按钮让人选（也可能只是临时接了别的板子）。

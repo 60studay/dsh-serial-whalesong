@@ -635,8 +635,7 @@ var startedOnce = false;
     setInterval(pollChannel, 2000);
   }
 
-  // N6：先让界面活起来（不依赖网络），再各自补数据
-  tick(); startPolling();
+  // N6：两条链各自独立，互不拖累（tick 仍放在 countdown 之后，别提前）
   api('/status').then(function (data) {
     if (data && data.ok) { statusLoaded = true; renderStatus(data); }
   }).catch(function (error) { pushEvent('bad', '拿状态失败：' + errText(error)); });

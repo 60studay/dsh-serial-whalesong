@@ -119,8 +119,13 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
             # 单独标一个内部字段：resolve_port 见到它就**优先用这个口**，
             # 不被场景的 match=CH340 之类否决（人已经指名道姓了）
             cfg["_override_com"] = self.override_com
-        if self.override_baud:
+        # N8：场景配置的 baud 优先；override 只在场景没写 baud 时兜底，
+        # 并把"场景与上次手选不一致"记下来（页面可以提示一句）
+        scene_baud = int(cfg.get("baud") or 0)
+        if self.override_baud and not scene_baud:
             cfg["baud"] = self.override_baud
+        if self.override_baud and scene_baud and int(self.override_baud) != scene_baud:
+            cfg["_baud_conflict"] = {"scene": scene_baud, "override": int(self.override_baud)}
         return cfg
 
     def guard_action(self, action, minutes=5, via="", session=""):
