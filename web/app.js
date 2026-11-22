@@ -553,18 +553,6 @@ var startedOnce = false;
 
   $('sendBtn').addEventListener('click', send);
 
-  // 轻模式默认不主动读串口（保证不占口），需要时手动读一帧。
-  // 1.17 的尾巴：这里以前是 `/poll?force=1`（不带 since = 取走语义），
-  // 点一下就把攒着的帧抢走了，另一个标签/测试脚本再也看不到那几行。
-  // 现在和 tick 一样带游标读，force 只表示"额外真读一次串口"。
-  $('btnReadOnce').addEventListener('click', function () {
-    api('/poll?force=1&since=' + frameCursor).then(function (data) {
-      if (!data.ok) { pushEvent('bad', '读取失败：' + errText(data.error)); return; }
-      frames.applyPoll(data);
-      pushEvent('', '手动读取一帧（' + (data.bytes || 0) + ' 字节）');
-    });
-  });
-
   // 清空：回显 + 状态轨道 + 告警，一起清。
   // 用户测试时告警一直弹，"清空"只清回显等于没清（14:35 需求 3）。
   if ($('btnHistory')) {
