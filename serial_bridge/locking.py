@@ -151,7 +151,17 @@ def acquire(device, runtime_root=None, timeout_s=None, stale_s=None):
                 # 用 utf-8 读会 UnicodeDecodeError → 死锁判不出来（实测踩过）
                 with open(path, encoding="utf-8-sig") as handle:
                     payload_old = json.load(handle)
-                if not _pid_alive(payload_old.get("pid")):
+                # N11③-2：文件已经标了"已释放"（active=false / released_at）→ 不是占用
+                if payload_old.get("active") is False or payload_old.get("released_at"):
+                    os.remove(path)
+                    continue
+                old_pid = payload_old.get("pid")
+                # N11③-3：pid 是自己 -> 自己上一次的残留（异常退出没删干净）
+                if old_pid and int(old_pid) == os.getpid() and _lock_age(path) > 1.0:
+                    os.remove(path)
+                    continue
+                # N11③-4：pid 已经不在了 -> 死锁
+                if not _pid_alive(old_pid):
                     os.remove(path)
                     continue
             except Exception:

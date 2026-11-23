@@ -222,13 +222,24 @@ class PortRegistry(object):
                 payload = json.load(handle)
         except (OSError, ValueError):
             return None
-        if not isinstance(payload, dict) or not payload.get("active"):
+        if not isinstance(payload, dict):
+            return None
+        if not payload.get("active"):
+            # N11③：已释放的记录不该继续留在 locks 里（会让人以为还被占着）
+            try:
+                os.remove(path)
+            except OSError:
+                pass
             return None
         # 14:25 ②：pid 已死 = 没有占用者（不再让"陈旧记录"挡住发送）
         try:
             from .locking import _pid_alive
             if not _pid_alive(payload.get("pid")):
                 payload["alive"] = False
+                try:
+                    os.remove(path)          # N11③：死进程的 owner 文件不留着
+                except OSError:
+                    pass
                 return None
         except Exception:
             pass
