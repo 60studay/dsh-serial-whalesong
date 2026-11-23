@@ -359,6 +359,13 @@ def _encode_text(cfg, payload):
 
 
 def _transact_impl(cfg, device, payload, baud=None, raw_bytes=None):
+    """N11 补：发送期间写 send.busy 并请 listener 让口，任何退出路径都撤掉。"""
+    from . import send_marker
+    with send_marker.busy(cfg):
+        return _transact_inner(cfg, device, payload, baud, raw_bytes)
+
+
+def _transact_inner(cfg, device, payload, baud=None, raw_bytes=None):
     """发一条命令并读回显。
 
     raw_bytes 不为 None 时**原样发送这些字节**（十六进制模式、二进制协议），
@@ -382,12 +389,9 @@ def _transact_impl(cfg, device, payload, baud=None, raw_bytes=None):
     gap_ms = int(cfg.get("timeout_read_ms", 500))
     newline = decode_newline(cfg.get("newline"), "\\r\\n")
     # 总预算：首字节等待 + 静默窗口。
-    # ⚠️ 必须先判预算再读：早期版本把预算检查放在"读到空"的分支里，
-    # 一旦设备**持续刷数据**（实测：示例板 靶子连发 OK PONG），循环永远不检查 → 卡死 25s。
     total_budget_ms = first_byte_ms + gap_ms
 
     started = time.time()
-    # 丙：先看本进程有没有"保活着的同一个口"，有就直接用它（省一次开合）
     ser = _keep_take(cfg, device, baud)
     if ser is None:
         ser = _open_with_retry(cfg, device, baud, may_yield=True)
@@ -396,9 +400,6 @@ def _transact_impl(cfg, device, payload, baud=None, raw_bytes=None):
     try:
         ser.reset_input_buffer()
         if raw_bytes is not None:
-            # 原始字节模式：帧由调用方给全，**不自动补换行**。
-            # 二进制协议（Modbus 等）的帧长度是定死的，多补 2 字节会直接破坏帧；
-            # 需要 CRLF 就在 hex 里写明 "0D 0A"。
             ser.write(raw_bytes)
             _flush_tx(ser)
         else:
