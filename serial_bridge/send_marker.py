@@ -17,7 +17,6 @@ def _path(cfg):
 @contextlib.contextmanager
 def busy(cfg):
     marker = None
-    paused = False
     try:
         marker = _path(cfg)
         os.makedirs(os.path.dirname(marker), exist_ok=True)
@@ -26,20 +25,8 @@ def busy(cfg):
     except OSError:
         marker = None
     try:
-        from . import listener as _listener
-        paused = bool(_listener.request_pause(str((cfg or {}).get("runtime_root") or "."),
-                                              timeout=2.0))
-    except Exception:
-        paused = False
-    try:
         yield
     finally:
-        if paused:
-            try:
-                from . import listener as _listener2
-                _listener2.release_pause(str((cfg or {}).get("runtime_root") or "."))
-            except Exception:
-                pass
         if marker:
             try:
                 os.unlink(marker)
