@@ -24,20 +24,10 @@ from .locking import port_lock
 from .ports import resolve_port
 from .transport import create_transport
 
-# 单次收发最多收多少字节。防止"设备一直刷数据"把内存吃满，
-# 也给刷屏设备一个硬上限（实测 示例板 靶子会连发 OK PONG）。
 MAX_RX_BYTES = 256 * 1024
 
-# ── 轻模式保活口（20:5x 丙，测试方选的方案）──────────────────────────────
 #
-# 页面轻模式原来每条命令都 open/close 一次：连发 5 条就是 5 次开关。
-# 每次开 CH340 都会拉 DTR/RTS，板子可能被反复复位，首字节也更容易脏。
-# 这里给一个**进程内**的保活句柄：同一个口 + 同一个波特率在 keep 秒内复用同一个
-# Transport；只要不续命，看门狗到点就关（所以"3 秒内放开"是硬保证）。
 #
-# 为什么放在 io 这一层：页面手动发送、定时发送、规则处置**最后都走 transact**，
-# 加在最上面这层才能都吃到；放 web/serial 里就只能救一条路径。
-# 只在 cfg 里显式给了 `keep_port_s` 的调用方才开启（页面给的就是它）。
 _KEEP = {"ser": None, "device": "", "baud": 0, "until": 0.0, "thread": None}
 _keep_lock = threading.Lock()
 KEEP_DEFAULT_S = 3.0
@@ -306,25 +296,6 @@ def _read_window(ser, first_byte_ms, quiet_ms, total_budget_ms):
     return out
 
 
-def sibling_owner(cfg, device):
-    """N11：占用者是不是"本插件的另一个进程"（页面/另一个 CLI）。
-
-    返回 owner dict（含 pid/kind）或 None。判据：owner 文件是我们自己写的
-    （有 kind 字段），且 pid 不是本进程。
-    """
-    try:
-        from .registry import PortRegistry
-        result = PortRegistry(cfg).owner(device) or {}
-    except Exception:
-        return None
-    pid = result.get("pid")
-    if not pid or int(pid) == os.getpid():
-        return None
-    if not (result.get("kind") or result.get("reason")):
-        return None
-    return result
-
-
 def _open_with_retry(cfg, device, baud=None, attempts=3, gap_s=0.25,
                      may_yield=False):
     """打开连接，遇到"被占用"时短暂重试。
@@ -358,11 +329,10 @@ def _open_with_retry(cfg, device, baud=None, attempts=3, gap_s=0.25,
                 yielded = True
                 if _yield_session_once(cfg, device):
                     continue                 # 让开了就立刻再开一次，不睡
-            # 20:5x 丙：可能是**自家网页**在保活这个口（最多 3 秒）。
-            # 这种情况下不要报"外部程序占用"、也不要硬失败 —— 等它放开了再开。
             if may_yield and wait_kept_port(cfg, device):
                 continue
             # N11：占用者是本插件的另一个进程（页面/另一个 CLI）-> 请求让口，继续重试
+            from .registry import sibling_owner
             sibling = sibling_owner(cfg, device) if may_yield else None
             if sibling:
                 try:

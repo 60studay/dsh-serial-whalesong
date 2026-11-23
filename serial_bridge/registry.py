@@ -263,3 +263,21 @@ class PortRegistry(object):
 def for_cfg(cfg):
     """给一个 cfg 造注册表（调用方每次现造，便宜且无状态）。"""
     return PortRegistry(cfg)
+
+
+def sibling_owner(cfg, device):
+    """N11：占用者是不是"本插件的另一个进程"（页面/另一个 CLI）。
+
+    返回 owner dict（含 pid/kind）或 None。判据：owner 文件是我们自己写的
+    （有 kind 字段），且 pid 不是本进程；外部程序不会写这个文件。
+    """
+    try:
+        result = PortRegistry(cfg).owner(device) or {}
+    except Exception:
+        return None
+    pid = result.get("pid")
+    if not pid or int(pid) == os.getpid():
+        return None
+    if not (result.get("kind") or result.get("reason")):
+        return None
+    return result
