@@ -306,6 +306,25 @@ def _read_window(ser, first_byte_ms, quiet_ms, total_budget_ms):
     return out
 
 
+def sibling_owner(cfg, device):
+    """N11：占用者是不是"本插件的另一个进程"（页面/另一个 CLI）。
+
+    返回 owner dict（含 pid/kind）或 None。判据：owner 文件是我们自己写的
+    （有 kind 字段），且 pid 不是本进程。
+    """
+    try:
+        from .registry import PortRegistry
+        result = PortRegistry(cfg).owner(device) or {}
+    except Exception:
+        return None
+    pid = result.get("pid")
+    if not pid or int(pid) == os.getpid():
+        return None
+    if not (result.get("kind") or result.get("reason")):
+        return None
+    return result
+
+
 def _open_with_retry(cfg, device, baud=None, attempts=3, gap_s=0.25,
                      may_yield=False):
     """打开连接，遇到"被占用"时短暂重试。
@@ -342,6 +361,17 @@ def _open_with_retry(cfg, device, baud=None, attempts=3, gap_s=0.25,
             # 20:5x 丙：可能是**自家网页**在保活这个口（最多 3 秒）。
             # 这种情况下不要报"外部程序占用"、也不要硬失败 —— 等它放开了再开。
             if may_yield and wait_kept_port(cfg, device):
+                continue
+            # N11：占用者是本插件的另一个进程（页面/另一个 CLI）-> 请求让口，继续重试
+            sibling = sibling_owner(cfg, device) if may_yield else None
+            if sibling:
+                try:
+                    from . import listener as _listener
+                    root = str((cfg or {}).get("runtime_root") or ".")
+                    _listener.request_pause(root, timeout=2.0)
+                except Exception:
+                    pass
+                time.sleep(0.05)
                 continue
             if index < attempts - 1:
                 time.sleep(min(gap_s, max(0.0, (deadline - time.time())) if deadline else gap_s))

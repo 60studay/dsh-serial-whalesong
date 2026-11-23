@@ -253,7 +253,8 @@ def busy_report(device, runtime_root, holder=None, elapsed=0.0, extra_hints=None
         # 13:25：自家占的不能说成"外部程序"，否则用户会去关别人的程序
         who = "%s（pid %s）" % (_is_ours(pid, runtime_root), pid)
     elif pid and reason in ("other", ""):
-        who = "外部程序（pid %s）" % pid
+        # N11：owner 文件是我们自己写的（有 kind/pid），那它就是本插件的另一个进程
+        who = "同插件的另一个进程（pid %s）" % pid
     elif pid:
         who = "pid %s 的%s" % (pid, use)
     elif scene:
