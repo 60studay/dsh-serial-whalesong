@@ -231,6 +231,7 @@ def start(paths, cfg, device, scene=""):
                 stats["last_done"] = _done
                 try:
                     write_state(paths, avg_interval_ms=stats.get("avg_interval_ms"),
+                                configured_ms=int(poll["every_ms"]),
                                 samples_n=stats.get("samples_n"))
                 except Exception:
                     pass

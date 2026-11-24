@@ -131,6 +131,17 @@ def load_scene(common_path, protocol_root, name):
         )
     scene_cfg = read_json(os.path.join(scene_dir, "config.json"), {}) or {}
     merged = deep_merge(common, scene_cfg)
+    # N13：自动派生 match_regex —— 只配了 extra_polls[].parse.pattern 也能走"匹配行断流"
+    if not str(merged.get("match_regex") or "").strip():
+        for poll in merged.get("extra_polls") or []:
+            pattern = str((poll.get("parse") or {}).get("pattern") or "").strip()
+            if pattern:
+                merged["match_regex"] = pattern
+                merged.setdefault("line_quiet_ms",
+                                  int((poll.get("parse") or {}).get("line_quiet_ms") or 120))
+                merged.setdefault("match_timeout_ms",
+                                  int((poll.get("parse") or {}).get("match_timeout_ms") or 800))
+                break
     return Scene(safe, scene_dir, merged, common_path=common_path)
 
 

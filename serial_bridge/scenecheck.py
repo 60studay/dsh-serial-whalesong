@@ -115,6 +115,15 @@ def check(paths, scene):
                        "suggest": {"ack_pattern": pattern},
                        "fix_file": "protocols/%s/config.json" % name})
 
+    # N13：配了补采却没有匹配行规则 -> 每次都要等全局静默（慢约 8 倍）
+    if cfg.get("extra_polls") and not (cfg.get("match_regex") or any(
+            (poll.get("parse") or {}).get("pattern") for poll in cfg["extra_polls"])):
+        issues.append({"id": "no-match-regex",
+                       "problem": "补采没有匹配行规则（match_regex / parse.pattern）",
+                       "impact": "每次补采都会等全局静默（实测慢 8 倍左右）",
+                       "fix": "给 extra_polls[].parse 写 pattern（会自动派生 match_regex）",
+                       "fix_file": "protocols/%s/config.json" % name})
+
     if str(cfg.get("com") or "").strip():
         issues.append({"id": "hardcoded-com", "problem": "config 里 com 写死了（%s）"
                        % cfg.get("com"),
