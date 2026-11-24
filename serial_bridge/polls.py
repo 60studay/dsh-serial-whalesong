@@ -95,7 +95,7 @@ def parse_line(line, rule):
     return out or None
 
 
-def sample_once(cfg, device, poll, timeout_s=1.0, detail=None, tries=3):
+def sample_once(cfg, device, poll, timeout_s=1.0, detail=None, tries=0):
     """发一条补采命令、读回包、按配置解析。返回 [{line, fields}]。
 
     设备在主动上报时，一次读取常常只拿到 $P/$M 遥测，E 的回包被错过；
@@ -105,15 +105,21 @@ def sample_once(cfg, device, poll, timeout_s=1.0, detail=None, tries=3):
     from . import io as serial_io
 
     info = detail if detail is not None else {}
+    # N13：按匹配行收的时候，一次就够（重试会让节拍翻几倍）
+    if not tries:
+        tries = 1 if (poll.get("parse") or {}).get("pattern") else 3
     last_text = ""
     for _attempt in range(max(1, int(tries))):
         try:
-            # N13：补采读取用更短的等待（设备回得快），否则一次采样就要 2 秒
+            # N13：只按"匹配行断流"收（不写死通道数）；遥测行不影响判断
             _fast = dict(cfg)
-            _fast.setdefault("wait_first_byte_ms", 400)
-            _fast.setdefault("quiet_ms", 120)
-            _fast["wait_first_byte_ms"] = min(int(_fast.get("wait_first_byte_ms") or 400), 500)
+            _fast["wait_first_byte_ms"] = min(int(_fast.get("wait_first_byte_ms") or 500), 500)
             _fast["quiet_ms"] = min(int(_fast.get("quiet_ms") or 120), 150)
+            _parse = (poll.get("parse") or {})
+            if _parse.get("pattern"):
+                _fast["match_regex"] = _parse["pattern"]
+                _fast["line_quiet_ms"] = int(_parse.get("line_quiet_ms") or 120)
+                _fast["match_timeout_ms"] = int(_parse.get("match_timeout_ms") or 800)
             result = serial_io.transact(_fast, device, poll["command"])
         except Exception as exc:
             info["error"] = type(exc).__name__
@@ -162,7 +168,9 @@ def start(paths, cfg, device, scene=""):
                 info = {}
                 rows = sample_once(cfg, device, poll, detail=info)
                 if not rows:
-                    msg = "采样 0 行（命令 %s，设备 %s，原因 %s：%s）" % (
+                    _no_match = "no-match" in str(info.get("error") or "")
+                    msg = "采样 0 行%s（命令 %s，设备 %s，原因 %s：%s）" % (
+                        "·无匹配行" if _no_match else "",
                         poll["command"], device, info.get("error") or "?",
                         (info.get("reply") or "")[:60])
                     try:
@@ -181,7 +189,7 @@ def start(paths, cfg, device, scene=""):
                                 device=device, scene=scene,
                                 every_ms=poll["every_ms"],
                                 last_ok_at=state.get("last_ok_at"),
-                                last_err=msg)
+                                no_match=bool(_no_match), last_err=msg)
                 stats["rounds"] += 1
                 if rows:
                     stats["samples"] += len(rows)

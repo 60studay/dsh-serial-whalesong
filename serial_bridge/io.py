@@ -331,7 +331,6 @@ def _open_with_retry(cfg, device, baud=None, attempts=3, gap_s=0.25,
                     continue                 # 让开了就立刻再开一次，不睡
             if may_yield and wait_kept_port(cfg, device):
                 continue
-            # N11：占用者是本插件的另一个进程（页面/另一个 CLI）-> 请求让口，继续重试
             from .registry import sibling_owner
             sibling = sibling_owner(cfg, device) if may_yield else None
             if sibling:
@@ -405,13 +404,16 @@ def _transact_inner(cfg, device, payload, baud=None, raw_bytes=None):
         else:
             ser.write(_encode_text(cfg, payload) + newline)
             _flush_tx(ser)
-        out = _read_window(ser, first_byte_ms, quiet_ms, total_budget_ms)
-        # 期望回包没出现就重发一次（无线丢包专用，见 _expect_markers）
+        if cfg.get("match_regex") and raw_bytes is None:
+            from . import line_read
+            out = line_read.read(ser, cfg, first_byte_ms, quiet_ms, total_budget_ms)
+        else:
+            out = _read_window(ser, first_byte_ms, quiet_ms, total_budget_ms)
         markers = _expect_markers(cfg)
         retried = False
         expect_ok = bool(cfg.get("expect_ok"))
-        # 方案 C：明确失败词也算失败，但只在"幂等命令"上重发一次（对面 11:05）
         if (expect_ok and raw_bytes is None and not retried
+                and not cfg.get("match_regex")
                 and _looks_failed(_decode_rx(cfg, out)) and _is_idempotent(cfg, payload)):
             first_text = _decode_rx(cfg, out)
             ser.write(_encode_text(cfg, payload) + newline)
@@ -421,14 +423,12 @@ def _transact_inner(cfg, device, payload, baud=None, raw_bytes=None):
             second_text = _decode_rx(cfg, again)
             out = again if again else out
             if _looks_failed(second_text):
-                # 两次都失败 -> 停下来并如实说明，不再试（对面要求）
                 cfg["_expect_failed_twice"] = True
         if markers and raw_bytes is None and cfg.get("expect_retry", True):
             text = _decode_rx(cfg, out)
             if not any(marker in text for marker in markers):
                 deadline = cfg.get("_deadline")
                 room = (float(deadline) - time.time()) if deadline else None
-                # 预算不够就老实不重发（否则会把 3 秒硬上限顶破）
                 if room is None or room > 1.0:
                     ser.write(_encode_text(cfg, payload) + newline)
                     _flush_tx(ser)
