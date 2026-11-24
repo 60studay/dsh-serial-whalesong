@@ -113,6 +113,11 @@ def _cmd_send_inner(paths, args):
             hint=["run serial_list to see which ports are plugged in",
                   "e.g. serial_send(com=\"COM10\", text=\"AT\")"],
         )
+    from . import binary_send as _bin
+    _binary = _bin.maybe_send_binary(paths, scene, args, adhoc_com, adhoc_baud)
+    if _binary is not None:
+        return _ok_send(_binary)
+
     cli_forward.refuse_if_user_waiting(paths)
     if args.scene:
         from . import scene_gate
@@ -584,7 +589,9 @@ def build_parser():
                       help="场景名；**可省** —— 只给 --com 也能发（1.35）")
     send.add_argument("--com", default="", help="临时指定串口，不写回config（1.38）")
     send.add_argument("--baud", type=int, default=0, help="临时指定波特率，不写回config（1.38）")
-    send.add_argument("--command", required=True)
+    send.add_argument("--command", default="")   # N14：--hex 时可不给
+    send.add_argument("--hex", default="",
+                      help="按字节发（如 \"AB CD 0D 0A\"），不补换行")
     send.add_argument("--as", dest="actor", default="human", choices=["human", "ai"])
     send.add_argument("--auto", action="store_true", help="按自动命令处理，强制白名单检查")
     send.add_argument("--location", default="",

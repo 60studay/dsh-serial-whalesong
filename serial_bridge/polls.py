@@ -340,8 +340,8 @@ def boot(paths, scene_name, device=""):
     for command in (cfg.get("on_connect") or []):
         try:
             from . import io as serial_io
-            serial_io.transact(cfg, resolved, str(command), timeout_s=1.0,
-                               expect="", note="on_connect")
+            # 按 transact 的真实签名：(cfg, device, payload, baud=None, raw_bytes=None)
+            serial_io.transact(dict(cfg, wait_first_byte_ms=1000), resolved, str(command))
             _log(paths, "on_connect 已发：%s" % command)
         except Exception as exc:
             _log(paths, "on_connect 失败：%s（%r）" % (command, exc))

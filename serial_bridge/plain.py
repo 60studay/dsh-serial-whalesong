@@ -243,7 +243,9 @@ def render(rows, profile=None, has_scene=True, max_chars=800):
                    "之后可以算速度/角度、认出哪几路在动、按时间查历史。")
 
     # 总结行单独算，正文给它留位置（否则 800 一截，总结就没了）
-    summary = [line for line in out if line.startswith("〔总结〕") or line.startswith("要点：")
+    summary = [line for line in out
+               if line.startswith("〔总结〕") or line.startswith("〔补采〕")
+               or line.startswith("〔响应〕") or line.startswith("要点：")
                or line.startswith("要看懂含义")]
     body = [line for line in out if line not in summary]
     tail = "\n".join(summary)
