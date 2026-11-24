@@ -17,6 +17,7 @@
 """
 import os
 import time
+from pathlib import Path
 
 
 def _guard():
@@ -84,10 +85,12 @@ def forget_surface_cache(runtime_root):
     surface_alive 还拿着"起页面之前"那份 alive=False 的缓存 -> 立刻记
     surface_missing_since -> 90 秒后把刚开的值守判死，用户看到"值守一开就结束"。
     """
+    path = Path(runtime_root, "state", "surface-cache.json")
     try:
-        Path(runtime_root, "state", "surface-cache.json").unlink()
-    except Exception:
-        pass
+        path.unlink()
+    except FileNotFoundError:
+        return False            # 本来就没有缓存，不算失败
+    return True                 # R1：失败不再静默（FileNotFoundError 之外会抛出去）
 
 
 def ensure_page(runtime_root, scene="", reopen_window=False):
