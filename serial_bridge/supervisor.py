@@ -122,7 +122,8 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
         # N8：场景配置的 baud 优先；override 只在场景没写 baud 时兜底，
         # 并把"场景与上次手选不一致"记下来（页面可以提示一句）
         scene_baud = int(cfg.get("baud") or 0)
-        if self.override_baud and not scene_baud:
+        forced = bool(getattr(self, "override_baud_forced", False))
+        if self.override_baud and (forced or not scene_baud):
             cfg["baud"] = self.override_baud
         if self.override_baud and scene_baud and int(self.override_baud) != scene_baud:
             cfg["_baud_conflict"] = {"scene": scene_baud, "override": int(self.override_baud)}

@@ -40,6 +40,9 @@ class PortMixin(object):
             self.override_baud = int(baud or 0)
         except (TypeError, ValueError):
             self.override_baud = 0
+        # P1-d：只有"用户这次真的改了"才让手动波特率优先（初始化不算）
+        if baud:
+            self.override_baud_forced = True
         self.state.update(override_com=self.override_com,
                           override_baud=self.override_baud)
 

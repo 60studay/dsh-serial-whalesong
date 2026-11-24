@@ -126,6 +126,11 @@ export function initCommandPalette(deps) {
     // 用户在 某个只有白名单的场景看到 6 条会以为坏了，其实是该场景没有命令表、回退到白名单
     const head = document.createElement('div');
     head.className = 'palette-source';
+    if (source === 'commands') {
+      // P1-c：说清来源与条数 —— 备选只来自"当前场景"，不是所有启用场景的总和
+      head.textContent = '「' + (loadedFor || '当前场景') + '」的命令 ' + rows.length
+        + ' 条（只列当前场景，不含其它已启用场景）';
+    }
     if (source === 'whitelist') {
       head.textContent = '这个场景没有命令表，显示白名单里的 ' + rows.length + ' 条（点这里去写命令表）';
       head.classList.add('is-fallback');

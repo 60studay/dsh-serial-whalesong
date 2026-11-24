@@ -178,11 +178,12 @@ def set_enabled(runtime_root, names):
     # 21:10（对面复核：示例设备被连带禁了）——origin=user 的场景是用户自己的，
     # 批量替换时**必须保留**（已经在启用列表里的那些），否则一次提交就把主场景关掉。
     before = set(enabled(runtime_root))
-    for scene in before:
-        if scene in keep:
-            continue
-        if _origin_of(runtime_root, scene) in PROTECTED_ORIGIN:
-            keep.append(scene)
+    # P1-a：用户取消勾选要作数（以前这里把 origin=user 的场景强行加回来，
+    # 于是"取消勾选 -> 刷新又勾上"）。只有"提交为空"时才保护 user 场景，
+    # 避免一次误操作把所有场景都关掉。
+    if not keep:
+        keep = [scene for scene in before
+                if _origin_of(runtime_root, scene) in PROTECTED_ORIGIN]
     data = _load(runtime_root)
     data.pop("seeded", None)
     data.pop("explicit", None)
