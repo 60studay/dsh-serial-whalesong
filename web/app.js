@@ -16,7 +16,7 @@ import { initOtherSettings } from './js/settings-other.js';
 import { initNotes } from './js/notes.js';
 import { initComposer } from './js/composer.js';
 import { initCommandPalette } from './js/cmdpalette.js';
-import { initSceneGate } from './js/scenegate.js';
+import { initSceneGate, initSceneSwitch } from './js/scenegate.js';
 import { initNotesRead } from './js/notesread.js';
 import { initPortChips } from './js/portchips.js';
 import { initPending, startWaiting } from './js/pending.js';
@@ -652,6 +652,7 @@ var startedOnce = false;
   initCommandPalette({ $, post, api, pushEvent });
 initComposer({ $, post, pushEvent, errLine });
   initSceneGate({ $, api, post, pushEvent, errLine });
+  initSceneSwitch({ $, api, post, pushEvent, errLine });
   notesRead = initNotesRead({ $: $, post: post, pushEvent: pushEvent, errLine: errLine });
   try { initAiChat({ $: $, api: api, post: post, pushEvent: pushEvent, errLine: errLine }); }
   catch (exc) { console.error('initAiChat', exc); }

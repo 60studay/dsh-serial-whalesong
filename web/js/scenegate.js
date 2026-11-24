@@ -217,3 +217,42 @@ export function initSceneGate(deps) {
   load();
   return { load, state: function () { return state; } };
 }
+
+  /* N16-b：顶部"当前场景"下拉 —— 不点「…」也能切场景 */
+  export function initSceneSwitch(deps) {
+    const { $, api, post, pushEvent, errLine } = deps;
+    const select = $('sceneSwitch');
+    if (!select) return;
+    const current = function () {
+      const node = $('sceneName');
+      return node ? String(node.textContent || '').trim().replace(/^·\s*/, '') : '';
+    };
+    api('/scene-gate').then(function (data) {
+      const names = ((data && data.scenes) || [])
+        .filter(function (item) { return item.enabled; })
+        .map(function (item) { return item.name; });
+      select.innerHTML = '<option value="">切换场景…</option>';
+      names.forEach(function (name) {
+        const option = document.createElement('option');
+        option.value = name;
+        option.textContent = name;
+        if (name === current()) { option.selected = true; option.textContent = name + '（当前）'; }
+        select.appendChild(option);
+      });
+    }).catch(function () { /* 拿不到就留空 */ });
+
+    select.addEventListener('change', function () {
+      const name = select.value;
+      if (!name) return;
+      post('/scene-switch', { scene: name }).then(function (data) {
+        if (!data || !data.ok) {
+          pushEvent('bad', '切换失败：' + errLine(data && data.error));
+          return;
+        }
+        const node = $('sceneName');
+        if (node) node.textContent = '· ' + name;
+        document.title = '鲸歌 · ' + name;
+        pushEvent('', '已切到场景「' + name + '」');
+      });
+    });
+  }

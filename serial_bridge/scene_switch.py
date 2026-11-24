@@ -42,10 +42,32 @@ def switch(server, name):
     except Exception:
         pass
 
-    started = False
+    # 切场景：旧场景的利率样本与计数清掉（否则 rate_1h 混着两个设备）
     try:
-        started = bool(polls_mod.boot(server.paths, server.scene_name).get("active"))
+        import os as _os
+        hits = _os.path.join(server.paths["runtime_root"], "state", "polls-hits.jsonl")
+        if _os.path.isfile(hits):
+            _os.remove(hits)
+        polls_mod.write_state(server.paths, ok_count=0, fail_count=0,
+                              rate_1h=None, samples_1h=0, avg_interval_ms=None,
+                              samples_n=0, last_err="", no_match=False,
+                              stopped_at=None, active=False)
+    except Exception:
+        pass
+
+    started = False
+    device = ""
+    try:
+        from .ports import resolve_port
+        device = str(resolve_port(dict(server.scene.cfg or {})).get("device") or "")
+    except Exception:
+        device = ""
+    try:
+        result = polls_mod.boot(server.paths, server.scene_name, device=device)
+        started = bool(result.get("active"))
+        polls_mod.write_state(server.paths, stopped_at=None, active=started,
+                              scene=server.scene_name, device=device)
     except Exception:
         started = False
     return {"ok": True, "old_scene": old_name, "scene": server.scene_name,
-            "polls_active": started}
+            "device": device, "polls_active": started}

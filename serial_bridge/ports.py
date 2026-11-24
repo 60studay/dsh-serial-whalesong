@@ -442,7 +442,22 @@ def resolve_port(cfg):
             candidates=[port_label(p) for p in ports],
         )
 
-    # 4) 什么都没配
+    # N16 ②：位置对不上时，如果当前只有一个真实 USB 口，就回退用它并明说
+    # （车底盘有这条，STC8G 没有 -> 同一个功能两种行为，统一到这里）
+    try:
+        real_now = real_ports(ports)
+        if len(real_now) == 1:
+            resolved = _resolved(real_now[0], "only_usb_port", wanted_com)
+            resolved["note"] = ("场景写的 %s%s，但当前唯一的 USB 口是 %s（%s），已按它打开"
+                                % (wanted_com or "（未指定）",
+                                   " / 位置 " + wanted_location if wanted_location else "",
+                                   real_now[0]["device"],
+                                   real_now[0].get("description") or "无描述"))
+            return resolved
+    except BridgeError:
+        raise
+
+    # 4) 什么都没配    # 4) 什么都没配
     real = real_ports(ports)
     if len(real) == 1:
         resolved = _resolved(real[0], "only_usb_port", "")
