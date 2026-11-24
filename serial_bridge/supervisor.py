@@ -452,6 +452,11 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
                 "viewing": idle < self.VIEWER_IDLE_S}
 
     # ── 服务生命周期 ────────────────────────────────────────────────────────
+    def switch_scene(self, name):
+        """N16：页面内切换场景（实现搬去 scene_switch.py，这里只转一手）。"""
+        from . import scene_switch
+        return scene_switch.switch(self, name)
+
     def serve(self, open_browser=False):
         # 单实例守卫：同一场景只允许一个网页实例，否则两个进程会互相抢串口。
         existing = self._existing_instance()
@@ -565,6 +570,7 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
             "add_note": self.add_note,
             "scene_gate_state": self.scene_gate_state,
             "set_scene_gate": self.set_scene_gate,
+            "switch_scene": self.switch_scene,   # N16：页面内切场景
             "create_scene": self.create_scene,
             "extend_question": self.extend_question,
             "start_wait": self.start_wait,

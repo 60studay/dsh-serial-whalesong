@@ -29,6 +29,28 @@ export function openSceneMenu(deps, sceneName) {
   addRow.textContent = '+ 加一条命令';
   box.appendChild(addRow);
 
+  // N16：在这个窗口里切到该场景（不换窗口、不换端口）
+  const switchBtn = document.createElement('button');
+  switchBtn.className = 'ghost';
+  switchBtn.type = 'button';
+  switchBtn.textContent = '切到此场景';
+  switchBtn.title = '停当前监听/补采，按这个场景重开（标题会跟着变）';
+  switchBtn.addEventListener('click', function () {
+    post('/scene-switch', { scene: sceneName }).then(function (data) {
+      if (!data || !data.ok) {
+        pushEvent('bad', '切换失败：' + errLine(data && data.error));
+        return;
+      }
+      const node = $('sceneName');
+      if (node) node.textContent = '· ' + sceneName;
+      document.title = '鲸歌 · ' + sceneName;
+      pushEvent('', '已切到场景「' + sceneName + '」');
+      box.hidden = true;
+      if (typeof deps.reload === 'function') deps.reload();
+    });
+  });
+  box.appendChild(switchBtn);
+
   const actions = document.createElement('div');
   actions.className = 'scene-menu-actions';
   const save = document.createElement('button');

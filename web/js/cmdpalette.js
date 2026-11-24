@@ -84,28 +84,40 @@ export function initCommandPalette(deps) {
   }
 
   function load(force) {
-    const scene = sceneName();
-    if (!scene) return Promise.resolve();
-    if (!force && loadedFor === scene) return Promise.resolve();
-    return post('/scene-commands', { scene }).then(function (data) {
-      rows = (data && data.commands ? data.commands : []).map(function (item, index) {
-        const cmd = String(item.cmd || item.command || '').trim();
-        return { cmd, desc: String(item.desc || item.note || ''), order: index };
-      }).filter(function (row) { return row.cmd; });
-      loadedFor = scene;
-      source = rows.length ? 'commands' : 'whitelist';
-      // 兜底：有些场景的 protocol.md 还没有命令表，那就退到"允许自动发送的命令"，
-      // 否则下拉永远是"没有匹配的命令"（等于功能没上）。description 标明来源。
-      if (!rows.length && typeof api === 'function') {
-        return api('/status').then(function (st) {
-          const allowed = (st && st.watch && st.watch.allowed_auto_commands) || [];
-          rows = allowed.map(function (cmd, index) {
-            // 说明只用中文：以前写 "来自 allowed_auto_commands"，里面全是英文字母，
-            // 输入任意字母都会命中说明、把整张表都留在结果里（实测打 "L" 六条全在）
-            return { cmd: String(cmd), desc: "自动命令白名单", order: index };
+    // P1-b：所有启用场景的命令，按场景分组（只认 /scene-gate 里 enabled 的那些）
+    if (!force && loadedFor === 'all-scenes') return Promise.resolve();
+    const fallback = function () {
+      if (typeof api !== 'function') return Promise.resolve();
+      return api('/status').then(function (st) {
+        const allowed = (st && st.watch && st.watch.allowed_auto_commands) || [];
+        rows = allowed.map(function (cmd, index) {
+          return { cmd: String(cmd), desc: '自动命令白名单', scene: '', order: index };
+        });
+      }).catch(function () { /* 保持空 */ });
+    };
+    return api('/scene-gate').then(function (gate) {
+      const names = ((gate && gate.scenes) || [])
+        .filter(function (item) { return item.enabled; })
+        .map(function (item) { return item.name; });
+      if (!names.length) { rows = []; source = 'whitelist'; return fallback(); }
+      return Promise.all(names.map(function (name) {
+        return post('/scene-commands', { scene: name }).then(function (data) {
+          return { name: name, list: (data && data.commands) || [] };
+        }).catch(function () { return { name: name, list: [] }; });
+      })).then(function (groups) {
+        rows = [];
+        groups.forEach(function (group) {
+          group.list.forEach(function (item, index) {
+            const cmd = String(item.cmd || item.command || '').trim();
+            if (!cmd) return;
+            rows.push({ cmd: cmd, desc: String(item.desc || item.note || ''),
+                        scene: group.name, order: index });
           });
-        }).catch(function () { /* 保持空 */ });
-      }
+        });
+        loadedFor = 'all-scenes';
+        source = rows.length ? 'commands' : 'whitelist';
+        if (!rows.length) return fallback();
+      });
     }).catch(function () { rows = []; });
   }
 
@@ -141,7 +153,8 @@ export function initCommandPalette(deps) {
         hide();
       });
     } else {
-      head.textContent = '命令表 · ' + rows.length + ' 条';
+      const groupCount = new Set(rows.map(function (row) { return row.scene; })).size;
+      head.textContent = rows.length + ' 条命令 · ' + groupCount + ' 个场景';
     }
     panel.appendChild(head);
     panel.appendChild(list);
@@ -154,7 +167,15 @@ export function initCommandPalette(deps) {
       return;
     }
     // ③ 只剩一个就只显示一个（不留空行、不留"还有更多"）
+    let lastScene = null;
     shown.forEach(function (row, index) {
+      if (row.scene && row.scene !== lastScene) {
+        lastScene = row.scene;
+        const groupHead = document.createElement('div');
+        groupHead.className = 'palette-group';
+        groupHead.textContent = row.scene;
+        list.appendChild(groupHead);
+      }
       const line = document.createElement('div');
       line.className = 'palette-row';
       line.dataset.index = String(index);
