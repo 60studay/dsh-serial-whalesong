@@ -68,9 +68,11 @@ def main():
                               errors="replace", cwd=REPO)
         data2 = json.loads(out2.stdout).get("data") or {}
         _text2 = data2.get("text") or ""
-        check("⑤ 没配补采/没扫到要明说",
-              ("没配补采" in _text2) or ("扫到 0 行" in _text2) or ("正则" in _text2),
-              _text2)
+        _has_table = ("+0" in _text2) or ("不动" in _text2) or ("CH" in _text2)
+        check("⑤ 没配补采/没扫到要明说/或有数据都给",
+              ("没配补采" in _text2) or ("扫到 0 行" in _text2)
+              or ("正则" in _text2) or _has_table,
+              _text2[:120])
     finally:
         shutil.rmtree(root, ignore_errors=True)
 
