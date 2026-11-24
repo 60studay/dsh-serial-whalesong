@@ -86,6 +86,12 @@ def _index_answer(paths, channel, from_ms, to_ms, question):
     if asked_fact:
         try:
             from . import series as series_mod
+            summary, channels = _channel_summary(paths, from_ms, to_ms,
+                                                 scene=str(paths.get("_ladder_scene") or ""))
+            if summary:
+                return {"answered": True, "level": "L1",
+                        "reason": "事实类：按通道汇总增量（%d 路）" % len(channels),
+                        "text": summary[:780]}
             table = series_mod.series(paths, tag="E", field="total",
                                       from_ms=int(from_ms or 0), to_ms=int(to_ms or 0))
             if table:
@@ -128,6 +134,42 @@ def _fetch(paths, channel, from_ms, to_ms, mode, budget=800):
         text = text[:text.rfind("\n")] if "\n" in text else text
     return {"text": "【原始】\n" + text, "omitted_spans": [], "lines": len(rows),
             "mode": "legacy"}
+
+
+def _channel_summary(paths, from_ms, to_ms, scene=""):
+    """N12：多通道增量汇总。返回 (text, channels) 或 (None, [])。"""
+    from . import series as series_mod
+
+    attempts = [("E", "total"), ("E", "raw"), ("", "total"), ("", "raw"), ("", "")]
+    best = {}
+    used = None
+    for tag, field in attempts:
+        table = series_mod.series(paths, tag=tag, field=field,
+                                  from_ms=int(from_ms or 0), to_ms=int(to_ms or 0),
+                                  scene=scene)
+        if table and sum(len(values) for values in table.values()) >= 2:
+            best, used = table, (tag, field)
+            break
+    if not best:
+        return None, []
+    moving, still = [], []
+    for channel in sorted(best, key=lambda value: (len(str(value)), str(value))):
+        values = best[channel]
+        nums = [value for _stamp, value in values]
+        if len(nums) < 2:
+            continue
+        delta = nums[-1] - nums[0]
+        if abs(delta) < 1e-9:
+            still.append(str(channel))
+            continue
+        moving.append("CH%s %+d（%s）" % (channel, int(round(delta)),
+                                          "正向" if delta > 0 else "反向"))
+    if not moving:
+        return ("四路/各通道都没动（%d 路有数据）" % len(best)), list(best)
+    head = "在动：" + "、".join(moving[:6])
+    if still:
+        head += "；其余 %d 路不动" % len(still)
+    return head, list(best)
 
 
 def answer(paths, channel, from_ms, to_ms, question="", budget=800):

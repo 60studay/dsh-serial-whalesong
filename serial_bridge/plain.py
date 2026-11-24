@@ -9,6 +9,7 @@
   5) 术语白话：不变 / 一直在涨 / 一直在跌 / 来回变（不出现 恒/单调/抖）
 """
 import re
+import re
 import time
 
 TAG = re.compile(r"^\$([A-Za-z][A-Za-z0-9]{0,7})[,;\t ]")
@@ -71,7 +72,10 @@ def _profile_names(profile, tag, typed=None):
                 unit = typerender.UNITS.get(str(field.get("type") or ""), ("", 0))[0]
             except Exception:
                 unit = ""
-            names[index] = (str(field.get("name") or "第 %d 个数" % index), unit)
+            raw_name = str(field.get("name") or "")
+            if re.match(r"^f\d+$", raw_name):        # 自动编号不当作名字
+                raw_name = "第 %d 个数" % index
+            names[index] = (raw_name or "第 %d 个数" % index, unit)
             typed[index] = bool(field.get("type"))
     return names
 

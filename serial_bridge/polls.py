@@ -108,7 +108,13 @@ def sample_once(cfg, device, poll, timeout_s=1.0, detail=None, tries=3):
     last_text = ""
     for _attempt in range(max(1, int(tries))):
         try:
-            result = serial_io.transact(cfg, device, poll["command"])
+            # N13：补采读取用更短的等待（设备回得快），否则一次采样就要 2 秒
+            _fast = dict(cfg)
+            _fast.setdefault("wait_first_byte_ms", 400)
+            _fast.setdefault("quiet_ms", 120)
+            _fast["wait_first_byte_ms"] = min(int(_fast.get("wait_first_byte_ms") or 400), 500)
+            _fast["quiet_ms"] = min(int(_fast.get("quiet_ms") or 120), 150)
+            result = serial_io.transact(_fast, device, poll["command"])
         except Exception as exc:
             info["error"] = type(exc).__name__
             info["reply"] = str(exc)[:120]
@@ -205,7 +211,23 @@ def start(paths, cfg, device, scene=""):
                                        passive=True)
                     except Exception:
                         pass
-                event.wait(poll["every_ms"] / 1000.0)
+                # N13：节拍 = "上次完成 + every_ms"（不是固定滴答），并记实测间隔
+                _done = time.time()
+                _prev = stats.get("last_done")
+                if _prev:
+                    _gap_ms = (_done - _prev) * 1000.0
+                    _old = float(stats.get("avg_interval_ms") or 0)
+                    stats["avg_interval_ms"] = round(
+                        _gap_ms if not _old else _old * 0.8 + _gap_ms * 0.2, 1)
+                    stats["samples_n"] = int(stats.get("samples_n") or 0) + 1
+                stats["last_done"] = _done
+                try:
+                    write_state(paths, avg_interval_ms=stats.get("avg_interval_ms"),
+                                samples_n=stats.get("samples_n"))
+                except Exception:
+                    pass
+                _wait = poll["every_ms"] / 1000.0 - (time.time() - _done)
+                event.wait(max(0.0, _wait))
         stats["active"] = False
 
     thread = threading.Thread(target=run, name="polls", daemon=True)
