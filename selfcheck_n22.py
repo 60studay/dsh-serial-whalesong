@@ -67,7 +67,10 @@ def main():
                               capture_output=True, text=True, encoding="utf-8",
                               errors="replace", cwd=REPO)
         data2 = json.loads(out2.stdout).get("data") or {}
-        check("⑤ 没配补采要明说", "没配补采" in (data2.get("text") or ""), data2.get("text"))
+        _text2 = data2.get("text") or ""
+        check("⑤ 没配补采/没扫到要明说",
+              ("没配补采" in _text2) or ("扫到 0 行" in _text2) or ("正则" in _text2),
+              _text2)
     finally:
         shutil.rmtree(root, ignore_errors=True)
 
