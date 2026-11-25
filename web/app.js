@@ -4,7 +4,6 @@ import { refillPortControls } from './js/refill.js';
 import { paintShared } from './js/share.js';
 import { loadRules, onRulesSaved } from './js/rules.js';
 import { pollChannel, bindShowAll } from './js/channel.js';
-// 1.19 拆出去的两块（原来都在这个文件里，各 115 / 136 行）
 import { startViewerHeartbeat, setProbePorts } from './js/viewer.js';
 import { initPortPicker } from './js/pickport.js';
 import { initTheme } from './js/theme.js';
@@ -35,9 +34,7 @@ import { paintAlertBar, hideAlertBar } from './js/alertbar.js';
   var consoleEl = $('console');
   var dispMode = 'text';
   var lastState = null;
-  // 「检测占用」的结果：8 秒内优先显示它，之后回到后端的"状态未知"（1.19 从旧位置搬上来）
   var probeResult = null;
-  // 当前解析到的口 + 页面是否已失效：徽章（1.16）和窗口标题（1.13）都要用
   var curPort = '';
   var pageDead = false;
   var pollTimer = null;
@@ -48,7 +45,6 @@ var lastChoicePrompt = '';
 var controlUntil = null;      // 1.44：人接管到什么时候（epoch 秒）
 var controlBy = '';
 var countdownTimer = null;
-// 12:50：renderStatus 在初始化之前就会调用它，所以先用占位，晚点再赋值
 var countdown = null;
 var notesRead = null;
 var portChips = null;
@@ -385,7 +381,7 @@ var frames = createFrameView({
     } else if (!data.needs_port_choice) {
       lastChoicePrompt = '';
     }
-    setPageTitle();
+    setPageTitle(data.scene, data.port);   // N21：标题跟本次 /status 走
   }
 
   /** 让某个元素"弹一下"（重置动画再放，否则连续两次不会重播）。 */
@@ -404,10 +400,13 @@ var frames = createFrameView({
    *
    *  `[已失效]` 必须留在**最前面**：死页自救时它是标签栏里唯一的记号。
    */
-  function setPageTitle() {
+  function setPageTitle(scene, port) {
     var parts = ['鲸歌'];
-    if (curPort) parts.push(curPort);
-    if (lastState && lastState.scene) parts.push(lastState.scene);
+    // N21：优先用调用方给的（就是本次 /status 的 data），没有再退回 lastState
+    var shownPort = port || curPort;
+    var shownScene = scene || (lastState && lastState.scene) || '';
+    if (shownPort) parts.push(shownPort);
+    if (shownScene) parts.push(shownScene);
     document.title = (pageDead ? '[已失效] ' : '') + parts.join(' · ');
   }
 
