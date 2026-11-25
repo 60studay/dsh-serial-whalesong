@@ -31,7 +31,6 @@ from .web_handler import BridgeHandler
 from .runner import RuleWorker
 from .state import SharedState, STATE_AI, STATE_HUMAN, STATE_PAUSED, VALID_STATES, _safe_name
 from .transport import describe_transport as transport_describe
-# BAUD_CHOICES 定义在 ports.py（路由层 web_handler 也要用，不该反过来依赖这里）
 from .ports import resolve_port, scan_ports, guess_port
 
 DEFAULT_PORT = 8898   # 兜底：网页服务的默认口；**8899 是 DSH 自己的**，别用它
@@ -52,13 +51,10 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
         self.state = SharedState(paths["runtime_root"], scene_name)
         from .cli import Logger  # 延迟导入避免循环
         self.logger = Logger(paths["log_root"], scene_name)
-        # AI ⇄ AI 通道：一个共享的 JSONL 留言板（不分场景——它讨论的是"活干完没"，
-        # 和具体串口无关；两个 AI 用同一个 log_root 就自动共用）
         self.chan = Channel(paths["log_root"])
         self.mode = mode if mode in ("light", "watch") else "light"
         self.port = int(port or self.scene.cfg.get("web_port") or DEFAULT_PORT)
         self.httpd = None
-        # 1.94：实例刚起来的头两秒**不做端口探测**（探测要 open → 拉 DTR → 板子复位，
         # 正好把紧随其后的第一条命令打在复位窗口里，实测第 1 条 `ERR CMD E4`）。
         self._started_at = time.time()
         # L1 步骤 2：页面实例启动时也把"场景 → 口"刷一遍（和 CLI 同一套逻辑）
@@ -530,6 +526,11 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
         handler = type("BoundHandler", (BridgeHandler,), {})
         self.httpd = ThreadingHTTPServer(("127.0.0.1", self.port), handler)
         self.httpd.daemon_threads = True
+        try:                                  # N17：登记本页面，供 /status 判同口
+            from . import page_registry
+            page_registry.register_self(self)
+        except Exception:
+            pass
         # 刚起来就算"有人在看"：否则第二次 send 会在页面还没 ping 之前又弹一遍
         self._viewer_seen = time.time()
         self.httpd.context = {

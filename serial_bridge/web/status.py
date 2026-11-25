@@ -91,10 +91,14 @@ def _ports_detected(paths):
         return []
 
 
-def _shared_pages(paths, port):
+def _shared_pages(server, port):
     try:
         from .. import page_registry
-        rows = page_registry.shared_with(paths, port)
+        try:
+            page_registry.register_self(server)      # 顺手刷新自己的登记（端口可能刚解析出来）
+        except Exception:
+            pass
+        rows = page_registry.shared_with(server.paths, port)
         return [{"pid": row.get("pid"), "scene": row.get("scene")} for row in rows]
     except Exception:
         return []
@@ -192,7 +196,7 @@ class StatusMixin(object):
                         or current.get("baud") or 0),
             # 1.18：页面上手动选的串口存这儿，重启后仍然生效；空串 = 走 config 的匹配规则
             # N17：同一个物理口还有别的页面在跑（多页面抢口会导致乱码）
-            "shared_with": _shared_pages(self.paths, current.get("port") or ""),
+            "shared_with": _shared_pages(self, current.get("port") or ""),
             "override_com": self.override_com,
             "override_baud": self.override_baud,
             "hold_released_reason": self.ports.hold_released_reason,

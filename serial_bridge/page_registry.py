@@ -88,3 +88,14 @@ def shared_with(paths, port, pid=None):
         return []
     return [row for row in alive_rows(paths)
             if str(row.get("port") or "").upper() == target and row.get("pid") != mine]
+
+
+def register_self(server):
+    """页面进程启动时自登记（server 需要 paths / scene_name / port / current_device）。"""
+    device = ""
+    try:
+        device = str(server.current_device().get("device") or "")
+    except Exception:
+        device = ""
+    return register(server.paths, getattr(server, "scene_name", ""), device,
+                    "http://127.0.0.1:%d" % int(getattr(server, "port", 0) or 0))
