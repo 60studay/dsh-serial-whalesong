@@ -224,7 +224,13 @@ class StatusMixin(object):
             "needs_port_choice": None,          # 等解析结果出来再填（见下）
         }
         try:
-            resolved = self.current_device()
+            now_ts = time.time()
+            cache = getattr(self, "_device_cache", None)
+            if cache and (now_ts - cache[0]) < 30.0:
+                resolved = cache[1]
+            else:
+                resolved = self.current_device()
+                self._device_cache = (now_ts, resolved)
             data["resolved"] = resolved
             data["port"] = resolved["device"]
             # capture 按**通道=串口**记（不是场景名）：这里已有解析后的 device，覆盖前面那份
@@ -330,7 +336,7 @@ class StatusMixin(object):
         if cached and now - cached[0] < 3.0:
             return cached[1]
         try:
-            value = self.ports.owner(probe=True, fresh=True)
+            value = self.ports.owner(probe=False, fresh=False)
         except Exception:
             value = {"owner": "unknown", "device": "", "detail": "探测失败"}
         self._owner_status_cache = (now, value)
