@@ -16,6 +16,7 @@
 真正的规则来自场景config的 match / match_vid_pid 字段。
 """
 
+import io
 import time
 
 from .errors import BridgeError, port_label
@@ -139,7 +140,7 @@ def _match_by_device(ports, wanted):
 def _available_hint(ports):
     if not ports:
         return ["no serial device detected"]
-    return ["available ports: " + "、".join(port_label(p)["device"] for p in ports)]
+    return ["当前可用串口：" + "、".join(port_label(p)["device"] for p in ports)]
 
 
 def _match_by_serial(ports, wanted):
@@ -279,11 +280,22 @@ def resolve_port(cfg):
             raise BridgeError(
                 "no_device",
                 "there is no %s port right now." % wanted_com,
-                hint=["run serial_list to see which ports are plugged in",
-                      "Windows reassigns COM numbers on replug; to match by location use \"AI auto-select\"",
-                      "check the cable is plugged in and the driver is present"],
+                hint=["serial_list 可以看到当前插着哪些串口",
+                      "拔插后 Windows 可能换号；要按位置找就用「AI 自动选择」",
+                      "检查线是否插好、驱动是否正常"],
             )
         wanted_com_missing = True       # 写了这个口但它不在：降级时要如实说
+        try:
+            import json as _json
+            import os as _os
+            _path = _os.path.join(str(cfg.get("runtime_root") or ""), "state", "port-bauds.json")
+            if _os.path.isfile(_path):
+                _data = _json.load(io.open(_path, encoding="utf-8-sig")) or {}
+                if _data.pop(str(wanted_com).upper(), None) is not None:
+                    with io.open(_path, "w", encoding="utf-8", newline="\n") as _h:
+                        _json.dump(_data, _h, ensure_ascii=False)
+        except Exception:
+            pass
 
     # 0.5) **按 USB 物理位置**（1.102）：CH340 克隆片没序列号，这是唯一稳的身份。
     #      两种来源：场景config `match_location`，或上次成功收发时记住的 `last_location`。
@@ -356,8 +368,8 @@ def resolve_port(cfg):
             "没找到匹配的串口（VID:PID %s）。" % wanted_vid_pid,
             hint=[
                 "USB 是否插好",
-                "any yellow warning in Device Manager?",
-                "does it need a driver?",
+                "设备管理器里有没有黄色感叹号？",
+                "是不是需要装驱动？",
             ] + _available_hint(ports),
             candidates=[port_label(p) for p in ports],
         )
@@ -407,8 +419,8 @@ def resolve_port(cfg):
             "没找到匹配的串口（描述里含 %s）。" % wanted_desc,
             hint=[
                 "USB 是否插好",
-                "any yellow warning in Device Manager?",
-                "does it need a driver?",
+                "设备管理器里有没有黄色感叹号？",
+                "是不是需要装驱动？",
             ] + _available_hint(ports),
             candidates=[port_label(p) for p in ports],
         )
@@ -472,16 +484,16 @@ def resolve_port(cfg):
         raise BridgeError(
             "no_device",
             "场景配置要求 USB 位置 %s，但现在没有哪个串口在那个位置。" % wanted_location,
-            hint=["did the port change? (location changes when you move it)",
-                  "set match_location in config.json to the current location, or clear it to re-learn",
-                  "serial_list shows each port's location"] + _available_hint(ports),
+            hint=["口换位置了吗？（换个 USB 口位置会变）",
+                  "把 config.json 里的 match_location 改成现在的位置，或清掉让它重新学",
+                  "serial_list 会显示每个口的位置"] + _available_hint(ports),
             candidates=[port_label(p) for p in ports],
         )
     raise BridgeError(
         "config",
         "场景配置里没有指定串口（com / match / match_vid_pid / match_serial 都是空的）。",
-        hint=["set \"com\", \"match\" or \"match_serial\" in this scene's config.json",
-              "serial_list lists the available ports"] + _available_hint(ports),
+        hint=["在这个场景的 config.json 里写 com / match / match_serial",
+              "serial_list 会列出当前可用的串口"] + _available_hint(ports),
         candidates=[port_label(p) for p in ports],
     )
 
