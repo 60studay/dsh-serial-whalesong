@@ -36,16 +36,22 @@ export function openSceneMenu(deps, sceneName) {
   switchBtn.textContent = '切到此场景';
   switchBtn.title = '停当前监听/补采，按这个场景重开（标题会跟着变）';
   switchBtn.addEventListener('click', function () {
+    const node = $('sceneName');
+    const before = { text: node ? node.textContent : '', title: document.title };
+    if (node) node.textContent = '· ' + sceneName;      // N21：先改，失败回滚
+    document.title = '鲸歌 · ' + sceneName;
+    box.hidden = true;
     post('/scene-switch', { scene: sceneName }).then(function (data) {
       if (!data || !data.ok) {
-        pushEvent('bad', '切换失败：' + errLine(data && data.error));
+        if (node) node.textContent = before.text;
+        document.title = before.title;
+        if (typeof window.__sbShowError === 'function') {
+          window.__sbShowError('切到「' + sceneName + '」失败：' + errLine(data && data.error));
+        }
+        pushEvent('bad', '切换失败，已恢复原场景：' + errLine(data && data.error));
         return;
       }
-      const node = $('sceneName');
-      if (node) node.textContent = '· ' + sceneName;
-      document.title = '鲸歌 · ' + sceneName;
       pushEvent('', '已切到场景「' + sceneName + '」');
-      box.hidden = true;
       if (typeof deps.reload === 'function') deps.reload();
     });
   });

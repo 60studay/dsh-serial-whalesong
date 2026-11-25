@@ -244,14 +244,24 @@ export function initSceneGate(deps) {
     select.addEventListener('change', function () {
       const name = select.value;
       if (!name) return;
+      // N21：先本地改（不动等 /status），失败再回滚
+      const node = $('sceneName');
+      const before = {
+        text: node ? node.textContent : '',
+        title: document.title
+      };
+      if (node) node.textContent = '· ' + name;
+      document.title = '鲸歌 · ' + name;
       post('/scene-switch', { scene: name }).then(function (data) {
         if (!data || !data.ok) {
-          pushEvent('bad', '切换失败：' + errLine(data && data.error));
+          if (node) node.textContent = before.text;
+          document.title = before.title;
+          if (typeof window.__sbShowError === 'function') {
+            window.__sbShowError('切到「' + name + '」失败：' + errLine(data && data.error));
+          }
+          pushEvent('bad', '切换失败，已恢复原场景：' + errLine(data && data.error));
           return;
         }
-        const node = $('sceneName');
-        if (node) node.textContent = '· ' + name;
-        document.title = '鲸歌 · ' + name;
         pushEvent('', '已切到场景「' + name + '」');
       });
     });
