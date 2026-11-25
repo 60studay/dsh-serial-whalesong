@@ -91,11 +91,25 @@ def shared_with(paths, port, pid=None):
 
 
 def register_self(server):
-    """页面进程启动时自登记（server 需要 paths / scene_name / port / current_device）。"""
+    """页面进程自登记：端口优先用场景 config 的 com（快），没有再解析。"""
     device = ""
     try:
-        device = str(server.current_device().get("device") or "")
+        device = str((getattr(server, "scene", None).cfg or {}).get("com") or "")
     except Exception:
         device = ""
+    if not device:
+        try:
+            device = str(server.current_device().get("device") or "")
+        except Exception:
+            device = ""
     return register(server.paths, getattr(server, "scene_name", ""), device,
                     "http://127.0.0.1:%d" % int(getattr(server, "port", 0) or 0))
+
+
+def own_row(paths, pid=None):
+    """自己那条登记（没有就 None）。"""
+    mine = int(pid or os.getpid())
+    for row in alive_rows(paths):
+        if row.get("pid") == mine:
+            return row
+    return None

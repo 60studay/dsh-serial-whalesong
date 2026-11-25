@@ -95,9 +95,16 @@ def _shared_pages(server, port):
     try:
         from .. import page_registry
         if not port:
-            # 没传端口时自己解析一次（state 里的 port 常是空的）
+            # N17：用"自己登记过的端口"，不再现场解析（解析会重试、拖慢 /status，
+            # 而且抢不到口时解析必然失败 —— 最需要提示的那一方反而看不到）
             try:
-                port = str(server.current_device().get("device") or "")
+                row = page_registry.own_row(server.paths) or {}
+                port = str(row.get("port") or "").upper()
+            except Exception:
+                port = ""
+        if not port:
+            try:
+                port = str((server.scene.cfg or {}).get("com") or "").upper()
             except Exception:
                 port = ""
         try:
