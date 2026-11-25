@@ -1,6 +1,7 @@
 import { $, api, post, errText, errLine, pushEvent, pushEventRaw, nowText } from '../js/core.js';
 import { autoGrow } from '../js/layout.js';
 import { refillPortControls } from './js/refill.js';
+import { paintShared } from './js/share.js';
 import { loadRules, onRulesSaved } from './js/rules.js';
 import { pollChannel, bindShowAll } from './js/channel.js';
 // 1.19 拆出去的两块（原来都在这个文件里，各 115 / 136 行）
@@ -242,6 +243,7 @@ var frames = createFrameView({
       : (running ? '网页仍可用，只是把串口让给串口助手。' : '当前未占用串口，网页可正常使用。');
 
     refillPortControls($, data);   // N9：侧栏端口/波特率与顶部一致
+    paintShared($, data);          // N17：同口多页面提示
     var st = data.control || 'human';
     var el = $('controlstate');
     el.dataset.state = st;
@@ -425,7 +427,6 @@ function renewWhileComposing() {
 
 /* ── 轮询 ─────────────────────────────────────────────── */
   // 页面刚做过一次"选口 / 回到自动识别"：下一次重建下拉框要用这个值。
-  // 不能用 lastState.port —— 它要等下一次 /status 轮询才更新，最多晚 700ms，
   // 于是下拉框会把刚选好的项又改回去（用户看到"点了又跳回旧口"）。
   var preferredPort = null;
 
@@ -470,7 +471,6 @@ var startedOnce = false;
   }
 
   function tick() {
-    // startedOnce 之前 frameCursor 是 -1 → 只取从现在起的帧；回来后服务器给 cursor
 
     api('/status').then(function (data) {
       if (data && data.ok) { statusLoaded = true; connState(false); renderStatus(data); }
@@ -509,9 +509,9 @@ var startedOnce = false;
 
   /* ── 事件 ─────────────────────────────────────────────── */
   // 1.89：显示/发送编码。选择存在 localStorage，发送时带 encoding（后端按次生效）。
-  var ENC_KEY = 'sb.textEncoding';
   function textEncoding() {
     var sel = document.getElementById('encSel');
+  var ENC_KEY = 'sb.textEncoding';   // 编码偏好（localStorage 的键）
     return sel && sel.value ? sel.value : (localStorage.getItem(ENC_KEY) || 'auto');
   }
 
