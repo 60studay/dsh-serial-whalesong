@@ -353,7 +353,7 @@ def resolve_port(cfg):
         raise _ambiguous(wanted_vid_pid, "match_vid_pid", hits, ports)
         raise BridgeError(
             "no_device",
-            "no matching serial port (VID:PID %s)." % wanted_vid_pid,
+            "没找到匹配的串口（VID:PID %s）。" % wanted_vid_pid,
             hint=[
                 "USB 是否插好",
                 "any yellow warning in Device Manager?",
@@ -404,7 +404,7 @@ def resolve_port(cfg):
             raise _ambiguous(wanted_desc, "match", hits, ports)
         raise BridgeError(
             "no_device",
-            "no matching serial port (description %s)." % wanted_desc,
+            "没找到匹配的串口（描述里含 %s）。" % wanted_desc,
             hint=[
                 "USB 是否插好",
                 "any yellow warning in Device Manager?",
@@ -471,7 +471,7 @@ def resolve_port(cfg):
         # 配了位置但那个位置现在没口：这是"位置对不上"，不是"没config"
         raise BridgeError(
             "no_device",
-            "场景config要求 USB 位置 %s，但现在没有哪个串口在那个位置。" % wanted_location,
+            "场景配置要求 USB 位置 %s，但现在没有哪个串口在那个位置。" % wanted_location,
             hint=["did the port change? (location changes when you move it)",
                   "set match_location in config.json to the current location, or clear it to re-learn",
                   "serial_list shows each port's location"] + _available_hint(ports),
@@ -479,7 +479,7 @@ def resolve_port(cfg):
         )
     raise BridgeError(
         "config",
-        "场景config里没有指定串口（com / match / match_vid_pid / match_serial 都是空的）。",
+        "场景配置里没有指定串口（com / match / match_vid_pid / match_serial 都是空的）。",
         hint=["set \"com\", \"match\" or \"match_serial\" in this scene's config.json",
               "serial_list lists the available ports"] + _available_hint(ports),
         candidates=[port_label(p) for p in ports],
@@ -567,7 +567,7 @@ def _ambiguous(value, field, hits, ports):
     if not hits:
         return BridgeError(
             "no_device",
-            "no matching serial port (%s=%s)." % (field, value),
+            "没找到匹配的串口（%s=%s）。" % (field, value),
             hint=["check the device is plugged in and the driver installed",
                   "serial_list shows the current ports",
                   "or pass com to pick one port"] + _available_hint(ports),

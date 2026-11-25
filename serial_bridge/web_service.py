@@ -26,7 +26,6 @@ DEFAULT_PORT = 8898          # 8899 被 DSH Web GUI 占着，默认从 8898 起�
 PORT_SEARCH_LIMIT = 20
 
 
-# ── 实例文件 ────────────────────────────────────────────────────────────────
 def instance_path(paths, scene):
     return os.path.join(paths["runtime_root"], "state",
                         "%s.web.json" % _safe_name(scene))
@@ -47,8 +46,6 @@ def read_instance(paths, scene):
     if status:
         info["status"] = status
         return info
-    # /status 探不到、但进程还活着 -> 也算"有实例"（2026-11-15 22:5x 实测）：
-    # COM7 喷噪声时 /status 会超过原来的 1 秒，于是每次调用都判"没有页面"，
     # 同一场景被一路开出 8898/8900/8905 三个实例，端口越占越多、串口越来越抢。
     # 宁可复用一个探不到的实例，也不要复制出一堆。
     if _pid_alive(info.get("pid")):

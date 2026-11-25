@@ -29,18 +29,12 @@ STATE_AI = "ai"
 STATE_PAUSED = "paused"
 VALID_STATES = (STATE_HUMAN, STATE_AI, STATE_PAUSED)
 
-# 允许的状态迁移：from -> 可以进入的 to 集合
 TRANSITIONS = {
     STATE_HUMAN: {STATE_AI},
     STATE_AI: {STATE_HUMAN, STATE_PAUSED},
     STATE_PAUSED: {STATE_AI, STATE_HUMAN},
 }
 
-# 默认控制权 = **ai**（用户 22:3x 拍板："没人操作的时候默认权限一定是 AI 的"）。
-# 为什么不是 human：插件存在的意义就是"AI 在用串口"。默认拦着，等于每次开工都要人先点一下
-# [交给AI]，而绝大多数时候根本没人守在页面前。
-# 人类随时可以抢回去（发任何命令、或点[人类接管]），抢回去之后**保持** human，
-# 直到人点[交给AI] —— 默认宽松，但不夺权。
 DEFAULT_STATE = {
     "state": STATE_AI,
     "since": 0.0,
@@ -50,8 +44,6 @@ DEFAULT_STATE = {
     "scene": "",
     "watch": {},
     "note": "",
-    # 页面上手动选的串口（1.18）：**用户的运行期选择，不进 config.json**。
-    # 放在状态文件里，所以进程重启后仍然是它；空串 = 回到 config 的匹配规则。
     "override_com": "",
     "override_baud": 0,
     # 1.44：人接管到什么时候（epoch 秒）。
@@ -518,6 +510,9 @@ class SharedState(object):
 
     # ── 告警 ────────────────────────────────────────────────────────────────
     def append_alert(self, alert):
+        # N19：告警按场景归属（alerts.jsonl 全局一份，必须自己带来源）
+        if isinstance(alert, dict) and not alert.get("scene"):
+            alert = dict(alert, scene=getattr(self, "scene", "") or "")
         self._ensure_dir()
         record = dict(alert)
         record.setdefault("ts", _now())
@@ -650,6 +645,10 @@ class SharedState(object):
                 rows.append(json.loads(line))
             except ValueError:
                 continue
+        # N19：只显示本场景的告警（没有 scene 字段的旧记录不显示）
+        _mine = str(getattr(self, "scene", "") or "")
+        if _mine:
+            rows = [row for row in rows if str(row.get("scene") or "") == _mine]
         # 每种 (rule, reason) 到"最新一条"为止的连续次数。
         # 注意：链一旦断了就锁定（done），否则后面更旧的行会把 count 重置成 1，
         # 结果永远是"最老那一小段"的长度（第一版就是这个错，测得 streak 一直是 6）。

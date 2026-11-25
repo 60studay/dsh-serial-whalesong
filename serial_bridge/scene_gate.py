@@ -139,7 +139,7 @@ def require(runtime_root, scene):
         return
     raise BridgeError(
         "scene_not_enabled",
-        "场景config「%s」本轮没开放。" % name,
+        "场景「%s」本轮没开放。" % name,
         hint=[
             "要用它：说一句「用 %s 场景」（或 serial_send(scene=\"%s\") 前先 scene-enable）" % (name, name),
             "不想用场景也可以直连：serial_send(com=\"COM7\", baud=115200, command=\"AT\")",

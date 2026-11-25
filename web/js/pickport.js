@@ -147,19 +147,24 @@ export function initPortPicker(opts) {
   });
 
   // 下拉框换口 / 换波特率：立即重连
-  ['portSelect', 'baudSelect'].forEach(function (id) {
-    $(id).addEventListener('change', function () {
-      post('/reconnect', {
-        com: $('portSelect').value,
-        baud: parseInt($('baudSelect').value, 10) || 0
-      }).then(function (data) {
-        if (!data.ok) { pushEvent('bad', errLine(data.error)); return; }
-        pushEvent('', '已重连 ' + data.port + ' @ ' + data.baud);
-        // 波特率提示（2026-11-17）：这个口上次用的是别的速率 -> 给两个按钮，不自动改
-        if (data.baud_hint) { showBaudHint(data.baud_hint); }
-        tick();
-      });
+  // N18：换波特率时**不能**把端口一起提交（否则会把"第一个口"锁成 override）
+  function reconnect(body, label) {
+    post('/reconnect', body).then(function (data) {
+      if (!data.ok) { pushEvent('bad', errLine(data.error)); return; }
+      pushEvent('', label + '：' + (data.port || '（未连接）') + ' @ ' + data.baud);
+      if (data.baud_hint) { showBaudHint(data.baud_hint); }
+      tick();
     });
+  }
+
+  $('portSelect').addEventListener('change', function () {
+    reconnect({ com: $('portSelect').value,
+                baud: parseInt($('baudSelect').value, 10) || 0 }, '已换口并重连');
+  });
+
+  $('baudSelect').addEventListener('change', function () {
+    // 只改波特率：com 传空串 = 不动端口
+    reconnect({ com: '', baud: parseInt($('baudSelect').value, 10) || 0 }, '已改波特率');
   });
 
   /* 波特率不一致：一行提示 + 两个按钮（[用上次] / [用场景]）。
