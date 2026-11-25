@@ -72,6 +72,23 @@ export function initSceneGate(deps) {
       baud.className = 'gate-baud';
       baud.textContent = item.baud ? ' ' + item.baud : '';
 
+      // N23：一级入口 —— 点一下就切到该场景（不用打开「…」）
+      const go = document.createElement('button');
+      go.className = 'ghost gate-go';
+      go.type = 'button';
+      go.textContent = '切到';
+      go.title = '切到这个场景（停当前监听/补采，按它重开）';
+      go.addEventListener('click', function (event) {
+        event.stopPropagation();
+        const select = $('sceneSwitch');
+        if (select) {
+          select.value = item.name;
+          select.dispatchEvent(new Event('change'));
+        } else {
+          post('/scene-switch', { scene: item.name }).then(function () { load(); });
+        }
+      });
+
       const more = document.createElement('button');
       more.className = 'ghost gate-more';
       more.type = 'button';
@@ -87,6 +104,7 @@ export function initSceneGate(deps) {
       row.appendChild(tick);
       row.appendChild(label);
       row.appendChild(baud);
+      row.appendChild(go);
       row.appendChild(more);
       row.addEventListener('keydown', onRowKey);
       row.tabIndex = 0;
@@ -250,8 +268,21 @@ export function initSceneGate(deps) {
         text: node ? node.textContent : '',
         title: document.title
       };
-      if (node) node.textContent = '· ' + name;
-      document.title = '鲸歌 · ' + name;
+      // N21：下拉值 / 页内场景名 / 标签标题 三处一起改；
+      // 之后 3 秒内反复纠正 —— 防止 /status 带着旧 scene 回来把它盖回去
+      const paint = function () {
+        if (node) node.textContent = '· ' + name;
+        document.title = '鲸歌 · ' + name;
+        if (select.value !== name) select.value = name;
+      };
+      paint();
+      let tries = 0;
+      const timer = setInterval(function () {
+        tries += 1;
+        const shown = node ? String(node.textContent || '').replace(/^·\s*/, '') : name;
+        if (shown === name || tries > 12) { clearInterval(timer); return; }
+        paint();
+      }, 250);
       post('/scene-switch', { scene: name }).then(function (data) {
         if (!data || !data.ok) {
           if (node) node.textContent = before.text;
