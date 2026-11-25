@@ -153,6 +153,19 @@ def start(paths, cfg, device, scene=""):
     _loop["stop"] = event
     stats = {"samples": 0, "rounds": 0, "since": time.time(), "device": device,
              "scene": scene, "last": {}}
+    # N16 ②：本次启动的计数清零，累计值另存 total_*
+    try:
+        _old = read_state(paths) or {}
+        write_state(paths,
+                    total_ok_count=int(_old.get("total_ok_count") or _old.get("ok_count") or 0),
+                    total_fail_count=int(_old.get("total_fail_count")
+                                         or _old.get("fail_count") or 0),
+                    ok_count=0, fail_count=0, rate_1h=None, samples_1h=0,
+                    avg_interval_ms=None, samples_n=0,
+                    tx_ms=None, wait_ms=None, wait_owner_ms=None,
+                    started_at=round(time.time(), 3), stopped_at=None)
+    except Exception:
+        pass
 
     def run():
         from . import capture
@@ -160,15 +173,20 @@ def start(paths, cfg, device, scene=""):
             for poll in polls:
                 if event.is_set():
                     break
+                _tick_start = time.time()
                 # 让口：页面正在发命令时这一拍跳过（不抢口）
                 busy = os.path.join(str(paths.get("runtime_root") or "."), "state", "send.busy")
-                if os.path.isfile(busy):
-                    event.wait(0.2)
-                    continue
+                _wait_owner = 0.0
+                while os.path.isfile(busy) and not event.is_set():
+                    event.wait(0.05)
+                    _wait_owner += 0.05
+                _tx_start = time.time()
                 info = {}
                 rows = sample_once(cfg, device, poll, detail=info)
+                _tx_ms = (time.time() - _tx_start) * 1000.0
                 if not rows:
-                    _no_match = "no-match" in str(info.get("error") or "")
+                    # N16 ①：任何一次采样失败都算"这次没拿到"（判据要求失败后 no_match=true）
+                    _no_match = True
                     msg = "采样 0 行%s（命令 %s，设备 %s，原因 %s：%s）" % (
                         "·无匹配行" if _no_match else "",
                         poll["command"], device, info.get("error") or "?",
@@ -206,7 +224,8 @@ def start(paths, cfg, device, scene=""):
                         written = series.append(paths, batch)
                         write_state(paths, active=True, pid=os.getpid(), configured=True,
                                     device=device, scene=scene, every_ms=poll["every_ms"],
-                                    last_ok_at=round(time.time(), 3), last_err="")
+                                    last_ok_at=round(time.time(), 3), last_err="",
+                                    no_match=False)
                         try:
                             bump_counters(paths, ok=True)   # M1：成功计数
                         except Exception:
@@ -229,10 +248,18 @@ def start(paths, cfg, device, scene=""):
                         _gap_ms if not _old else _old * 0.8 + _gap_ms * 0.2, 1)
                     stats["samples_n"] = int(stats.get("samples_n") or 0) + 1
                 stats["last_done"] = _done
+                _wait_ms = max(0.0, poll["every_ms"] - (time.time() - _done) * 1000.0)
+                _avg_tx = float(stats.get("tx_ms") or 0)
+                stats["tx_ms"] = round(_tx_ms if not _avg_tx else _avg_tx * 0.8 + _tx_ms * 0.2, 1)
+                stats["wait_ms"] = round(_wait_ms, 1)
+                stats["wait_owner_ms"] = round(
+                    float(stats.get("wait_owner_ms") or 0) * 0.8 + _wait_owner * 1000.0 * 0.2, 1)
                 try:
                     write_state(paths, avg_interval_ms=stats.get("avg_interval_ms"),
                                 configured_ms=int(poll["every_ms"]),
-                                samples_n=stats.get("samples_n"))
+                                samples_n=stats.get("samples_n"),
+                                tx_ms=stats.get("tx_ms"), wait_ms=stats.get("wait_ms"),
+                                wait_owner_ms=stats.get("wait_owner_ms"))
                 except Exception:
                     pass
                 _wait = poll["every_ms"] / 1000.0 - (time.time() - _done)
