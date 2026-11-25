@@ -164,7 +164,7 @@ def check(paths, scene):
     try:
         from . import polls as polls_mod
         st = polls_mod.read_state(paths) or {}
-        rate = st.get("rate_1h")
+        rate = st.get("rate_recent", st.get("rate_1h"))
         if cfg.get("extra_polls") and rate is not None and rate < 0.5:
             issues.append({"id": "polls-rate", "problem": "补采成功率 %.0f%%（近 %d 次）"
                            % (rate * 100, int(st.get("samples_1h") or 0)),

@@ -160,7 +160,7 @@ def start(paths, cfg, device, scene=""):
                     total_ok_count=int(_old.get("total_ok_count") or _old.get("ok_count") or 0),
                     total_fail_count=int(_old.get("total_fail_count")
                                          or _old.get("fail_count") or 0),
-                    ok_count=0, fail_count=0, rate_1h=None, samples_1h=0,
+                    ok_count=0, fail_count=0, rate_session=None,
                     avg_interval_ms=None, samples_n=0,
                     tx_ms=None, wait_ms=None, wait_owner_ms=None,
                     started_at=round(time.time(), 3), stopped_at=None)
@@ -326,8 +326,13 @@ def bump_counters(paths, ok=True, rate_window_s=3600):
     except OSError:
         rows = []
     good = sum(1 for row in rows if row.get("ok"))
-    state["rate_1h"] = round(good / len(rows), 3) if rows else None
+    # 两种口径分开命名（对面 12:55 方案 A）：
+    state["rate_recent"] = round(good / len(rows), 3) if rows else None
     state["samples_1h"] = len(rows)
+    state["rate_1h"] = state["rate_recent"]        # 兼容旧读法
+    _ok = int(state.get("ok_count") or 0)
+    _fail = int(state.get("fail_count") or 0)
+    state["rate_session"] = round(_ok / (_ok + _fail), 3) if (_ok + _fail) else None
     write_state(paths, **state)
     return state
 
