@@ -398,6 +398,18 @@ def boot(paths, scene_name, device=""):
         _log(paths, "端口不一致：缓存 %s / 场景解析 %s -> 用场景的" % (device, resolved))
     elif device and not resolved:
         resolved = device
+    # N17：同一个口已经有别的页面在跑 -> 不起补采（两个页面抢口会出乱码）
+    try:
+        from . import page_registry
+        others = page_registry.shared_with(paths, resolved)
+    except Exception:
+        others = []
+    if others:
+        _log(paths, "同口还有别的页面在用 %s（%s），本页面不起补采"
+             % (resolved, "、".join(str(row.get("scene")) for row in others)))
+        write_state(paths, device=resolved, scene=scene_name, active=False,
+                    configured=True, shared_with=[row.get("scene") for row in others])
+        return {"active": False, "shared": others}
     result = start(paths, cfg, resolved, scene=scene_name)
     # M2：连接后一次性命令（固件 v0.9：$P/$M 默认关，要发 F1 才开）
     for command in (cfg.get("on_connect") or []):
