@@ -94,6 +94,12 @@ def _ports_detected(paths):
 def _shared_pages(server, port):
     try:
         from .. import page_registry
+        if not port:
+            # 没传端口时自己解析一次（state 里的 port 常是空的）
+            try:
+                port = str(server.current_device().get("device") or "")
+            except Exception:
+                port = ""
         try:
             page_registry.register_self(server)      # 顺手刷新自己的登记（端口可能刚解析出来）
         except Exception:
