@@ -243,7 +243,7 @@ var frames = createFrameView({
       : (running ? '网页仍可用，只是把串口让给串口助手。' : '当前未占用串口，网页可正常使用。');
 
     refillPortControls($, data);   // N9：侧栏端口/波特率与顶部一致
-    paintShared($, data);          // N17：同口多页面提示
+    paintShared($, data, pushEvent);   // N17：同口多页面提示（带痕迹）
     var st = data.control || 'human';
     var el = $('controlstate');
     el.dataset.state = st;
