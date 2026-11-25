@@ -68,6 +68,7 @@ export function initSceneGate(deps) {
       label.className = 'gate-name';
       // 22:05：页面上也要能看出"这是示例还是我的"（serial_list 里已经有了）
       label.textContent = item.name + (item.origin === 'user' ? ' [我的]' : ' [示例]');
+      label.title = item.name;      // N26：全名放 title（悬停可见）
       const baud = document.createElement('span');
       baud.className = 'gate-baud';
       baud.textContent = item.baud ? ' ' + item.baud : '';
@@ -169,8 +170,13 @@ export function initSceneGate(deps) {
 
   /* ── 新建场景 ─────────────────────────────────────────── */
   function openCreate() {
-    const name = window.prompt('新场景叫什么？（例如 示例设备）');
+    const name = window.prompt('新场景叫什么？（最多 ' + MAX_SCENE_CHARS + ' 个字符）');
     if (!name) return;
+    if (String(name).length > MAX_SCENE_CHARS) {
+      pushEvent('bad', '场景名太长：最多 ' + MAX_SCENE_CHARS + ' 个字符（你输入了 '
+        + String(name).length + ' 个）');
+      return;
+    }
     const baud = window.prompt('波特率？（例如 115200）', '115200');
     if (!baud) return;
     const location = window.prompt('USB 位置或口号（可留空；例如 1-4 或 COM7）', '') || '';
@@ -237,6 +243,7 @@ export function initSceneGate(deps) {
 }
 
   /* N16-b：顶部"当前场景"下拉 —— 不点「…」也能切场景 */
+  const sceneBauds = {};
   export function initSceneSwitch(deps) {
     const { $, api, post, pushEvent, errLine } = deps;
     const select = $('sceneSwitch');
@@ -246,6 +253,10 @@ export function initSceneGate(deps) {
       return node ? String(node.textContent || '').trim().replace(/^·\s*/, '') : '';
     };
     api('/scene-gate').then(function (data) {
+      // N26：记下每个场景的波特率，乐观更新时横幅一起改
+      ((data && data.scenes) || []).forEach(function (item) {
+        if (item.name) sceneBauds[item.name] = item.baud || 0;
+      });
       const names = ((data && data.scenes) || [])
         .filter(function (item) { return item.enabled; })
         .map(function (item) { return item.name; });
@@ -274,6 +285,15 @@ export function initSceneGate(deps) {
         if (node) node.textContent = '· ' + name;
         document.title = '鲸歌 · ' + name;
         if (select.value !== name) select.value = name;
+        // N26：横幅波特率也一起改（场景配置里带着 baud）
+        const pill = $('portPill');
+        const baud = sceneBauds[name];
+        if (pill && baud) {
+          const text = String(pill.textContent || '');
+          if (text.indexOf('@') > 0) {
+            pill.textContent = text.split('@')[0].replace(/\s+$/, '') + ' @ ' + baud;
+          }
+        }
       };
       paint();
       let tries = 0;

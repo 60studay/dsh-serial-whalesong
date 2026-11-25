@@ -691,3 +691,9 @@
   border-top: 1px solid rgba(128,128,128,.2);
 }
 .palette-group:first-child { border-top: none; }
+
+/* N26：下拉与场景名限宽（不随最长项撑开，超长截断 + title 全名） */
+#sceneSwitch { min-width: 8em; max-width: 16em; text-overflow: ellipsis;
+               white-space: nowrap; overflow: hidden; }
+.gate-name { display: inline-block; max-width: 12em; overflow: hidden;
+             text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
