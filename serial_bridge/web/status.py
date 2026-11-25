@@ -26,8 +26,8 @@ def _observe(paths, scene, channel):
         data = observe.panel(paths, scene, channel, info)
         data["line"] = observe.render_line(data)
         return data
-    except Exception as exc:
-        return {"line": "观测不可用：%r" % (exc,), "mode": "", "parse": ""}
+    except Exception:
+        return {}
 
 
 def _capture_status(paths, channel):
@@ -157,6 +157,13 @@ class StatusMixin(object):
 
 
     def status(self):
+        import time as _time
+        _marks = {}
+        _t_all = _time.time()
+        def _lap(name, since):
+            _marks[name] = round((_time.time() - since) * 1000.0, 1)
+            return _time.time()
+
         # 1.44：有倒计时就顺手结算（不然页面看到的是"已经过期但还没翻转"的旧状态）
         try:
             self.state.expire_human_command()
@@ -224,6 +231,7 @@ class StatusMixin(object):
             "needs_port_choice": None,          # 等解析结果出来再填（见下）
         }
         try:
+            _t_dev = _time.time()
             now_ts = time.time()
             cache = getattr(self, "_device_cache", None)
             if cache and (now_ts - cache[0]) < 30.0:
@@ -231,12 +239,24 @@ class StatusMixin(object):
             else:
                 resolved = self.current_device()
                 self._device_cache = (now_ts, resolved)
+            _lap("current_device", _t_dev)
             data["resolved"] = resolved
             data["port"] = resolved["device"]
             # capture 按**通道=串口**记（不是场景名）：这里已有解析后的 device，覆盖前面那份
+            _t_cap = _time.time()
             data["capture"] = _capture_status(self.paths, resolved["device"])
+            _lap("capture_status", _t_cap)
             # 第 3 件（观测面板）：模式/带宽/解析率/省略项/最近告警 一行
-            data["observe"] = _observe(self.paths, self.scene.name, resolved["device"])
+            _t_obs = _time.time()
+            # observe 是最慢的一段（实测 0.8~1.3s）：5 秒内复用上次结果
+            _obs_key = (self.scene.name, resolved["device"])
+            _obs_cache = getattr(self, "_observe_cache", None)
+            if _obs_cache and _obs_cache[0] == _obs_key and (_time.time() - _obs_cache[1]) < 5.0:
+                data["observe"] = _obs_cache[2]
+            else:
+                data["observe"] = _observe(self.paths, self.scene.name, resolved["device"])
+                self._observe_cache = (_obs_key, _time.time(), data["observe"])
+            _lap("observe", _t_obs)
             # 这个口是"我选的"还是"config匹配出来的"——页面上要能看出来（1.18）
             data["port_source"] = "override" if self.override_com else "auto"
             data["port_unresolved"] = False
@@ -304,6 +324,25 @@ class StatusMixin(object):
                              "text_encoding": prefs.get("text_encoding") or "auto"}
         except Exception:
             data["prefs"] = {"cmdpalette_enabled": True}
+        try:
+            import json as _json
+            _marks["total_ms"] = round((_time.time() - _t_all) * 1000.0, 1)
+            _path = os.path.join(str(self.paths.get("runtime_root") or "."),
+                                 "state", "status-timing.json")
+            _rows = []
+            if os.path.isfile(_path):
+                try:
+                    with open(_path, encoding="utf-8") as _h:
+                        _rows = _json.load(_h) or []
+                except (OSError, ValueError):
+                    _rows = []
+            _rows.append(_marks)
+            _rows = _rows[-20:]
+            os.makedirs(os.path.dirname(_path), exist_ok=True)
+            with open(_path, "w", encoding="utf-8", newline="\n") as _h:
+                _json.dump(_rows, _h, ensure_ascii=False)
+        except Exception:
+            pass
         return data
 
 
