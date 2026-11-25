@@ -69,5 +69,21 @@ def switch(server, name):
                               scene=server.scene_name, device=device)
     except Exception:
         started = False
+    # N22：人类在页面切场景 -> 顺带收回控制权（默认开，设置里可关）
+    control_note = ""
+    try:
+        from . import uiprefs
+        prefs = uiprefs.read_prefs(server.paths)
+        if prefs.get("scene_switch_take_control", True):
+            # control("human") 自己会校验"当前能否收权"（ai/paused 才允许）
+            try:
+                server.control("human", actor="human")
+                control_note = "人接管（切场景）"
+            except Exception:
+                control_note = ""
+    except Exception:
+        control_note = ""
+
     return {"ok": True, "old_scene": old_name, "scene": server.scene_name,
-            "device": device, "polls_active": started}
+            "device": device, "polls_active": started,
+            "control_note": control_note}

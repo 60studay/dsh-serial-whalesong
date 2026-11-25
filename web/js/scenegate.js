@@ -263,6 +263,7 @@ export function initSceneGate(deps) {
           return;
         }
         pushEvent('', '已切到场景「' + name + '」');
+        if (data.control_note) pushEvent('', data.control_note);   // N22：人接管（切场景）
       });
     });
   }
