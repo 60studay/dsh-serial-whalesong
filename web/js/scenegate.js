@@ -35,39 +35,33 @@ export function initSceneGate(deps) {
       : '一个都没启用：也可以直接用端口 + 波特率发命令';
   }
 
+
+  /* N25：面板顶部的"切回「Y」"（必须在 panel 清空之后再画） */
+  function paintBackBar(panel) {
+    if (!panel) return;
+    const prev = state.prev_scene;
+    const node = $('sceneName');
+    const current = node ? String(node.textContent || '').replace(/^·\s*/, '') : '';
+    if (!prev || prev === current) return;
+    const bar = document.createElement('div');
+    bar.id = 'sceneBackBar';
+    bar.className = 'hint';
+    const btn = document.createElement('button');
+    btn.className = 'ghost';
+    btn.type = 'button';
+    btn.textContent = '切回「' + prev + '」';
+    btn.addEventListener('click', function () {
+      const select = $('sceneSwitch');
+      if (select) { select.value = prev; select.dispatchEvent(new Event('change')); }
+    });
+    bar.appendChild(btn);
+    panel.insertBefore(bar, panel.firstChild);
+  }
+
   function paintPanel() {
-    // N25：顶部给一个"切回上一个场景"（有 prev 且不是当前才显示）
-    try {
-      const box = $('sceneGatePanel');
-      if (box) {
-        const prev = state.prev_scene;
-        const current = (function () {
-          const node = $('sceneName');
-          return node ? String(node.textContent || '').replace(/^·\s*/, '') : '';
-        })();
-        let bar = document.getElementById('sceneBackBar');
-        if (!bar) {
-          bar = document.createElement('div');
-          bar.id = 'sceneBackBar';
-          bar.className = 'hint';
-          box.insertBefore(bar, box.firstChild);
-        }
-        bar.textContent = '';
-        if (prev && prev !== current) {
-          const btn = document.createElement('button');
-          btn.className = 'ghost';
-          btn.type = 'button';
-          btn.textContent = '切回「' + prev + '」';
-          btn.addEventListener('click', function () {
-            const select = $('sceneSwitch');
-            if (select) { select.value = prev; select.dispatchEvent(new Event('change')); }
-          });
-          bar.appendChild(btn);
-        }
-      }
-    } catch (e) { /* 面板不在就算了 */ }
 
     panel.textContent = '';
+    paintBackBar(panel);
     if (!state.scenes.length) {
       const empty = document.createElement('div');
       empty.className = 'gate-empty';
