@@ -36,6 +36,37 @@ export function initSceneGate(deps) {
   }
 
   function paintPanel() {
+    // N25：顶部给一个"切回上一个场景"（有 prev 且不是当前才显示）
+    try {
+      const box = $('sceneGatePanel');
+      if (box) {
+        const prev = state.prev_scene;
+        const current = (function () {
+          const node = $('sceneName');
+          return node ? String(node.textContent || '').replace(/^·\s*/, '') : '';
+        })();
+        let bar = document.getElementById('sceneBackBar');
+        if (!bar) {
+          bar = document.createElement('div');
+          bar.id = 'sceneBackBar';
+          bar.className = 'hint';
+          box.insertBefore(bar, box.firstChild);
+        }
+        bar.textContent = '';
+        if (prev && prev !== current) {
+          const btn = document.createElement('button');
+          btn.className = 'ghost';
+          btn.type = 'button';
+          btn.textContent = '切回「' + prev + '」';
+          btn.addEventListener('click', function () {
+            const select = $('sceneSwitch');
+            if (select) { select.value = prev; select.dispatchEvent(new Event('change')); }
+          });
+          bar.appendChild(btn);
+        }
+      }
+    } catch (e) { /* 面板不在就算了 */ }
+
     panel.textContent = '';
     if (!state.scenes.length) {
       const empty = document.createElement('div');
@@ -311,7 +342,11 @@ export function initSceneGate(deps) {
           return;
         }
         clearInterval(timer);
-        pushEvent('', '已切到场景「' + name + '」');
+        if (data.switch_by === 'ai' || data.switch_by === 'model') {
+          pushEvent('', 'AI 把场景切到「' + name + '」（原「' + (data.old_scene || '?') + '」）');
+        } else {
+          pushEvent('', '已切到场景「' + name + '」');
+        }
         if (data.control_note) pushEvent('', data.control_note);
         if (data.readonly) pushEvent('warn', '只读观察：不会占用串口');
       });

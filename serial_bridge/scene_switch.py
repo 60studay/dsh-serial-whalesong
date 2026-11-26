@@ -22,7 +22,7 @@ def _holders(server, scene):
     return [{"scene": row.get("scene"), "pid": row.get("pid")} for row in rows], device
 
 
-def switch(server, name, mode=""):
+def switch(server, name, mode="", actor="page"):
     """停监听/补采 -> 释放口 -> 载入新场景 -> 重置 override -> 重起补采。"""
     from . import polls as polls_mod
 
@@ -59,6 +59,13 @@ def switch(server, name, mode=""):
     except Exception:
         pass
 
+    # N25：留下"从哪来、谁切的"，供状态轨和"切回"
+    try:
+        import time as _time
+        server.state.update(scene_prev=old_name, scene_prev_at=round(_time.time(), 3),
+                            scene_switch_by=str(actor or "page"))
+    except Exception:
+        pass
     server.scene = new_scene
     server.scene_name = new_scene.name
     server.override_com = ""
@@ -94,6 +101,7 @@ def switch(server, name, mode=""):
         polls_mod.write_state(server.paths, stopped_at=None, active=False,
                               scene=server.scene_name, device=device, readonly=True)
         return {"ok": True, "old_scene": old_name, "scene": server.scene_name,
+            "switch_by": str(actor or "page"),
                 "device": device, "polls_active": False, "readonly": True,
                 "holders": holders}
     server.readonly = False
@@ -120,5 +128,6 @@ def switch(server, name, mode=""):
         control_note = ""
 
     return {"ok": True, "old_scene": old_name, "scene": server.scene_name,
+            "switch_by": str(actor or "page"),
             "device": device, "polls_active": started,
             "control_note": control_note}

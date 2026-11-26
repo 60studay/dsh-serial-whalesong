@@ -102,6 +102,12 @@ class PortMixin(object):
         # 组 3（第 8 件）：两个场景指向同一个口 → 提示"通常选一个就够"
         # D3（17:10）：只统计**会参与自动匹配**的场景（示例场景 auto_match=false 不算），
         # 否则插一块板就会显示"7 个场景指向 COM7"。
+        # N25：上一个场景（供"切回"）
+        try:
+            _st = self.state.read()
+            prev_scene = str(_st.get("scene_prev") or "")
+        except Exception:
+            prev_scene = ""
         same_port_hint = ""
         try:
             from ..config import load_scene as _load_scene
@@ -152,6 +158,7 @@ class PortMixin(object):
         return {"ok": True, "enabled": sorted(enabled),
                 "order": scene_gate.order(self.paths["runtime_root"]),
                 "same_port_hint": same_port_hint,
+                "prev_scene": prev_scene,          # N25：上一个场景（供"切回"）
                 "scenes": scene_gate.sort_scenes(self.paths["runtime_root"], rows)}
 
     def set_scene_gate(self, names, order=None):

@@ -260,7 +260,8 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 return self._json(self.ctx["create_scene"](body))
             if path == "/scene-switch":
                 return self._json(self.ctx["switch_scene"](
-                    str(body.get("scene") or ""), str(body.get("mode") or "")))
+                    str(body.get("scene") or ""), str(body.get("mode") or ""),
+                    str(body.get("actor") or "page")))
             if path == "/scene-gate":
                 return self._json(self.ctx["set_scene_gate"](body.get("enabled") or [],
                                                             body.get("order")))
