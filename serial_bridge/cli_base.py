@@ -114,7 +114,7 @@ def _emit(data):
         scene = _PENDING_INFER.get("scene", "")
         if isinstance(data.get("data"), dict):
             data["data"] = dict(data["data"],
-                                scene_source="inferred(only_usb_port+only_scene)",
+                                scene_source=_PENDING_INFER.get("source", ""),
                                 note=note)
         if isinstance(data.get("error"), dict):
             data["error"] = dict(data["error"], inferred_scene=scene, note=note)
@@ -167,10 +167,11 @@ def _ok(data):
 _PENDING_INFER = {}
 
 
-def note_inferred(scene, note):
-    """S1：登记"本次场景是推断来的"，成功/失败响应里都要能看出来。"""
+def note_inferred(scene, note, source="inferred(only_usb_port+only_scene)"):
+    """S1/S2：登记"本次场景是推断来的"，成功/失败响应里都要能看出来。"""
     _PENDING_INFER["scene"] = str(scene or "")
     _PENDING_INFER["note"] = str(note or "")
+    _PENDING_INFER["source"] = str(source or "")
 
 
 def _fail(error):

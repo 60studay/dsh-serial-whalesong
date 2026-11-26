@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """跨进程共享状态：控制权状态机 + 告警记录（v2 交接文档 3.5 / 3.6）。
 
 为什么在文件里而不是内存里：网页进程和 DSH 插件进程是两个独立进程，
@@ -46,8 +45,6 @@ DEFAULT_STATE = {
     "note": "",
     "override_com": "",
     "override_baud": 0,
-    # 1.44：人接管到什么时候（epoch 秒）。
-    #   None  = 永久（点了「人类接管」）
     "control_until": None,
 }
 
@@ -266,6 +263,8 @@ class SharedState(object):
                 continue
             if not isinstance(data, dict):   # pages.json 等是数组
                 continue
+            if not isinstance(data, dict):   # pages.json 等是数组文件，跳过
+                continue
             if str(data.get("port") or "").strip() != device:
                 continue
             state = data.get("state")
@@ -324,6 +323,8 @@ class SharedState(object):
                 with open(path, encoding="utf-8") as handle:
                     data = json.load(handle)
             except (OSError, ValueError):
+                continue
+            if not isinstance(data, dict):   # pages.json 等是数组文件，跳过
                 continue
             if not isinstance(data, dict):   # pages.json 等是数组文件，跳过
                 continue

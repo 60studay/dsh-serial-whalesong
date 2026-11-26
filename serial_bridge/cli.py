@@ -115,8 +115,29 @@ def _cmd_send_inner(paths, args):
             "match_location": _loc,
         })
     else:
-        _inferred, _infer_note = cli_misc.infer_single_scene(paths)
-        if _inferred:
+        from . import scene_infer as _si
+        _fp_scene, _fp_note, _fp_many = _si.infer_by_fingerprint(paths)
+        if _fp_many:
+            raise BridgeError(
+                "scene_ambiguous",
+                "按指纹认出了多个场景：%s，需要你选一个。" % "、".join(_fp_many),
+                hint=["serial_send(scene=\"<名字>\") 指定一个"])
+        if _fp_scene:
+            args.scene = _fp_scene
+            scene = _scene(paths, _fp_scene)
+            try:
+                scene.cfg["_infer_note"] = _fp_note
+                from . import cli_base as _cb2
+                _cb2.note_inferred(_fp_scene, _fp_note, source="fingerprint")
+            except Exception:
+                pass
+            print(_fp_note)
+            _inferred = None
+        else:
+            _inferred, _infer_note = cli_misc.infer_single_scene(paths)
+        if _fp_scene:
+            pass
+        elif _inferred:
             args.scene = _inferred
             scene = _scene(paths, _inferred)
             try:
@@ -301,7 +322,6 @@ def _cmd_send_inner(paths, args):
             "scene": scene.name,
             "command": args.command,
             "port": forwarded.get("port") or "",
-            # 对面 19:30 的判据就是看这个字段（给了 --com 必须能看到 override）。
             "port_source": forwarded.get("port_source") or "web",
             "note": forwarded.get("note") or "已交给网页发送",
             "response": forwarded.get("rx_text") or "",
@@ -309,19 +329,15 @@ def _cmd_send_inner(paths, args):
             "bytes": int(forwarded.get("bytes") or 0),
             "elapsed_ms": int(forwarded.get("elapsed_ms") or 0),
             "empty": not bool(forwarded.get("rx_text")),
-            # 明确标记"这条是网页实例发的"（port_source 可能是 override，不能拿它判断）
             "forwarded": True,
-            # 1.77：新增字段必须过一次转发路径（warn 级危险提示）
             **({"warning": (forwarded.get("warning") or _danger_warning)}
                if (forwarded.get("warning") or _danger_warning) else {}),
         }
         if accepted_only:
             data["note"] = "已交给网页发送（监视模式，回显在网页上）"
-        # 21:10：页面已压过一次（rx_text 是摘要）——采纳它的 view，不再 decorate
         from . import forward_view
         if forward_view.adopt_forwarded(data, forwarded)[1]:
             return _ok(cli_forward._require_reply(data, cfg))
-        # 1.72 补漏：转发路径也要记住成功的口（否则页面开着时成功永远不记 last_port）
         try:
             if data.get("port"):
                 state.remember_port(data["port"])
@@ -333,7 +349,6 @@ def _cmd_send_inner(paths, args):
     from . import listener as _listener   # P1：发命令前让监听让口
     _paused = _listener.request_pause(paths["runtime_root"])
 
-    # 没有管家、又要求"发完就走"：写完立刻关，回显之后用 read 取
     if getattr(args, "no_wait", False):
         sent = serial_io.send_only(cfg, resolved["device"], args.command)
         push_mod.push_frame(paths, scene.name, args.command, "",
@@ -364,7 +379,6 @@ def _cmd_send_inner(paths, args):
             stale_page = bool(_cleaned)
         except Exception:
             stale_page = False
-        # 14:25 ③：所有重试策略收进一个 3 秒总预算里
         result = cli_forward.send_with_budget(
             cfg, resolved["device"], args.command,
             budget_s=float(getattr(args, "send_budget", 0) or 0) or None,
@@ -372,7 +386,6 @@ def _cmd_send_inner(paths, args):
             dangerous=(_danger is not None), retry_busy=stale_page)
         if getattr(args, "retry_once", False) is False and isinstance(result, dict):
             result.pop("retry_note", None)
-        # 1.71：记住这个场景成功的口，下次歧义时优先它
         try:
             state.remember_port(resolved["device"])
             loc = str(resolved.get("location") or "").strip()
@@ -383,7 +396,6 @@ def _cmd_send_inner(paths, args):
                         loc = str(item.get("location") or "")
                         break
             if loc:
-                # 14:25 ①：位置memory只写 port-history（唯一来源），state 里不再存
                 try:
                     from . import port_history
                     port_history.remember(paths["runtime_root"], resolved["device"],
@@ -394,7 +406,6 @@ def _cmd_send_inner(paths, args):
         except Exception:
             pass
     except BridgeError as exc:
-        # 16:45 B1：歧义时**问人一次**（不做关键词表），然后停下等
         if exc.kind == "ambiguous_device" and not getattr(args, "com", "") and not getattr(args, "where", ""):
             try:
                 from . import notes as notes_mod, pending_question
@@ -415,22 +426,16 @@ def _cmd_send_inner(paths, args):
                 raise
             except Exception:
                 pass
-        # 1.55：**失败也要留一行**，否则"AI 发了但没回应"在页面上完全看不出来
         push_mod.push_frame(paths, scene.name, args.command, "",
                             push_mod.push_source(actor),
                             error_kind=exc.kind, error_message=exc.message)
-        # 1.63：设备不回话时，如果本机还有**同型号**的另一个口，直接点出来 ——
-        # "场景落到 A 口、设备其实插在 B 口"是最常见的坑，只提示接线会让人白拆。
         if exc.kind == "port_busy":
             diag.explain_port_busy(exc, paths, HERE)
         if exc.kind == "no_response":
-            # 1.104：设备没回话时先看它是不是搬到别的 USB 口了（只读探活），
-            # 再由 diag 补"本机还有哪些同型号口"
             if not cfg.get("_explicit_com"):
                 diag.diagnose_moved_device(cfg, resolved["device"])
             diag.explain_no_response(exc, resolved, cfg, scene.name)
         raise
-    # 1.55：页面开着时，页面之外的直发也要进帧流（空回显也算一条 TX）
     push_mod.push_frame(paths, scene.name, args.command,
                         result.get("rx_text") or "",
                         push_mod.push_source(actor), resolved.get("device", ""))
@@ -504,8 +509,6 @@ def build_parser():
     parser = argparse.ArgumentParser(description="DSH Whalesong（鲸歌）v2")
     sub = parser.add_subparsers(dest="action_name")
 
-    # 只读类五个（cli_query）与网页那组（cli_web）各管自己的参数定义，
-    # 这里只负责把它们挂上去 —— 加子命令只改一个文件。
     cli_query.add_parsers(sub)
 
     loop = sub.add_parser("loopback")
@@ -645,8 +648,6 @@ def main(argv=None):
         parser.print_help()
         return 1
     paths = _paths()
-    # L1 步骤 2：启动时把"场景 → 口"按**当前解析结果**刷一遍（旧映射会被清掉）。
-    # 只读解析，不改任何config；失败也不影响命令本身。
     try:
         from . import port_state
         port_state.ensure_fresh(paths["runtime_root"], paths)
@@ -669,7 +670,6 @@ def main(argv=None):
         "daemon": cmd_daemon,
         "webctl": cli_web.cmd_webctl,
         "prefs": cli_web.cmd_prefs,
-        # 1.100 人机传话（绝不走串口）
         "say": cli_misc.cmd_say,
         "scene-enable": cmd_scene_enable,
         "port-name": cli_misc.cmd_port_name,
