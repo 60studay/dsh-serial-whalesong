@@ -107,6 +107,17 @@ class Logger(object):
 
 
 def _emit(data):
+    # S1：推断说明对成功/失败都要可见（统一在这里兜）
+    if _PENDING_INFER and isinstance(data, dict):
+        data = dict(data)
+        note = _PENDING_INFER.get("note", "")
+        scene = _PENDING_INFER.get("scene", "")
+        if isinstance(data.get("data"), dict):
+            data["data"] = dict(data["data"],
+                                scene_source="inferred(only_usb_port+only_scene)",
+                                note=note)
+        if isinstance(data.get("error"), dict):
+            data["error"] = dict(data["error"], inferred_scene=scene, note=note)
     sys.stdout.write(json.dumps(data, ensure_ascii=False) + "\n")
     sys.stdout.flush()
 
@@ -153,9 +164,22 @@ def _ok(data):
     return 0
 
 
+_PENDING_INFER = {}
+
+
+def note_inferred(scene, note):
+    """S1：登记"本次场景是推断来的"，成功/失败响应里都要能看出来。"""
+    _PENDING_INFER["scene"] = str(scene or "")
+    _PENDING_INFER["note"] = str(note or "")
+
+
 def _fail(error):
     payload = error.to_dict() if isinstance(error, BridgeError) else {
         "kind": "internal", "message": str(error)}
+    if _PENDING_INFER and isinstance(payload, dict):
+        payload = dict(payload)
+        payload["inferred_scene"] = _PENDING_INFER.get("scene", "")
+        payload["note"] = _PENDING_INFER.get("note", "")
     _emit({"ok": False, "error": payload})
     return 1
 

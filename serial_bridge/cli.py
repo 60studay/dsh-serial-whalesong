@@ -121,6 +121,7 @@ def _cmd_send_inner(paths, args):
             scene = _scene(paths, _inferred)
             try:
                 scene.cfg["_infer_note"] = _infer_note
+                cli_base.note_inferred(_inferred, _infer_note)
             except Exception:
                 pass
             print(_infer_note)
