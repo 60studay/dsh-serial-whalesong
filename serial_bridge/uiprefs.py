@@ -34,6 +34,8 @@ DEFAULTS = {"auto_open_browser": True, "human_hold_seconds": 3,
             "capture_enabled": False,
             # 趋势缓冲（任务 9 接线）：默认关；开着时每条收发顺手 push 数值字段
             "trend_enabled": False,
+            # S4（用前核对）：发送前探一次指纹；可关
+            "send_check_fingerprint": True,
             # 命令面板（B2，2026-11-18 08:25）：输入框聚焦时弹出命令列表；默认开，可关
             "cmdpalette_enabled": True,
             # P1（对面 01:20）：常驻监听，默认关（开了才会占口听）
