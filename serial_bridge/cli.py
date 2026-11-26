@@ -82,7 +82,17 @@ def cmd_send(paths, args):
 
 def _cmd_send_inner(paths, args):
     from . import pipeline as _pm
-    _ok_send = lambda p: _ok(_pm.decorate_safe(p, paths, str(getattr(args, "scene", "") or "")))
+    def _ok_send(payload):
+        """S1：推断来的场景要在 JSON 里说明，否则 AI 只读 JSON 时看不出。"""
+        try:
+            note = str(getattr(scene, "cfg", {}).get("_infer_note") or "")
+            if note and isinstance(payload, dict):
+                payload = dict(payload)
+                payload["scene_source"] = "inferred(only_usb_port+only_scene)"
+                payload["note"] = note
+        except Exception:
+            pass
+        return _ok(_pm.decorate_safe(payload, paths, str(getattr(args, "scene", "") or "")))
 
     _where_location = cli_forward.resolve_where(paths, getattr(args, "where", ""))
     adhoc_com = str(getattr(args, "com", "") or "").strip()
@@ -105,7 +115,6 @@ def _cmd_send_inner(paths, args):
             "match_location": _loc,
         })
     else:
-        # S1：唯一推断（只有一个真实 USB 口 + 只启用了一个场景）
         _inferred, _infer_note = cli_misc.infer_single_scene(paths)
         if _inferred:
             args.scene = _inferred
@@ -230,9 +239,6 @@ def _cmd_send_inner(paths, args):
     if bool(getattr(args, "hold", False)):
         resolved_com = ""
         try:
-            # 函数内 import 会把 resolve_port 变成整个函数的局部名，
-            # 于是下面普通分支里的 resolve_port(...) 直接 UnboundLocalError
-            # （对面 18:10 抓到的 P0 就是这个）。
             resolved_com = resolve_port(cfg)["device"]
         except BridgeError:
             resolved_com = str(cfg.get("com") or "").strip()
@@ -262,23 +268,18 @@ def _cmd_send_inner(paths, args):
             "note": "会话第 %d 条（端口保持打开）" % int(result.get("seq") or 0),
         }
         if getattr(args, "no_wait", False): data["submitted"] = True
-        # 数据处理流水线（G0）：只挂模式标记，legacy 下输出逐字节不变
         from . import pipeline as pipeline_mod
         return _ok_send(pipeline_mod.decorate_safe(data, paths, scene.name))
 
-    # 一级：管家在跑 → 走它（常驻连接，~几十毫秒）
     via_daemon = cli_forward._forward_to_daemon(paths, scene.name, args.command, actor,
                                     no_wait=bool(getattr(args, "no_wait", False)))
     if via_daemon is not None:
         return _ok_send(cli_forward._require_reply(via_daemon, cfg))
 
-    # 二级：网页在跑时统一走它的 /send，这样用户能在页面上看到 AI 发了什么。
     forwarded = _forward_to_web(paths, scene.name, args.command, actor,
                                 com=str(getattr(args, "com", "") or ""),
                                 baud=int(getattr(args, "baud", 0) or 0))
     if forwarded is None:
-        # 页面记录在、连不上 = 实例已死：顺手收尸，并告诉调用方"可以直接重试"
-        # （这台页面发过的命令只在日志里，页面上不会出现，所以要明说）
         try:
             from . import web_service
             _, cleaned = web_service.live_instance(paths, scene.name)
@@ -292,7 +293,6 @@ def _cmd_send_inner(paths, args):
                               err.get("message") or "网页转发失败",
                               hint=err.get("hint"))
         accepted_only = forwarded.get("mode") == "watch"
-        # 22:20：借道成功要说清是"经页面发的"，以及页面当时是不是监视模式
         forward_note = ("经页面实例发送（页面处于监视模式）"
                         if accepted_only else "经页面实例发送（页面处于轻模式）")
         data = {
