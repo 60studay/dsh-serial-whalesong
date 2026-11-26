@@ -497,6 +497,15 @@ def _write_prompt(target, name, body):
     return path
 
 def cmd_scene_create(paths, args):
+    # N26：场景名最长 30 字符（页面 prompt 只是提示，API/CLI 也要拦）
+    _name = str(getattr(args, "scene", "") or "").strip()
+    if len(_name) > 30:
+        from .errors import BridgeError
+        raise BridgeError(
+            "config",
+            "场景名太长：最多 30 个字符（你输入了 %d 个）" % len(_name),
+            hint=["起个短一点的名字，比如 车底盘 / 温湿度板"],
+        )
     """给 AI / 用户留的建场景通道（20:30）。
 
     AI 和用户聊出一个新设备 → 当场记成场景 → 下次不用再问一遍。

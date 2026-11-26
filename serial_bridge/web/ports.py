@@ -223,6 +223,15 @@ class PortMixin(object):
 
         args = _Args()
         args.scene = str(body.get("name") or "").strip()
+        # N26：场景名最长 30 字符（前端提示是第一道，API/CLI 也要拦）
+        if len(args.scene) > 30:
+            from ..errors import BridgeError
+            raise BridgeError(
+                "config",
+                "场景名太长：最多 30 个字符（你输入了 %d 个）" % len(args.scene),
+                hint=["起个短一点的名字，比如 车底盘 / 温湿度板",
+                      "30 个字符是上限，界面只显示前 12 个汉字"],
+            )
         args.baud = int(body.get("baud") or 0)
         args.com = str(body.get("com") or "")
         args.match = str(body.get("match") or "")
