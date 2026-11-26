@@ -16,7 +16,6 @@ from .log import Logger
 from .cli_forward import _session_http
 from .errors import BridgeError
 
-# 插件根（建场景时要写到 <root>/protocols）
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 from .state import SharedState
 
@@ -111,20 +110,15 @@ def cmd_wait(paths, args):
     scene = _scene(paths, getattr(args, "scene", "") or "")
     root = paths["runtime_root"]
     timeout_ms = int(getattr(args, "timeout_ms", 0) or 30000)
-    # 单次≤60 秒：够接近 QQ 那种"几分钟同一轮"，又不至于把"终止"卡死
-    # （20 秒太短，一轮要调好几次；300 秒那次用户按终止没反应）
     timeout_ms = max(1000, min(60000, timeout_ms))
     merge_s = float(getattr(args, "merge_s", 0) or 0.8)
     since = int(getattr(args, "since", 0) or 0)
     if not since:
-        # 起点 = 我上次读到哪（notes-read.json），**不是**"当前最新一条"。
-        # 后者会把"我干活时你说话、我还没读过"的那些直接跳过（2026-11-15 实测漏过）。
         since = int(notes_mod.last_read_seq(root) or 0)
         if not since:
             rows = notes_mod.listing(root, scene.name, since=0)
             since = max([int(r.get("seq") or 0) for r in rows] or [0])
 
-    # 2026-11-15（照 QQ 机器人）：等待期间写心跳，页面/补投看到就不再注入。
     def _write_hb():
         try:
             import json as _json
@@ -142,7 +136,6 @@ def cmd_wait(paths, args):
 
     started = _time.time()
     deadline = started + timeout_ms / 1000.0
-    # 开始时是不是在值守里：在值守里等，"值守一结束"就要立刻返回。
     try:
         from . import guard as _guard_mod
         guarding = bool(_guard_mod.active(root))
@@ -165,7 +158,6 @@ def cmd_wait(paths, args):
         if fresh:
             picked.extend(fresh)
             since = max(int(r.get("seq") or 0) for r in fresh)
-            # 合并窗口：再等 merge_s 秒，把紧跟着的话并进来
             tail = min(deadline, _time.time() + merge_s)
             while _time.time() < tail:
                 _time.sleep(0.08)
@@ -182,7 +174,6 @@ def cmd_wait(paths, args):
     if not picked:
         return _ok({"timeout": True, "waited_ms": waited, "scene": scene.name,
                     "hint": "他还没说话；可以再等一轮，或先做别的"})
-    # 推进"读到哪"的水位：否则下一次 wait 会把同一批话再给我一遍（2026-11-15）
     try:
         notes_mod.mark_read(root, scene.name, max(int(r.get("seq") or 0) for r in picked))
     except Exception:
@@ -201,7 +192,6 @@ def cmd_guard(paths, args):
     if action == "start":
         minutes = int(getattr(args, "minutes", 0) or 5)
         scene_name = str(getattr(args, "scene", "") or "").strip()
-        # 2026-11-15（用户拍板）：界面起不来就拒绝开值守
         info = guard_mod.start_guarded(root, minutes, by, scene=scene_name)
         # 对面 16:30 ①：开值守时确认页面在跑（人得有地方看/操作）。
         # 不叫醒自己：AI 侧开值守那一轮本来就在跑。

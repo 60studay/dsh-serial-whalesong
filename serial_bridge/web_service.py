@@ -46,7 +46,6 @@ def read_instance(paths, scene):
     if status:
         info["status"] = status
         return info
-    # 同一场景被一路开出 8898/8900/8905 三个实例，端口越占越多、串口越来越抢。
     # 宁可复用一个探不到的实例，也不要复制出一堆。
     if _pid_alive(info.get("pid")):
         info["status"] = {}
@@ -185,7 +184,6 @@ def _post(url, path, payload, timeout=5.0):
         return None
 
 
-# ── 端口 ────────────────────────────────────────────────────────────────────
 def _port_free(port):
     """端口能不能用。
 
@@ -283,7 +281,6 @@ def pick_port(preferred=0):
     )
 
 
-# ── 动作 ────────────────────────────────────────────────────────────────────
 OPEN_DEDUPE_S = 60.0
 
 
@@ -438,7 +435,6 @@ def _open_web_impl(paths, scene, port=0, mode="light", open_browser=False,
     force_window = bool(force_window)
     reopen_if_idle = bool(reopen_if_idle)
 
-    # 2026-11-15 现场事故：某个会话把 scene 当成了 ".trash"（管理目录），
     # 于是每次自动开页面都新起一个 .trash 实例 —— 端口一路占满、COM7 被它们攥着，
     # 真正的发送反而全报"端口被占用"，然后重试再来一个，成环。
     # 这里是最底层的入口，一律拒绝管理目录名（隐藏目录不是场景）。
