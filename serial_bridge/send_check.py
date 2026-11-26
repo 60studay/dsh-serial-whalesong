@@ -1,0 +1,104 @@
+# -*- coding: utf-8 -*-
+"""S4：发送前"用前核对"（只在不带显式 com 时；有指纹才探；<=300ms；30 秒缓存）。
+
+check(scene, device) -> {"checked": bool, "match": bool, "note": str, "evidence": str}
+uiprefs.send_check_fingerprint=False 时完全不探。
+"""
+import io
+import json
+import os
+import time
+
+from . import fingerprint
+
+CACHE_S = 30.0
+
+
+def _cache_path(paths):
+    return os.path.join(str((paths or {}).get("runtime_root") or "."), "state",
+                        "identity-check.json")
+
+
+def _load(paths):
+    try:
+        with io.open(_cache_path(paths), encoding="utf-8") as handle:
+            data = json.load(handle)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _save(paths, data):
+    try:
+        path = _cache_path(paths)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with io.open(path, "w", encoding="utf-8", newline="\n") as handle:
+            json.dump(data, handle, ensure_ascii=False)
+    except OSError:
+        pass
+
+
+def check(paths, scene, device):
+    """发送前核对一次"这个口上是不是这台设备"。不匹配只警告，不拦。"""
+    try:
+        from . import uiprefs
+        if not uiprefs.read_prefs(paths).get("send_check_fingerprint", True):
+            return {"checked": False, "match": True, "note": "", "evidence": ""}
+    except Exception:
+        pass
+
+    signature = fingerprint.signature_of(getattr(scene, "cfg", {}) or {})
+    if not signature or not (signature.get("expect") or signature.get("probe")):
+        return {"checked": False, "match": True, "note": "", "evidence": ""}
+
+    key = "%s|%s" % (getattr(scene, "name", ""), device)
+    cache = _load(paths)
+    hit = cache.get(key)
+    if hit and (time.time() - float(hit.get("at") or 0)) < CACHE_S:
+        return hit.get("value") or {"checked": True, "match": True, "note": "", "evidence": ""}
+
+    from . import io as serial_io
+    cfg = {"baud": int(signature.get("baud") or (getattr(scene, "cfg", {}) or {}).get("baud")
+                       or 115200),
+           "newline": "\r\n", "wait_first_byte_ms": 300, "read_timeout_ms": 300}
+    text = ""
+    try:
+        result = serial_io.transact(cfg, device, signature.get("probe") or fingerprint.DEFAULT_PROBE)
+        text = str(result.get("rx_text") or result.get("response") or "")
+    except Exception as exc:
+        text = ""
+        evidence = "探测失败：%r" % (exc,)
+    else:
+        evidence = text.strip().splitlines()[-1][:60] if text.strip() else ""
+
+    value = fingerprint.score(text, signature)
+    score = float(value[0]) if isinstance(value, (tuple, list)) else float(value or 0)
+    match = score >= 0.5
+    note = ""
+    if not match:
+        note = ("这个口（%s）上的设备不像「%s」（指纹不匹配）。可能插错了/口号变了。"
+                "要按「%s」继续发吗？可加 --yes" % (device, getattr(scene, "name", ""),
+                                                getattr(scene, "name", "")))
+    value = {"checked": True, "match": match, "note": note, "evidence": evidence}
+    cache[key] = {"at": round(time.time(), 3), "value": value}
+    _save(paths, cache)
+    return value
+
+
+def maybe_check(paths, scene, args):
+    """S4 接线用的门面：不带显式 com 才核对；顺便把结果登记给响应层。"""
+    try:
+        if getattr(args, "com", ""):
+            return None
+        device = str((getattr(scene, "cfg", {}) or {}).get("com") or "")
+        if not device:
+            return None
+        info = check(paths, scene, device)
+        if info.get("note"):
+            print(info["note"])
+        if info.get("checked"):
+            from . import cli_base
+            cli_base.note_identity(info)
+        return info
+    except Exception:
+        return None

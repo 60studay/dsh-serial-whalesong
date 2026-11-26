@@ -118,6 +118,12 @@ def _emit(data):
                                 note=note)
         if isinstance(data.get("error"), dict):
             data["error"] = dict(data["error"], inferred_scene=scene, note=note)
+    if _PENDING_IDENTITY and isinstance(data, dict):
+        data = dict(data)
+        if isinstance(data.get("data"), dict):
+            data["data"] = dict(data["data"], identity_check=_PENDING_IDENTITY)
+        if isinstance(data.get("error"), dict):
+            data["error"] = dict(data["error"], identity_check=_PENDING_IDENTITY)
     sys.stdout.write(json.dumps(data, ensure_ascii=False) + "\n")
     sys.stdout.flush()
 
@@ -165,6 +171,13 @@ def _ok(data):
 
 
 _PENDING_INFER = {}
+_PENDING_IDENTITY = {}
+
+
+def note_identity(info):
+    """S4：把"用前核对"的结果挂到本次响应上。"""
+    _PENDING_IDENTITY.clear()
+    _PENDING_IDENTITY.update(info or {})
 
 
 def note_inferred(scene, note, source="inferred(only_usb_port+only_scene)"):
