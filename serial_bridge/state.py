@@ -48,7 +48,6 @@ DEFAULT_STATE = {
     "override_baud": 0,
     # 1.44：人接管到什么时候（epoch 秒）。
     #   None  = 永久（点了「人类接管」）
-    #   数字  = 这个时刻之后自动回 ai（"人类发了条命令"的临时接管）
     "control_until": None,
 }
 
@@ -60,12 +59,8 @@ def _now():
     return time.time()
 
 
-# 控制权文件的"活跃窗口"：网页进程每 2 秒心跳一次；
-# 超过这个秒数没心跳，说明没人正在盯这一局人机协同，门禁按"无人看管"处理。
 PRESENCE_TTL_S = 30
 
-# 告警账本保留条数（1.20-b）：网页只看最近 N 条，更早的没有意义，
-# 但文件如果不裁就会一直变厚。500 条约等于最近几小时的异常。
 ALERT_KEEP = 500
 
 
@@ -77,14 +72,12 @@ class SharedState(object):
 
     def __init__(self, runtime_dir, scene):
         self.scene = scene
-        # L1 步骤 2：按口状态文件住在同一个 runtime 根下
         self.runtime_root = runtime_dir
         self.dir = os.path.join(runtime_dir, "state")
         self.path = os.path.join(self.dir, "%s.json" % _safe_name(scene))
         self.lock_path = self.path + ".lock"
         self.alerts_path = os.path.join(runtime_dir, "alerts.jsonl")
 
-    # ── 基础读写 ────────────────────────────────────────────────────────────
     def _ensure_dir(self):
         if not os.path.isdir(self.dir):
             os.makedirs(self.dir, exist_ok=True)
@@ -141,7 +134,6 @@ class SharedState(object):
         tmp = self.path + ".tmp%d.%d" % (os.getpid(), threading.get_ident())
         with open(tmp, "w", encoding="utf-8") as handle:
             json.dump(data, handle, ensure_ascii=False, indent=2)
-        # Windows 上 os.replace 会失败，如果目标文件此刻正被别的读者打开
         # （网页看门狗每秒读一次，自测里读得更密）。重试几次比让写操作失败安全。
         last_error = None
         for attempt in range(20):
@@ -268,6 +260,12 @@ class SharedState(object):
                     data = json.load(handle)
             except (OSError, ValueError):
                 continue
+            # 同口同步只处理"场景状态文件"；pages.json（数组）、sessions.json 等
+            # 不是 dict，直接跳过 —— 否则 data.get 会抛 'list' object has no attribute 'get'
+            if not isinstance(data, dict):
+                continue
+            if not isinstance(data, dict):   # pages.json 等是数组
+                continue
             if str(data.get("port") or "").strip() != device:
                 continue
             state = data.get("state")
@@ -326,6 +324,8 @@ class SharedState(object):
                 with open(path, encoding="utf-8") as handle:
                     data = json.load(handle)
             except (OSError, ValueError):
+                continue
+            if not isinstance(data, dict):   # pages.json 等是数组文件，跳过
                 continue
             if str(data.get("port") or "").strip() != device:
                 continue
