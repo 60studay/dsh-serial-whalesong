@@ -61,6 +61,20 @@ PRESENCE_TTL_S = 30
 ALERT_KEEP = 500
 
 
+
+def _load_dict(path):
+    """读一个 json 文件；不是 dict（例如 pages.json 是数组）或读失败都返回 None。
+
+    _sync_same_port 会遍历 state/*.json，遇到非 dict 直接 .get 就炸过三次了，
+    统一从这里走，以后加遍历也不会再踩。
+    """
+    try:
+        with open(path, encoding="utf-8") as handle:
+            data = json.load(handle)
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
 class SharedState(object):
     """一个场景一份状态文件：runtime/state/<场景名>.json。
 
@@ -131,14 +145,10 @@ class SharedState(object):
         tmp = self.path + ".tmp%d.%d" % (os.getpid(), threading.get_ident())
         with open(tmp, "w", encoding="utf-8") as handle:
             json.dump(data, handle, ensure_ascii=False, indent=2)
-        # （网页看门狗每秒读一次，自测里读得更密）。重试几次比让写操作失败安全。
         last_error = None
         for attempt in range(20):
             try:
                 os.replace(tmp, self.path)
-                # L1 步骤 2：任何一次状态落盘，都同步一份到"按物理口"的文件。
-                # 放在 _write 里而不是 update 里 —— force_state / note_human_command
-                # 不走 update，否则切控制权时按口文件不会更新（1.101 实测踩到）。
                 try:
                     from . import port_state
                     device = str(data.get("port") or data.get("override_com") or "")
@@ -166,7 +176,6 @@ class SharedState(object):
             pass
         raise last_error if last_error else RuntimeError("state write failed")
 
-    # ── 状态机 ──────────────────────────────────────────────────────────────
     def set_state(self, new_state, changed_by="unknown", note=""):
         if new_state not in VALID_STATES:
             raise ValueError("unknown state: %s" % new_state)
@@ -178,22 +187,17 @@ class SharedState(object):
                 return current
             allowed = TRANSITIONS.get(current.get("state"), set())
             if new_state not in allowed:
-                # 迁移非法：按文档的按钮表，非法按钮本来就该是禁用的。
-                # 这里不抛错，而是明确拒绝并回原状态，前端据此高亮。
                 raise ValueError("illegal transition: %s -> %s"
                                  % (current.get("state"), new_state))
             current["state"] = new_state
             current["since"] = _now()
             current["changed_by"] = changed_by
             current["note"] = note
-            # 1.44：走迁移表进 human 的，一律按"临时接管"处理（带倒计时）；
-            # 显式点击走 force_state(permanent=True)，不经过这里。
             if new_state != STATE_HUMAN:
                 current["control_until"] = None
             else:
                 current["control_until"] = _now() + DEFAULT_HUMAN_HOLD_S
             self._write(current)
-            # 同一个物理口只有**一套**控制权（用户 23:1x 拍板 A 方案）
             self._sync_same_port(current)
             return current
         finally:
@@ -212,7 +216,6 @@ class SharedState(object):
             current["since"] = _now()
             current["changed_by"] = changed_by
             current["note"] = note
-            # 1.44：人接管分两类 —— 显式点击（永久）/ 发了一条命令（到点自动归还）
             if new_state != STATE_HUMAN:
                 current["control_until"] = None
             elif permanent:
@@ -225,7 +228,6 @@ class SharedState(object):
         finally:
             self._release()
 
-    # 严格程度：paused（AI 被叫停）> human（人在控）> ai（交给 AI）
     STRICT_ORDER = {"ai": 0, "human": 1, "paused": 2}
 
     def strictest_state_for_port(self, device):
@@ -298,10 +300,8 @@ class SharedState(object):
                 path = os.path.join(self.dir, name)
                 if os.path.abspath(path) == os.path.abspath(self.path):
                     continue
-                try:
-                    with open(path, encoding="utf-8") as handle:
-                        other = json.load(handle)
-                except (OSError, ValueError):
+                other = _load_dict(path)
+                if other is None:
                     continue
                 if (other.get("state") == STATE_HUMAN
                         and other.get("changed_by") == "human-explicit"
