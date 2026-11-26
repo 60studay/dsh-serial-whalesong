@@ -448,7 +448,6 @@ def cmd_watch(paths, args):
     state.update(watch=merged)
     return _ok({"scene": scene.name, "watch": merged, "changed": updates})
 
-
 PROMPT_SECTIONS = ("这是什么", "关键字段", "常见坑", "怎么问", "不要做什么")
 
 def _write_prompt(target, name, body):
@@ -560,10 +559,17 @@ def cmd_scene_create(paths, args):
         handle.write(_json.dumps(cfg, ensure_ascii=False, indent=2) + "\n")
 
     note = str(getattr(args, "protocol", "") or "").strip() or "（还没有写下设备说明）"
+    source = str(getattr(args, "source", "") or "").strip()
+    if not source:
+        import datetime as _dt
+        source = "%s 的对话（%s 记下的）" % (
+            _dt.date.today().isoformat(),
+            "AI" if str(getattr(args, "actor", "") or "").lower() == "ai" else "用户")
     with io.open(_os.path.join(target, "protocol.md"), "w", encoding="utf-8", newline="\n") as handle:
         handle.write("# %s\n\n" % name)
         handle.write("> 这个场景是 %s 建的（origin=user），升级插件不会覆盖它。\n\n" % (
             "AI" if str(getattr(args, "actor", "") or "").lower() == "ai" else "用户"))
+        handle.write("> 来源：%s\n\n" % source)
         handle.write("## 为什么建它 / 这设备是什么\n\n%s\n" % note)
 
     prompt_body = str(getattr(args, "prompt", "") or "").strip()
@@ -620,19 +626,16 @@ def cmd_scene_update(paths, args):
     if not action:
         raise BridgeError("config", "an action is required: --command-set / --command-upsert / "
                                     "--command-delete / --protocol-append")
-
     from . import commands_table as _tables
     with io.open(os.path.join(scene_dir, "protocol.md"), encoding="utf-8") as handle:
         commands = _tables.commands_of(handle.read())
     return _ok({"scene": args.scene, "action": action, "commands": commands,
                 "path": scene_dir})
-
 def cmd_scene_delete(paths, args):
     """删一个场景（组 2 第 5 件）：示例拒绝删；user 场景进 protocols/.trash/ 留 7 天。"""
     import shutil
     from .errors import BridgeError
     from .scene_gate import DEFAULT_SCENE
-
     name = str(args.scene or "").strip()
     if name == DEFAULT_SCENE:
         raise BridgeError("config", "\"%s\" is the fallback scene and cannot be deleted." % name,
@@ -667,7 +670,6 @@ def cmd_scene_delete(paths, args):
         pass
     return _ok({"scene": name, "deleted": True, "trashed_to": dest,
                 "note": "放进 .trash，7 天后可手动清理"})
-
 def cmd_port_name(paths, args):
     """给位置起名/改名，或列出（15:45 第 2 条）。"""
     from . import port_names
@@ -678,7 +680,6 @@ def cmd_port_name(paths, args):
         return _ok({"location": location, "alias": name,
                     "all": port_names.load(paths["runtime_root"])})
     return _ok({"all": port_names.load(paths["runtime_root"])})
-
 def infer_single_scene(paths):
     """S1：只有一个真实 USB 口 + 只启用了一个场景 -> 就用它（返回 (名字, 说明)）。"""
     try:

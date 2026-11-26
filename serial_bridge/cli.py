@@ -558,6 +558,7 @@ def build_parser():
     create.add_argument("--com", default=""); create.add_argument("--match", default="")
     create.add_argument("--match-location", dest="match_location", default="")
     create.add_argument("--protocol", default="")
+    create.add_argument("--source", default="")   # S3
     create.add_argument("--prompt", default="", help="场景提示词（写 prompt.md 五段式）")
     create.add_argument("--extra-polls", dest="extra_polls", default="",
                         help="主动补采配置（JSON 数组）")
