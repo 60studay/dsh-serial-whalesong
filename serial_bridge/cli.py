@@ -121,7 +121,8 @@ def _cmd_send_inner(paths, args):
             scene = _scene(paths, _inferred)
             try:
                 scene.cfg["_infer_note"] = _infer_note
-                cli_base.note_inferred(_inferred, _infer_note)
+                from . import cli_base as _cb
+                _cb.note_inferred(_inferred, _infer_note)
             except Exception:
                 pass
             print(_infer_note)
@@ -300,8 +301,6 @@ def _cmd_send_inner(paths, args):
             "scene": scene.name,
             "command": args.command,
             "port": forwarded.get("port") or "",
-            # 转发路径也要如实说"这次用的是哪个口、怎么定的"：
-            # 带 --com 时是 override，否则沿用实例给的（auto/override）。
             # 对面 19:30 的判据就是看这个字段（给了 --com 必须能看到 override）。
             "port_source": forwarded.get("port_source") or "web",
             "note": forwarded.get("note") or "已交给网页发送",
