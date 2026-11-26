@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """命令行入口：index.js 只跟这一层说话。
 
 约定：
@@ -82,7 +81,6 @@ def cmd_send(paths, args):
 
 
 def _cmd_send_inner(paths, args):
-    # 展示层（G2 第二步）：processed 换压缩视图；legacy 原样（_ok 返回退出码，必须在这里换）
     from . import pipeline as _pm
     _ok_send = lambda p: _ok(_pm.decorate_safe(p, paths, str(getattr(args, "scene", "") or "")))
 
@@ -107,12 +105,23 @@ def _cmd_send_inner(paths, args):
             "match_location": _loc,
         })
     else:
-        raise BridgeError(
-            "scene_missing",
-            "要么给 scene（用 serial_list 看有哪些），要么给 com（直接说哪个口）。",
-            hint=["run serial_list to see which ports are plugged in",
-                  "e.g. serial_send(com=\"COM10\", text=\"AT\")"],
-        )
+        # S1：唯一推断（只有一个真实 USB 口 + 只启用了一个场景）
+        _inferred, _infer_note = cli_misc.infer_single_scene(paths)
+        if _inferred:
+            args.scene = _inferred
+            scene = _scene(paths, _inferred)
+            try:
+                scene.cfg["_infer_note"] = _infer_note
+            except Exception:
+                pass
+            print(_infer_note)
+        else:
+            raise BridgeError(
+                "scene_missing",
+                "要么给 scene（用 serial_list 看有哪些），要么给 com（直接说哪个口）。",
+                hint=["run serial_list to see which ports are plugged in",
+                      "e.g. serial_send(com=\"COM10\", text=\"AT\")"],
+            )
     from . import binary_send as _bin
     _binary = _bin.maybe_send_binary(paths, scene, args, adhoc_com, adhoc_baud)
     if _binary is not None:
@@ -169,8 +178,6 @@ def _cmd_send_inner(paths, args):
                 })
             except Exception:
                 pass
-            # 用户 11-13 定：**人类接管 = 暂停**（不是 AI 放弃了任务）。
-            # 所以文案要说"停在这一步、怎么继续"，不许写成"失败/被占用"。
             raise BridgeError(
                 "control_blocked",
                 "control is with the human (%s) - AI stopped at this step and will not retry."
@@ -180,8 +187,6 @@ def _cmd_send_inner(paths, args):
                       "see the current state: serial_status"],
             )
     else:
-        # 安全规则 1：人类命令永远优先，AI 托管立即让位。
-        # 时长和网页走同一个偏好（否则 CLI 发命令是 10 秒、页面发是 5 秒，用户会懵）
         try:
             from .uiprefs import read_prefs
             hold = float(read_prefs(paths).get("human_hold_seconds") or 3)
@@ -204,7 +209,6 @@ def _cmd_send_inner(paths, args):
     if _danger is not None:
         from .dangers import severity as danger_severity
         if danger_severity(_danger) == "warn":
-            # 1.76：warn 级别只提示、照发（例如改波特率：拦下来反而没法工作）
             _danger_warning = danger_explain(_danger)
         elif not getattr(args, "yes", False):
             raise BridgeError("dangerous_command", danger_explain(_danger),
@@ -216,7 +220,6 @@ def _cmd_send_inner(paths, args):
     except Exception:
         pass
 
-    # 0a 级：自动波特率（1.48）—— 实现搬进 cli_forward.py 了
     if bool(getattr(args, "auto_baud", False)):
         try:
             _auto_device = resolve_port(cfg)["device"]
@@ -224,12 +227,9 @@ def _cmd_send_inner(paths, args):
             raise
         return cli_forward.auto_baud_send(paths, scene, cfg, args, actor, _auto_device)
 
-    # 0 级：要求"保持会话"（1.38）→ 交给会话进程。控制权检查在上面已经做过，
-    #    会话不会绕过它（human/paused 到不了这里）。
     if bool(getattr(args, "hold", False)):
         resolved_com = ""
         try:
-            # 注意：这里**不能**再写 `from .ports import resolve_port` ——
             # 函数内 import 会把 resolve_port 变成整个函数的局部名，
             # 于是下面普通分支里的 resolve_port(...) 直接 UnboundLocalError
             # （对面 18:10 抓到的 P0 就是这个）。

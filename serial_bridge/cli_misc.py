@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """三个"小命令"（1.106 从 cli.py 拆出）：say / notes / probe-novel。
 
 拆的理由：`cli.py` 涨到 852 行（硬上限 800），其中这三条是**自成一体的短命令**，
@@ -193,13 +192,9 @@ def cmd_guard(paths, args):
         minutes = int(getattr(args, "minutes", 0) or 5)
         scene_name = str(getattr(args, "scene", "") or "").strip()
         info = guard_mod.start_guarded(root, minutes, by, scene=scene_name)
-        # 对面 16:30 ①：开值守时确认页面在跑（人得有地方看/操作）。
-        # 不叫醒自己：AI 侧开值守那一轮本来就在跑。
         try:
             scene_name = str(getattr(args, "scene", "") or "").strip()
             if not scene_name:
-                # 没给场景就先看"是不是只有唯一场景"；多场景时 _default_scene 会抛错，
-                # 那种情况直接跳过起页面（叫醒不依赖页面，别让值守因此失败）
                 from .cli_web import _default_scene
                 try:
                     scene_name = _default_scene(paths) or ""
@@ -220,7 +215,6 @@ def cmd_guard(paths, args):
     if action in ("stop", "end"):
         return _ok({"action": "stop", "guard": guard_mod.stop(root, by)})
     if action == "defer":
-        # 值守中"暂停往后步骤"的账本：结束时会带在收尾消息里（用户 20:1x）
         items = guard_mod.add_deferred(root, getattr(args, "note", "") or "",
                                        scene=str(getattr(args, "scene", "") or ""))
         return _ok({"action": "defer", "deferred": items, "count": len(items)})
@@ -231,8 +225,6 @@ def cmd_guard(paths, args):
         guard_mod.clear_deferred(root)
         return _ok({"action": "clear-deferred", "deferred": []})
     if action == "tick":
-        # 供"页面已经死了、没人调 heartbeat"时由插件 JS 定时器驱动：
-        # 界面消失要能按时结束、结束要能叫醒（2026-11-15 实测：页面一死就没人再判了）
         scene_name = str(getattr(args, "scene", "") or "")
         return _ok({"action": "tick", "tick": guard_mod.tick(root, scene_name)})
     info = guard_mod.view(root)
@@ -321,7 +313,6 @@ def cmd_capture(paths, args):
                     "owner_removed": removed, "session_cleared": cleared,
                     "note": "下一次发送会起一个带当前代码的会话"})
     if action == "debug":
-        # 端到端不落盘时先看这个：最近 10 次 record 调用 + 被拒原因
         return _ok({"action": "debug", "channel": channel,
                     "calls": capture_mod.debug(paths, 10)})
     if not channel:
@@ -357,8 +348,6 @@ def cmd_trend(paths, args):
     from . import trend as trend_mod
 
     channel = str(getattr(args, "channel", "") or "").strip()
-    # 列名规范化（2026-11-17 用户指出）：趋势按**列**存（COM10#0/#1/…），
-    # 但人/工具只会说"COM10"。不补后缀 -> 查出来永远是空，功能等于没做。
     if channel and "#" not in channel:
         channel = trend_mod.channel_for(channel, 0)
     bucket_ms = int(getattr(args, "bucket_ms", 60000) or 60000)
@@ -376,7 +365,6 @@ def cmd_trend(paths, args):
                 return _ok(_json.loads(resp.read().decode("utf-8")))
         except Exception:
             pass        # 会话查不到就退到快照文件（下面的兜底）
-    # 06:20 兜底：临时会话进程早退了，但快照文件里还有"刚才那段"
     merged = trend_mod.query(paths, channel, bucket_ms, agg, limit, since_ms)
     if not merged["buckets"]:
         return _ok({"kind": "no_snapshot", "channel": channel,
@@ -401,7 +389,6 @@ def cmd_pipeline(paths, args):
         info = pipeline_mod.source_of(paths, scene)
         out = {"action": "set", "mode": mode, "scene": scene,
                "source": info["source"], "modes": list(pipeline_mod.MODES)}
-        # 14:40 第 ② 条：设全局时如果还有场景覆盖，必须说出来
         if not scene and info["overrides"]:
             out["warning"] = "有 %d 个场景会覆盖它：%s" % (
                 len(info["overrides"]),
@@ -461,7 +448,6 @@ def cmd_watch(paths, args):
     state.update(watch=merged)
     return _ok({"scene": scene.name, "watch": merged, "changed": updates})
 
-# ── 入口 ────────────────────────────────────────────────────────────────────
 
 PROMPT_SECTIONS = ("这是什么", "关键字段", "常见坑", "怎么问", "不要做什么")
 
@@ -487,7 +473,6 @@ def _write_prompt(target, name, body):
     return path
 
 def cmd_scene_create(paths, args):
-    # N26：场景名最长 30 字符（页面 prompt 只是提示，API/CLI 也要拦）
     _name = str(getattr(args, "scene", "") or "").strip()
     if len(_name) > 30:
         from .errors import BridgeError
@@ -517,7 +502,6 @@ def cmd_scene_create(paths, args):
     if baud <= 0:
         raise BridgeError("config", "baud rate is required, e.g. --baud 115200")
 
-    # 先校验 extra_polls，再动文件系统（对面缺陷：报错却留下空场景目录）
     polls_parsed = []
     _polls_raw = str(getattr(args, "extra_polls", "") or "").strip()
     if _polls_raw:
@@ -548,7 +532,6 @@ def cmd_scene_create(paths, args):
             hint=["add --overwrite to replace it", "or pick another name"],
         )
     if _os.path.isdir(target) and getattr(args, "overwrite", False):
-        # sample 不许被直接覆盖：先改名/复制成自己的
         cfg_path = _os.path.join(target, "config.json")
         try:
             with io.open(cfg_path, encoding="utf-8-sig") as handle:
@@ -695,3 +678,22 @@ def cmd_port_name(paths, args):
         return _ok({"location": location, "alias": name,
                     "all": port_names.load(paths["runtime_root"])})
     return _ok({"all": port_names.load(paths["runtime_root"])})
+
+def infer_single_scene(paths):
+    """S1：只有一个真实 USB 口 + 只启用了一个场景 -> 就用它（返回 (名字, 说明)）。"""
+    try:
+        from . import scene_gate
+        from .ports import real_ports, scan_ports
+        names = [n for n in scene_gate.enabled(paths["runtime_root"])
+                 if not n.startswith(".")]
+        picked = [n for n in names if n != scene_gate.DEFAULT_SCENE]
+        if len(picked) != 1:
+            return None, ""
+        real = real_ports(scan_ports())
+        if len(real) != 1:
+            return None, ""
+        note = ("没给场景和端口：当前只有一个真实 USB 口（%s），且只启用了「%s」，"
+                "按这个推断使用" % (real[0].get("device"), picked[0]))
+        return picked[0], note
+    except Exception:
+        return None, ""
