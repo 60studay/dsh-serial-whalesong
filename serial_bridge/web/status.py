@@ -217,6 +217,7 @@ class StatusMixin(object):
             # 1.18：页面上手动选的串口存这儿，重启后仍然生效；空串 = 走 config 的匹配规则
             # N17：同一个物理口还有别的页面在跑（多页面抢口会导致乱码）
             "shared_with": _shared_pages(self, current.get("port") or ""),
+            "readonly": bool(getattr(self, "readonly", False)),
             "override_com": self.override_com,
             "override_baud": self.override_baud,
             "hold_released_reason": self.ports.hold_released_reason,

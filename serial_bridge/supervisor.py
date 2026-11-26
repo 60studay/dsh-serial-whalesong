@@ -448,10 +448,10 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
                 "viewing": idle < self.VIEWER_IDLE_S}
 
     # ── 服务生命周期 ────────────────────────────────────────────────────────
-    def switch_scene(self, name):
+    def switch_scene(self, name, mode=""):
         """N16：页面内切换场景（实现搬去 scene_switch.py，这里只转一手）。"""
         from . import scene_switch
-        return scene_switch.switch(self, name)
+        return scene_switch.switch(self, name, mode)
 
     def serve(self, open_browser=False):
         # 单实例守卫：同一场景只允许一个网页实例，否则两个进程会互相抢串口。

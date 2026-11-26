@@ -270,28 +270,20 @@ export function initSceneGate(deps) {
       });
     }).catch(function () { /* 拿不到就留空 */ });
 
-    select.addEventListener('change', function () {
-      const name = select.value;
-      if (!name) return;
-      // N21：先本地改（不动等 /status），失败再回滚
+    // N21 + N24：先乐观改 UI，再 check 目标口是否被占；被占给三选一
+    const doSwitch = function (name, mode) {
       const node = $('sceneName');
-      const before = {
-        text: node ? node.textContent : '',
-        title: document.title
-      };
-      // N21：下拉值 / 页内场景名 / 标签标题 三处一起改；
-      // 之后 3 秒内反复纠正 —— 防止 /status 带着旧 scene 回来把它盖回去
+      const before = { text: node ? node.textContent : '', title: document.title };
       const paint = function () {
         if (node) node.textContent = '· ' + name;
         document.title = '鲸歌 · ' + name;
         if (select.value !== name) select.value = name;
-        // N26：横幅波特率也一起改（场景配置里带着 baud）
         const pill = $('portPill');
         const baud = sceneBauds[name];
         if (pill && baud) {
-          const text = String(pill.textContent || '');
-          if (text.indexOf('@') > 0) {
-            pill.textContent = text.split('@')[0].replace(/\s+$/, '') + ' @ ' + baud;
+          const shown = String(pill.textContent || '');
+          if (shown.indexOf('@') > 0) {
+            pill.textContent = shown.split('@')[0].replace(/\s+$/, '') + ' @ ' + baud;
           }
         }
       };
@@ -303,8 +295,13 @@ export function initSceneGate(deps) {
         if (shown === name || tries > 12) { clearInterval(timer); return; }
         paint();
       }, 250);
-      post('/scene-switch', { scene: name }).then(function (data) {
+      post('/scene-switch', { scene: name, mode: mode || '' }).then(function (data) {
+        if (data && data.needs_choice) {
+          showChoice(name, data);        // 让用户选：只读 / 强行切 / 取消
+          return;
+        }
         if (!data || !data.ok) {
+          clearInterval(timer);
           if (node) node.textContent = before.text;
           document.title = before.title;
           if (typeof window.__sbShowError === 'function') {
@@ -313,8 +310,45 @@ export function initSceneGate(deps) {
           pushEvent('bad', '切换失败，已恢复原场景：' + errLine(data && data.error));
           return;
         }
+        clearInterval(timer);
         pushEvent('', '已切到场景「' + name + '」');
-        if (data.control_note) pushEvent('', data.control_note);   // N22：人接管（切场景）
+        if (data.control_note) pushEvent('', data.control_note);
+        if (data.readonly) pushEvent('warn', '只读观察：不会占用串口');
       });
+    };
+
+    const showChoice = function (name, data) {
+      const box = document.getElementById('sceneMenu');
+      const who = (data.holders || []).map(function (row) { return row.scene; }).join('、');
+      if (!box) { pushEvent('warn', '目标口被 ' + who + ' 占用，已取消切换'); return; }
+      box.textContent = '';
+      box.hidden = false;
+      const title = document.createElement('div');
+      title.className = 'scene-menu-title';
+      title.textContent = '「' + (data.device || '该口') + '」正被 ' + who + ' 使用';
+      box.appendChild(title);
+      [['readonly', '只读观察（不占口）'], ['force', '强行切（对方会断口）'], ['cancel', '取消']]
+        .forEach(function (pair) {
+          const btn = document.createElement('button');
+          btn.className = 'ghost';
+          btn.type = 'button';
+          btn.textContent = pair[1];
+          btn.addEventListener('click', function () {
+            box.hidden = true;
+            if (pair[0] === 'cancel') {
+              pushEvent('', '取消切换');
+              load();
+              return;
+            }
+            doSwitch(name, pair[0]);
+          });
+          box.appendChild(btn);
+        });
+    };
+
+    select.addEventListener('change', function () {
+      const name = select.value;
+      if (!name) return;
+      doSwitch(name, '');
     });
   }

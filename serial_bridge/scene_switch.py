@@ -7,7 +7,22 @@ from .config import load_scene
 from .errors import BridgeError
 
 
-def switch(server, name):
+def _holders(server, scene):
+    """这个场景会用的口，还有哪个页面在占。"""
+    from . import page_registry
+    from .ports import resolve_port
+    device = ""
+    try:
+        device = str(resolve_port(dict(scene.cfg or {})).get("device") or "")
+    except Exception:
+        device = str((scene.cfg or {}).get("com") or "")
+    if not device:
+        return [], ""
+    rows = page_registry.shared_with(server.paths, device)
+    return [{"scene": row.get("scene"), "pid": row.get("pid")} for row in rows], device
+
+
+def switch(server, name, mode=""):
     """停监听/补采 -> 释放口 -> 载入新场景 -> 重置 override -> 重起补采。"""
     from . import polls as polls_mod
 
@@ -20,6 +35,18 @@ def switch(server, name):
                                target)
     except Exception as exc:
         raise BridgeError("scene_missing", "切不过去：%r" % (exc,))
+
+    # N24：目标口被别的页面占着时，不静默切；先问人（三选一）
+    holders, target_device = _holders(server, new_scene)
+    wanted = str(mode or "").strip().lower()
+    if holders and wanted not in ("force", "readonly"):
+        return {"ok": False, "needs_choice": True, "scene": new_scene.name,
+                "device": target_device, "holders": holders,
+                "options": ["readonly", "force", "cancel"]}
+    readonly = wanted == "readonly"
+    if wanted == "check":
+        return {"ok": True, "needs_choice": False, "scene": new_scene.name,
+                "device": target_device, "holders": holders, "readonly": readonly}
 
     try:
         polls_mod.stop(server.paths)
@@ -56,12 +83,20 @@ def switch(server, name):
         pass
 
     started = False
-    device = ""
+    device = target_device or ""
     try:
         from .ports import resolve_port
         device = str(resolve_port(dict(server.scene.cfg or {})).get("device") or "")
     except Exception:
         device = ""
+    if readonly:
+        server.readonly = True
+        polls_mod.write_state(server.paths, stopped_at=None, active=False,
+                              scene=server.scene_name, device=device, readonly=True)
+        return {"ok": True, "old_scene": old_name, "scene": server.scene_name,
+                "device": device, "polls_active": False, "readonly": True,
+                "holders": holders}
+    server.readonly = False
     try:
         result = polls_mod.boot(server.paths, server.scene_name, device=device)
         started = bool(result.get("active"))
