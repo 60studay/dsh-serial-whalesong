@@ -188,7 +188,11 @@ def note_identity(info):
     # 先写的 note（S5 的"按识别到的…"）优先；后来的只作为 check_note
     if data.get("note") and _PENDING_IDENTITY.get("note"):
         data["check_note"] = data.pop("note")
-    _PENDING_IDENTITY.update(data)
+    # 只在"非空"时覆盖 —— 否则 S4 的空 note 会把 S5 的说明清成空串
+    for key, value in data.items():
+        if value in ("", None):
+            continue
+        _PENDING_IDENTITY[key] = value
 
 
 def note_inferred(scene, note, source="inferred(only_usb_port+only_scene)"):
