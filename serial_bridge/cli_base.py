@@ -120,8 +120,16 @@ def _emit(data):
             data["error"] = dict(data["error"], inferred_scene=scene, note=note)
     if _PENDING_IDENTITY and isinstance(data, dict):
         data = dict(data)
+        _src = str(_PENDING_IDENTITY.get("source") or "")
+        _note = str(_PENDING_IDENTITY.get("note") or "")
         if isinstance(data.get("data"), dict):
-            data["data"] = dict(data["data"], identity_check=_PENDING_IDENTITY)
+            payload = dict(data["data"], identity_check=_PENDING_IDENTITY)
+            # S5：port_source 写"识别来的"；note 别丢
+            if _src in ("identity", "ident-cache"):
+                payload["port_source"] = _src
+            if _note and not payload.get("note"):
+                payload["note"] = _note
+            data["data"] = payload
         if isinstance(data.get("error"), dict):
             data["error"] = dict(data["error"], identity_check=_PENDING_IDENTITY)
     sys.stdout.write(json.dumps(data, ensure_ascii=False) + "\n")

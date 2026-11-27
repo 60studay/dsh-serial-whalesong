@@ -47,10 +47,14 @@ def _save_cache(paths, data):
         pass
 
 
-def _probe(device, baud, command):
+def _probe(device, baud, command, expect=None):
     from . import io as serial_io
     cfg = {"baud": int(baud), "newline": "\r\n",
            "wait_first_byte_ms": 300, "read_timeout_ms": 300}
+    if expect:
+        # 首探：等到期望行才算收到（否则读到的是别的设备的遥测噪声）
+        cfg["expect"] = expect
+        cfg["read_timeout_ms"] = 500
     try:
         result = serial_io.transact(cfg, device, command)
     except Exception:
@@ -102,7 +106,8 @@ def resolve(paths, scene):
             if probes >= MAX_TRIES_PER_PORT:
                 break       # 预算按"探测次数"算，不是"取候选表前 N 个"
             probes += 1
-            text = _probe(device, baud, command)
+            expect = signature.get("expect") if probes == 0 else None
+            text = _probe(device, baud, command, expect)
             noise = len(str(text or "").strip())
             score = _score(text, signature)
             tried.append({"device": device, "baud": baud, "score": round(score, 2),
@@ -129,10 +134,12 @@ def apply(paths, scene, args):
         if info.get("device") and info.get("source") in ("identity", "ident-cache"):
             scene.cfg["com"] = info["device"]
             scene.cfg["baud"] = int(info.get("baud") or scene.cfg.get("baud") or 115200)
+            # S5：让下游（/status 的 port_source、返回里的 note）知道"这是识别来的"
+            scene.cfg["_port_source"] = info["source"]
             print(info["note"])
             from . import cli_base
             cli_base.note_identity({"checked": True, "match": True,
-                                    "note": info["note"], "source": "identity"})
+                                    "note": info["note"], "source": info["source"]})
         elif info.get("note"):
             print(info["note"])
         return info
