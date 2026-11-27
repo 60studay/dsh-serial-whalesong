@@ -61,18 +61,26 @@ def main():
         check("④ 黄金值 CH2 -2640", table.get("2") == -2640, table)
         check("④ CH3/CH4 为 0", table.get("3") == 0 and table.get("4") == 0, table)
 
-        # ⑤ 没配 extra_polls 的场景要明说
+        # ⑤a 没配 extra_polls 的场景必须明说"没配补采"（蓝牙AT 就没配）
         out2 = subprocess.run([sys.executable, "bridge.py", "calc", "--channel", "COM7",
-                               "--scene", "STC8G测试板", "--tag", "E", "--field", "total"],
+                               "--scene", "蓝牙AT", "--tag", "E", "--field", "total"],
                               capture_output=True, text=True, encoding="utf-8",
                               errors="replace", cwd=REPO)
         data2 = json.loads(out2.stdout).get("data") or {}
-        _text2 = data2.get("text") or ""
-        _has_table = ("+0" in _text2) or ("不动" in _text2) or ("CH" in _text2)
-        check("⑤ 没配补采/没扫到要明说/或有数据都给",
-              ("没配补采" in _text2) or ("扫到 0 行" in _text2)
-              or ("正则" in _text2) or _has_table,
-              _text2[:120])
+        _text2 = str(data2.get("text") or "")
+        check("⑤a 没配补采要明说", "没配补采" in _text2, _text2[:120])
+
+        # ⑤b 配了 extra_polls 的场景不许说"没配补采"（要么给表，要么明说没扫到）
+        out3 = subprocess.run([sys.executable, "bridge.py", "calc", "--channel", "COM7",
+                               "--scene", "STC8G测试板", "--tag", "E", "--field", "total"],
+                              capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", cwd=REPO)
+        data3 = json.loads(out3.stdout).get("data") or {}
+        _text3 = str(data3.get("text") or "")
+        check("⑤b 配了补采就不许说没配", "没配补采" not in _text3, _text3[:120])
+        check("⑤b 有表或明说没扫到",
+              ("CH" in _text3) or ("扫到 0 行" in _text3) or ("正则" in _text3),
+              _text3[:120])
     finally:
         shutil.rmtree(root, ignore_errors=True)
 
