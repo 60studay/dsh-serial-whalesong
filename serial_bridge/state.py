@@ -21,6 +21,7 @@ import os
 import threading
 import time
 
+from .swallow import swallow
 from .errors import BridgeError
 
 STATE_HUMAN = "human"
@@ -161,8 +162,8 @@ class SharedState(object):
                             control_until=data.get("control_until"),
                             since=data.get("since"),
                         )
-                except Exception:
-                    pass
+                except Exception as exc:
+                    swallow("state.py:164", exc)
                 return
             except PermissionError as exc:
                 last_error = exc
@@ -447,8 +448,8 @@ class SharedState(object):
                     if cleaned:
                         self.update(presence=0, presence_by="")
                     return False
-            except Exception:
-                pass
+            except Exception as exc:
+                swallow("state.py:450", exc)
         return True
 
     def heartbeat(self, source="web"):
@@ -532,8 +533,8 @@ class SharedState(object):
                               stamp - pad, stamp + pad, channel=str(record.get("channel") or ""),
                               extra={"severity": "warn" if record.get("notify") else "info",
                                      "from": "rules", "at": round(stamp, 3)})
-        except Exception:
-            pass
+        except Exception as exc:
+            swallow("state.py:535", exc)
         return record
 
     def trim_alerts(self):
@@ -600,8 +601,8 @@ class SharedState(object):
                 port_history.remember(self.runtime_root, device,
                                       scene=self.scene_name,
                                       location=str(location or ""))
-        except Exception:
-            pass
+        except Exception as exc:
+            swallow("state.py:603", exc)
 
     def _history(self, device, **extra):
         """把"这个口刚成功用过"写进唯一的历史文件（14:25 ①）。"""
@@ -622,8 +623,8 @@ class SharedState(object):
         try:
             self._history(device)
             self.update(last_port=str(device or ""))
-        except Exception:
-            pass
+        except Exception as exc:
+            swallow("state.py:625", exc)
 
     def read_alerts_with_streak(self, limit=5, window=10.0, scan=200):
         """返回最近 limit 条告警，每条带 streak（同类连续命中次数）。

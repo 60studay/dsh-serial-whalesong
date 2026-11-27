@@ -12,6 +12,7 @@ import time
 from ..channel import run_evidence
 from ..config import load_scene
 from ..dangers import explain as danger_explain, matching as danger_match, severity as danger_severity
+from ..swallow import swallow
 from ..errors import BridgeError
 from ..ports import guess_port, resolve_port, scan_ports
 from ..rules import CHECK_SOURCES, RULE_TYPES, merge_watch, normalize_check_source
@@ -157,8 +158,8 @@ class SerialMixin(object):
                     brief = raw.split("（")[0].split("(")[0].strip()[:20] or "未知原因"
                 notes_mod.annotate(self.paths["runtime_root"], self.scene.name,
                                    _said_note.get("seq"), "（未发出：%s）" % brief)
-            except Exception:
-                pass
+            except Exception as exc:
+                swallow("serial.py:160", exc)
 
         danger_warning = ""
         rule = danger_match(self.scene.cfg, command)
@@ -304,8 +305,8 @@ class SerialMixin(object):
                                  "%s（未发出：%s）" % (command, _brief_error(exc)),
                                  actor="human", target="ai", need="info",
                                  source="page-user" if from_page else "page-script")
-            except Exception:
-                pass
+            except Exception as exc:
+                swallow("serial.py:307", exc)
             raise
         # 从这里往下是"真的动了硬件"：失败也必须在页面上留一行（1.33 判据 3）
         # Bug 11：hex 模式必须把解析出来的原始字节传下去，
@@ -341,8 +342,8 @@ class SerialMixin(object):
                 try:
                     if _paused and _listener is not None:
                         _listener.release_pause(_root)
-                except Exception:
-                    pass
+                except Exception as exc:
+                    swallow("serial.py:344", exc)
         except BridgeError as exc:
             # 失败帧：只在"真的尝试过"之后才推（换行/占用的错误也得让用户看见）
             frame = self.loop._push_frame(
@@ -359,8 +360,8 @@ class SerialMixin(object):
                                  "%s（未发出：%s）" % (command, _brief_error(exc)),
                                  actor="human", target="ai", need="info",
                                  source="page-user" if from_page else "page-script")
-            except Exception:
-                pass
+            except Exception as exc:
+                swallow("serial.py:362", exc)
             raise
         finally:
             self.loop.port_lock.release()
@@ -415,8 +416,8 @@ class SerialMixin(object):
         """
         try:
             self.loop._run_checks(text, source, raw_bytes)
-        except Exception:
-            pass
+        except Exception as exc:
+            swallow("serial.py:418", exc)
 
 
     def push_external_frame(self, tx, rx, source="external", port="",

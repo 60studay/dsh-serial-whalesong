@@ -11,6 +11,7 @@ import time
 
 from ..channel import run_evidence
 from ..config import load_scene
+from ..swallow import swallow
 from ..errors import BridgeError
 from ..ports import BAUD_CHOICES, guess_port, resolve_port, scan_ports
 from ..rules import CHECK_SOURCES, RULE_TYPES, merge_watch, normalize_check_source
@@ -109,8 +110,8 @@ def _shared_pages(server, port):
                 port = ""
         try:
             page_registry.register_self(server)      # 顺手刷新自己的登记（端口可能刚解析出来）
-        except Exception:
-            pass
+        except Exception as exc:
+            swallow("status.py:112", exc)
         rows = page_registry.shared_with(server.paths, port)
         return [{"pid": row.get("pid"), "scene": row.get("scene")} for row in rows]
     except Exception:
@@ -151,8 +152,8 @@ class StatusMixin(object):
         """
         try:
             self.scene.reload_if_changed()
-        except Exception:
-            pass
+        except Exception as exc:
+            swallow("status.py:154", exc)
         return merge_watch(self.scene.watch_cfg(), self.state.read().get("watch") or {})
 
 
@@ -167,8 +168,8 @@ class StatusMixin(object):
         # 1.44：有倒计时就顺手结算（不然页面看到的是"已经过期但还没翻转"的旧状态）
         try:
             self.state.expire_human_command()
-        except Exception:
-            pass
+        except Exception as exc:
+            swallow("status.py:170", exc)
         current = self.state.read()
         watch_cfg = self.effective_watch()
         autosend_alive = self._autosend_thread is not None and self._autosend_thread.is_alive()
@@ -314,8 +315,8 @@ class StatusMixin(object):
                     owner["last_writer"] = {"scene": last.get("scene") or "",
                                             "reason": last.get("reason") or "",
                                             "since": last.get("since")}
-        except Exception:
-            pass
+        except Exception as exc:
+            swallow("status.py:317", exc)
         data["port_owner"] = owner
         # 前端要用的偏好（B2 开关等）：只读暴露，页面切换时不必额外请求
         try:
@@ -342,8 +343,8 @@ class StatusMixin(object):
             os.makedirs(os.path.dirname(_path), exist_ok=True)
             with open(_path, "w", encoding="utf-8", newline="\n") as _h:
                 _json.dump(_rows, _h, ensure_ascii=False)
-        except Exception:
-            pass
+        except Exception as exc:
+            swallow("status.py:345", exc)
         return data
 
 
@@ -368,8 +369,8 @@ class StatusMixin(object):
             if bool((self.effective_watch() or {}).get("send_enabled")):
                 return {"owner": "ours", "device": "",
                         "detail": "定时发送已开启（本网页在用这个口）"}
-        except Exception:
-            pass
+        except Exception as exc:
+            swallow("status.py:371", exc)
 
         now = time.time()
         cached = getattr(self, "_owner_status_cache", None)
@@ -481,8 +482,8 @@ class StatusMixin(object):
                                         self.scene.name)
                 if body:
                     frame["view"] = body
-        except Exception:
-            pass
+        except Exception as exc:
+            swallow("status.py:484", exc)
         return result
 
     def _finish_poll(self, result, force):

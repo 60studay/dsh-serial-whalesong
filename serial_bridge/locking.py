@@ -34,6 +34,7 @@ import os
 import socket
 import time
 
+from .swallow import swallow
 from .errors import BridgeError
 
 # 等多久放弃（命令最长也就几秒）
@@ -180,8 +181,8 @@ def acquire(device, runtime_root=None, timeout_s=None, stale_s=None):
                 if not _pid_alive(old_pid):
                     os.remove(path)
                     continue
-            except Exception:
-                pass
+            except Exception as exc:
+                swallow("locking.py:183", exc)
             # R3：租约过期 -> 可以偷（并且记 audit）
             try:
                 with open(path, encoding="utf-8-sig") as handle:

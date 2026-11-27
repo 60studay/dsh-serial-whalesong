@@ -18,6 +18,7 @@ import os
 import threading
 import time
 
+from .swallow import swallow
 from .errors import BridgeError
 from .hooks import after_result as capture_result
 from .locking import port_lock
@@ -98,8 +99,8 @@ def wait_kept_port(cfg, device, max_s=3.5):
         if not _pid_alive(info.get("pid")):
             _keep_marker_clear(cfg, device)
             return False
-    except Exception:
-        pass
+    except Exception as exc:
+        swallow("io.py:101", exc)
     budget = float(max_s)
     deadline = (cfg or {}).get("_deadline")
     if deadline:
@@ -121,8 +122,8 @@ def _keep_drop_locked():
     if ser is not None:
         try:
             ser.close()
-        except Exception:
-            pass
+        except Exception as exc:
+            swallow("io.py:124", exc)
     if device:
         _keep_marker_clear(None, device)
 
@@ -156,8 +157,8 @@ def _keep_put(cfg, device, baud, ser):
         if old is not None and old is not ser:
             try:
                 old.close()
-            except Exception:
-                pass
+            except Exception as exc:
+                swallow("io.py:159", exc)
         _KEEP["ser"] = ser
         _KEEP["device"] = str(device or "")
         _KEEP["baud"] = int(baud or 0)
@@ -338,8 +339,8 @@ def _open_with_retry(cfg, device, baud=None, attempts=3, gap_s=0.25,
                     from . import listener as _listener
                     root = str((cfg or {}).get("runtime_root") or ".")
                     _listener.request_pause(root, timeout=2.0)
-                except Exception:
-                    pass
+                except Exception as exc:
+                    swallow("io.py:341", exc)
                 time.sleep(0.05)
                 continue
             if index < attempts - 1:
@@ -467,8 +468,8 @@ def _transact_inner(cfg, device, payload, baud=None, raw_bytes=None):
         if not (keep_ok and _keep_put(cfg, device, baud, ser)):
             try:
                 ser.close()
-            except Exception:
-                pass
+            except Exception as exc:
+                swallow("io.py:470", exc)
 
 
 def _send_only_impl(cfg, device, payload, baud=None, raw_bytes=None):
@@ -498,8 +499,8 @@ def _send_only_impl(cfg, device, payload, baud=None, raw_bytes=None):
         if not (keep_ok and _keep_put(cfg, device, baud, ser)):
             try:
                 ser.close()
-            except Exception:
-                pass
+            except Exception as exc:
+                swallow("io.py:501", exc)
     return {"submit_ms": submit_ms, "bytes": 0, "empty": True, "submitted": True}
 
 
@@ -553,8 +554,8 @@ def _drain_impl(cfg, device, duration_ms=400, baud=None):
         if not (keep_ok and _keep_put(cfg, device, baud, ser)):
             try:
                 ser.close()
-            except Exception:
-                pass
+            except Exception as exc:
+                swallow("io.py:556", exc)
 
 
 def open_and_check(cfg, baud=None):
@@ -589,8 +590,8 @@ def describe_no_response(resolved, cfg, baud=None):
                 "用 serial_list 看场景落到哪个口，或 --com %s 指定"
                 % (item.get("device"), resolved.get("device"), item.get("device")))
             break
-    except Exception:
-        pass
+    except Exception as exc:
+        swallow("io.py:592", exc)
 
     extra = cfg.get("no_response_hint")
     if isinstance(extra, str):
@@ -659,13 +660,13 @@ def _flush_tx(ser):
     """
     try:
         ser.flush()
-    except Exception:
-        pass
+    except Exception as exc:
+        swallow("io.py:662", exc)
     try:
         import time as _time
         _time.sleep(0.01)      # 给驱动一点时间把最后几个字节推出去
-    except Exception:
-        pass
+    except Exception as exc:
+        swallow("io.py:667", exc)
 
 
 def _decode_rx(cfg, raw):
