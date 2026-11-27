@@ -1,5 +1,67 @@
 # 更新日志
 
+## 2.7.0 — 2026-11-28（未发版：真机项 V1~V4 收完再打 tag）
+
+> 本版主线：**"用前核对 / 身份优先 / 场景可切"** 三件事，加上一轮工程体检（R 系列）。
+> 工具面：默认 core **10 个**（含 serial_help 索引），`toolProfile:"full"` 时 **29 个**
+> （R7 的"≤12"排在下个版本；本版不合并工具，先把 token 降下来：默认描述 1234 字符）。
+
+### 场景与身份（S1~S5）
+- S1 唯一推断：只有一个真实 USB 口 + 只启用一个场景时自动用它，返回里写 `scene_source` 与来源说明（`4e35ce5`；成功/失败两条路径 `12fba0e`、`5891173`、`f35995a`）
+- S2 指纹选场景：只在已启用场景里认，唯一命中就用、多个报 `scene_ambiguous`、认不出退 S1（`2efa73f`、`5a17155`、`fbfd9ea`）
+- S3 对话沉淀：`scene-create --source` 把"知识从哪来"写进 protocol.md；`scene-suggest`（ask / skip / exists）+ `scene-decline`（7 天不再问）（`733e1b4`、`f460a4c`、`a7c7618`）
+- S4 用前核对：发送前按指纹探一次（≤300ms、30 秒缓存），不匹配只警告不拦；开关 `send_check_fingerprint`（`167fa0f`、`7054b02`）
+- S5 身份优先：用指纹×候选波特率决定"哪个口 + 哪个速率"，30 秒缓存；显式 `--com/--baud` 完全不探（`2e66198`、`5c71b6c`、`e6296a0`、`5138498`、`2b0dd10`）
+
+### 页面与交互（P1 / N16~N26）
+- 命令面板按场景分组（组头=场景名，不出现"全部场景"字样）（`525c2ea`、`0af4521`）
+- 页面内切场景 `POST /scene-switch`：停补采/监听 → 载入新场景 → 重开；顶部下拉 + 侧栏"切到"一级入口（`0a24811`、`be5d18d`）
+- 切场景后补采按新场景重启，`polls.json` 四字段自洽；计数分 `rate_session`/`rate_recent`（`8e1f604`、`7e9d3d5`）
+- `/status` 提速：分段计时 + observe 5 秒缓存，实测 1.5s → 0.2~0.5s（`d1bd085`、`0292aae`）
+- 多页面同口保护：页面登记、`shared_with`、顶部"另一个页面也在用 COMx"提示（`220b616`、`eded6ff`、`ce262e2`、`b78ec01`、`8c72d22`、`3d4f225`）
+- 交互细节：乐观更新（标题/场景名/波特率一起变，失败回滚）（`e9daa05`、`eec1517`、`be5d18d`）；切场景收回控制权（`ee64f63`）；被占三选一（只读/强行切/取消）（`68d7b7c`）；切场景留痕 + 一键切回（`4e7c488`、`bef6c1e`）
+- 文案与限制：改波特率不再连带改端口、告警按场景归属、端口报错中文化（`ad28703`、`dfa61d7`）；场景名 30 字符（前后端都拦）（`7c1dfd5`、`cc7471c`）
+
+### 锁与"别再静默吞错"（R1~R6）
+- R1 修 `forget_surface_cache` 缺 `Path` 导入；R2 未定义名字门禁；R4 `run_all.py` 三态（`9f5945d`）
+- R3 锁：`token` + `expires_at` 租约 + 心跳续期 + `release` 校验归属 + 偷锁 audit（`d04b0c3`）
+- R6-a：关键路径的 `except: pass` 改 `swallow()` 留痕（`cf3ca5d`）——**上线当天就抓到 flush 从未生效**：`SerialTransport` 没有 `flush`，每次 `AttributeError` 被吞，等于从来没等过"发送完成"（`d6ad01c`，连发 100 条 100/100）
+- R6-b：全仓库 194 处裸 `pass` 归零（分批 `e19a314`、`a025d7b`、`a03c212`）
+- R5：收紧 `n22 ⑤`（没配补采必须明说；配了补采不许说"没配补采"）（`93d53bd`）
+
+### 工具层（S0~S2）
+- S0 修 `readJson` 是 async 导致 `CORE_TOOLS` 永远为空 → 分层从未生效；改 `readJsonSync`，默认 10 个/全量 29 个（`880e469`）
+- S1 `serial_help(topic=tools)`：core 模式下能发现"还有哪些工具、怎么开"（`880e469`）
+- S2 描述瘦身：29 条总字符 6649 → 4004，单条 ≤200（`880e469`）
+- contract 数量断言改成动态（core 存在性 + node 实测注册数），正反双向验过（`79b933c`）
+
+### 已知未验（等硬件）
+- V1 值守复验、V2 两块 JDY-41 互测、V3 车底盘端到端回归、V4 hex 二进制帧真机
+- 这些收完再改版本号 / 打 tag
+
+
+## 未发布 — 2026-11-27（**紧急修复**：入参写成 `input.schema`，整个插件加载失败）
+
+> ⚠️ 症状：DSH 里插件报
+> `tool "serial_scene_suggest" parameters must be lossless JSON before schema projection`
+> —— 一个工具声明错，**整份插件加载失败、29 个工具一起消失**，但看单个工具的代码又"没毛病"。
+
+- 根因：`serial_scene_suggest` / `serial_scene_decline`（今天 S3 新增）把入参写成了
+  `input: { schema: { type:'object', properties: {...} } }`。DSH 只读 `tool.parameters`
+  （简化 map，由它投影成 JSON Schema），于是 `parameters === undefined`；
+  `undefined` 不是合法 JSON → 投影失败 → 拒绝加载整个插件。
+  全插件 29 个工具里，**只有这两个**用了 `input.schema`，其余 27 个都是 `parameters`。
+- 修：两处改成 `parameters: { name: { type:'string', required:true, description:'...' } }`，
+  与 `serial_scene_create` 等工具保持一致；`output.schema` 不动（输出侧本来就是完整 JSON Schema）。
+- 加固：`selfcheck_param_names.py` 扩成查两类致命写法——
+  (a) 参数名撞 JSON Schema 保留字（11-16 的 `format` 事故）；
+  (b) `parameters` 缺失 / 非 lossless JSON（今天这类）。
+  反向验证三条：带 `format` → 红；缺 `parameters` → 红；参数值含 `undefined`（JSON 往返掉键）→ 红。
+  注意 `parameters: {}`（无参工具，如 `serial_list`）是合法的，不算问题。
+- 给后来的人（含 AI）：**入参只能写 `parameters`，永远是简化 map**：
+  `{ 参数名: { type, required?, enum?, description?, items? } }`。
+  别写 `input.schema`、别写完整 JSON Schema、别塞 `undefined`/函数/Date 这类非 JSON 值。
+
 ## 2.3.1 — 2026-11-24
 ### 修复（2026-11-24 晚）
 - B1：`plain._condense` 里 `typed_flags` 未定义，长回包（40+ 行）会抛异常并回退旧字段摘要

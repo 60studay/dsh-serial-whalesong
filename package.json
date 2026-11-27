@@ -58,7 +58,9 @@
     "protocols/Modbus从站/**",
     "packs/**",
     "vendor/**",
-    "!_dev/**"
+    "!_dev/**",
+    "!**/__pycache__/**",
+    "!**/*.pyc"
   ],
   "dsh": {
     "bundle": {

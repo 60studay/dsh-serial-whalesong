@@ -6,6 +6,12 @@
 
 # 鲸歌 · dsh-whalesong
 
+> **许可（两句话）**
+> 当前版本按 **PolyForm Noncommercial 1.0.0** 发布：个人/研究/教学免费用，商业用途需授权。
+> 旧版本的放开策略（哪些版本会转宽松许可、什么时候转）见 `LICENSE-POLICY.md`。
+
+
+
 > **English**: a serial-port plugin for **DeepSeek Harness (DSH)** — 11 tools + a web UI where
 > an AI agent and a human share one UART line. Windows only.
 > Keywords: `serial` · `serial port` · `COM port` · `UART` · `RS232` · `USB-serial` · `CH340` · `Modbus` · `AI agent`
