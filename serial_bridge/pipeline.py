@@ -17,6 +17,7 @@
 多一个文件读写方就等于多一处可能的格式竞争。
 """
 from . import uiprefs
+from .swallow import swallow
 
 MODES = ("legacy", "processed")   # 2026-11-17 19:45：shadow 取消运行时模式
 # 有人还去切 shadow 时，必须明确告诉他"改用离线对拍"，别静默忽略
@@ -280,8 +281,7 @@ def _to_processed(payload, paths, scene):
                 cfg = dict(load_scene(paths["common_config"], paths["protocol_root"],
                                       scene).cfg or {})
                 pattern = str(cfg.get("ack_pattern") or pattern)
-        except Exception:
-            pass
+        except Exception as exc:  swallow("pipeline.py:283", exc)
         need = [line.strip() for line in str(text).splitlines()
                 if _re.match(pattern, line.strip())]
         shown = str(view.get("text") or "")
@@ -292,8 +292,7 @@ def _to_processed(payload, paths, scene):
                 cut = shown[:room].rfind("\n")
                 shown = shown[:cut] if cut > 0 else shown[:room]
             view["text"] = (shown + "\n" + tail)[:3000]
-    except Exception:
-        pass
+    except Exception as exc:  swallow("pipeline.py:295", exc)
     if str(fields_view.get("parse")) == "failed":
         try:
             from . import autoask
@@ -301,8 +300,7 @@ def _to_processed(payload, paths, scene):
                                     reason=str(fields_view.get("reason") or ""))
             if ask.get("ref") or ask.get("action") in ("low", "ask", "skip"):
                 view["ask"] = ask
-        except Exception:
-            pass
+        except Exception as exc:  swallow("pipeline.py:304", exc)
     raw_ref = ""
     try:
         import os
@@ -345,8 +343,7 @@ def _to_processed(payload, paths, scene):
                                      "omitted": view["omitted"] or {},
                                      "before": len(text), "after": len(view["text"]),
                                      "scene": str(scene or "")})
-    except Exception:
-        pass
+    except Exception as exc:  swallow("pipeline.py:348", exc)
     return out
 
 
@@ -372,8 +369,7 @@ def _write_shadow(payload, paths, scene):
                                      "legacy_len": len(text), "view_len": len(view["text"]),
                                      "lossy": view["lossy"], "omitted": view["omitted"] or {},
                                      "view": view["text"]}, ensure_ascii=False) + "\n")
-    except Exception:
-        pass
+    except Exception as exc:  swallow("pipeline.py:375", exc)
 
 
 def _attach_span(out, payload, paths):
@@ -394,8 +390,7 @@ def _attach_span(out, payload, paths):
         out["ts_to"] = ts_ms + 5                     # 单段落盘：给 5ms 余量便于区间取回
         out["raw_ref"] = {"channel": channel, "line_from": span.get("line") or 0,
                           "line_to": span.get("line") or 0}
-    except Exception:
-        pass
+    except Exception as exc:  swallow("pipeline.py:397", exc)
 
 
 def preview(text, paths, scene="", budget=600):
@@ -444,6 +439,5 @@ def decorate_safe(payload, paths, scene=""):
             if os.environ.get("WHALESONG_PIPE_DEBUG"):
                 import sys
                 sys.stderr.write("[pipe] error=%r\n" % (exc,))
-        except Exception:
-            pass
+        except Exception as exc:  swallow("pipeline.py:447", exc)
         return payload

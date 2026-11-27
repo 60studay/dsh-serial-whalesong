@@ -19,6 +19,7 @@
   · 默认关：prefs 里 listen_enabled 默认 False
 """
 import io
+from .swallow import swallow
 import json
 import os
 import threading
@@ -84,8 +85,7 @@ def status(runtime_root):
                                         enabled=bool(data.get("enabled"))))
         try:
             release_pause(runtime_root)
-        except Exception:
-            pass
+        except Exception as exc:  swallow("listener.py:87", exc)
         return dict(data, paused=False)
     paused = os.path.isfile(_pause_path(runtime_root))
     data["paused"] = paused
@@ -235,8 +235,7 @@ def start(paths, cfg, device, scene="", idle_gap_s=0.5, force=False):
             if ser is not None:
                 try:
                     ser.close()
-                except Exception:
-                    pass
+                except Exception as exc:  swallow("listener.py:238", exc)
                 ser = None
 
         while not event.is_set():
@@ -254,8 +253,7 @@ def start(paths, cfg, device, scene="", idle_gap_s=0.5, force=False):
                                        % int(STALE_PAUSE_S),
                                        time.time(), time.time(), channel=device,
                                        extra={"from": "listener"})
-                    except Exception:
-                        pass
+                    except Exception as exc:  swallow("listener.py:257", exc)
                     gap_start = None
                 close_port()
                 state["active"] = False
@@ -269,8 +267,7 @@ def start(paths, cfg, device, scene="", idle_gap_s=0.5, force=False):
                     from . import silence
                     if ended - gap_start >= 1.0:
                         silence.append(runtime_root, gap_start, ended, "listen_gap", device)
-                except Exception:
-                    pass
+                except Exception as exc:  swallow("listener.py:272", exc)
                 last_data = ended
                 gap_start = None
             state["active"] = True
@@ -304,8 +301,7 @@ def start(paths, cfg, device, scene="", idle_gap_s=0.5, force=False):
                             from . import silence
                             silence.append(runtime_root, last_bucket, now, "silence", device)
                         last_bucket = now
-                except Exception:
-                    pass
+                except Exception as exc:  swallow("listener.py:307", exc)
                 continue
             state["bytes"] += len(chunk)
             state["frames"] += 1
@@ -313,16 +309,14 @@ def start(paths, cfg, device, scene="", idle_gap_s=0.5, force=False):
             _write_state(runtime_root, dict(state, enabled=True))
             try:
                 capture.record(paths, device, chunk, passive=True)
-            except Exception:
-                pass
+            except Exception as exc:  swallow("listener.py:316", exc)
             try:
                 from . import push as push_mod
                 text_out = serial_io._decode_rx(cfg, chunk)
                 if text_out:
                     push_mod.push_frame(paths, scene, "", text_out,
                                         source="passive", port=device)
-            except Exception:
-                pass
+            except Exception as exc:  swallow("listener.py:324", exc)
 
         close_port()
         state["active"] = False

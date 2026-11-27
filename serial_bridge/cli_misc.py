@@ -13,6 +13,7 @@ from . import session as session_mod
 from .cli_base import _coerce, _guard_refuse, _ok, _scene
 from .log import Logger
 from .cli_forward import _session_http
+from .swallow import swallow
 from .errors import BridgeError
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -56,8 +57,7 @@ def cmd_loopback(paths, args):
         push_mod.push_frame(paths, getattr(args, "scene", "") or "",
                             "[%s→%s] %s" % (args.from_com, args.to_com, result["sent"]),
                             result["received"], "ai", args.to_com)
-    except Exception:
-        pass
+    except Exception as exc:  swallow("cli_misc.py:59", exc)
     return _ok(result)
 
 def cmd_close(paths, args):
@@ -78,8 +78,7 @@ def cmd_close(paths, args):
                 if info:
                     try:
                         _session_http(str(info.get("url")), "/close", {}, timeout=5)
-                    except Exception:
-                        pass
+                    except Exception as exc:  swallow("cli_misc.py:81", exc)
                 session_mod.clear_session(paths, com_x)
                 closed.append(com_x)
         return _ok({"closed": closed, "note": "已释放全部会话" if closed else "没有活动会话"})
@@ -88,8 +87,7 @@ def cmd_close(paths, args):
     if info:
         try:
             _session_http(str(info.get("url") or ""), "/close", {}, timeout=5)
-        except Exception:
-            pass
+        except Exception as exc:  swallow("cli_misc.py:91", exc)
     session_mod.clear_session(paths, com)
     return _ok({"com": com, "closed": True,
                 "note": "会话已释放" if info else "这个口本来就没有会话"})
@@ -127,8 +125,7 @@ def cmd_wait(paths, args):
             _hb.parent.mkdir(parents=True, exist_ok=True)
             _hb.write_text(_json.dumps({"at": _time.time(), "scene": scene.name}),
                            encoding="utf-8")
-        except Exception:
-            pass
+        except Exception as exc:  swallow("cli_misc.py:130", exc)
 
     _write_hb()
     hb_at = _time.time()
@@ -175,8 +172,7 @@ def cmd_wait(paths, args):
                     "hint": "他还没说话；可以再等一轮，或先做别的"})
     try:
         notes_mod.mark_read(root, scene.name, max(int(r.get("seq") or 0) for r in picked))
-    except Exception:
-        pass
+    except Exception as exc:  swallow("cli_misc.py:178", exc)
     text = "\n".join(str(r.get("text") or "") for r in picked)
     return _ok({"timeout": False, "waited_ms": waited, "scene": scene.name,
                 "seq": picked[-1].get("seq"), "merged": len(picked), "text": text})
@@ -203,14 +199,12 @@ def cmd_guard(paths, args):
             page = guard_mod.ensure_page(root, scene_name) if scene_name else "skipped"
             info = dict(info)
             info["page"] = page
-        except Exception:
-            pass
+        except Exception as exc:  swallow("cli_misc.py:206", exc)
         try:
             from . import notes as notes_mod
             notes_mod.append(root, "", "AI 开了值守（%d 分钟）—— 我会保持端口、等你配合；说“别守了”我就停" % minutes,
                              actor="ai", target="human", need="info", source="agent")
-        except Exception:
-            pass
+        except Exception as exc:  swallow("cli_misc.py:212", exc)
         return _ok({"action": "start", "guard": info})
     if action in ("stop", "end"):
         return _ok({"action": "stop", "guard": guard_mod.stop(root, by)})
@@ -231,8 +225,7 @@ def cmd_guard(paths, args):
     try:
         info = dict(info)
         info["deferred"] = len(guard_mod.list_deferred(root))
-    except Exception:
-        pass
+    except Exception as exc:  swallow("cli_misc.py:234", exc)
     return _ok({"action": "status", "guard": info})
 
 def add_pipeline_parser(sub):
@@ -307,8 +300,7 @@ def cmd_capture(paths, args):
             from . import session as session_mod
             session_mod.clear_session(paths, channel)
             cleared = True
-        except Exception:
-            pass
+        except Exception as exc:  swallow("cli_misc.py:310", exc)
         return _ok({"action": "restart-writer", "channel": channel,
                     "owner_removed": removed, "session_cleared": cleared,
                     "note": "下一次发送会起一个带当前代码的会话"})
@@ -666,8 +658,7 @@ def cmd_scene_delete(paths, args):
     try:
         from . import scene_gate
         scene_gate.enable(paths["runtime_root"], name, on=False)
-    except Exception:
-        pass
+    except Exception as exc:  swallow("cli_misc.py:669", exc)
     return _ok({"scene": name, "deleted": True, "trashed_to": dest,
                 "note": "放进 .trash，7 天后可手动清理"})
 def cmd_port_name(paths, args):

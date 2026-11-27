@@ -16,6 +16,7 @@
     {"active": true, "until": 1794659999, "minutes": 30, "started_by": "human"}
 """
 import json
+from .swallow import swallow
 import os
 import time
 
@@ -100,8 +101,7 @@ def _last_human_at(runtime_root):
         stamps = [float(r.get("ts") or 0) for r in rows if str(r.get("actor")) == "human"]
         if stamps:
             return max(stamps)
-    except Exception:
-        pass
+    except Exception as exc:  swallow("guard.py:103", exc)
     return 0.0
 
 
@@ -126,8 +126,7 @@ def active(runtime_root):
     try:
         if _surface_step(runtime_root, data, surface_ok) is False:
             return False
-    except Exception:
-        pass
+    except Exception as exc:  swallow("guard.py:129", exc)
 
     # 2026-11-15 23:5x（用户定的规矩）：值守只该有三种结束方式 ——
     #   ① 倒计时到点  ② 用户点结束  ③ 页面根本起不来（启动时就说明过的降级)
@@ -177,8 +176,7 @@ def _mark_finish(data, reason, runtime_root=""):
         try:   # 14:10：值守结束扫本次区间的事件
             from . import events as _events
             _events.window(runtime_root or "", started, data.get("ended_at") or time.time())
-        except Exception:
-            pass
+        except Exception as exc:  swallow("guard.py:180", exc)
         review_mod.write_review(runtime_root or data.get("_runtime_root") or "",
                                 data.get("scene") or "",
                                 reason=reason,
@@ -187,8 +185,7 @@ def _mark_finish(data, reason, runtime_root=""):
                                            "%Y-%m-%d %H:%M:%S",
                                            time.localtime(started)) if started else "?",
                                        "结束方式": "%s" % (reason or "?")})
-    except Exception:
-        pass
+    except Exception as exc:  swallow("guard.py:190", exc)
 
 
 def start(runtime_root, minutes=None, by="human", scene="", degraded=False):
@@ -232,8 +229,7 @@ def stop(runtime_root, by="human"):
     try:
         from . import guard_surface as _surface
         _surface._clear_refusal(runtime_root)
-    except Exception:
-        pass
+    except Exception as exc:  swallow("guard.py:235", exc)
     return view(runtime_root)
 
 
@@ -329,8 +325,7 @@ def tick(runtime_root, scene=""):
             threading.Thread(target=wake_session,
                              args=(runtime_root, scene_name, "值守结束叫醒", "", text),
                              daemon=True).start()
-        except Exception:
-            pass
+        except Exception as exc:  swallow("guard.py:332", exc)
         return {"did": "finish-wake", "deferred": len(items)}
 
     # ── ② 值守中：补偿注入 ──────────────────────────────────────────────
@@ -375,8 +370,7 @@ def tick(runtime_root, scene=""):
         threading.Thread(target=wake_session,
                          args=(runtime_root, scene_name, "页面·补投未读", "", text),
                          daemon=True).start()
-    except Exception:
-        pass
+    except Exception as exc:  swallow("guard.py:378", exc)
     return {"did": "compensate", "seq": seq, "count": len(unread)}
 
 
@@ -534,8 +528,7 @@ def audit(runtime_root, **fields):
         path.parent.mkdir(parents=True, exist_ok=True)
         with path.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(row, ensure_ascii=False) + "\n")
-    except Exception:
-        pass
+    except Exception as exc:  swallow("guard.py:537", exc)
 
 
 def wake_on_notes_enabled(runtime_root):
@@ -695,6 +688,5 @@ def start_from_page(runtime_root, action, minutes=30, scene="", via="", session=
     try:
         wake_session(runtime_root, scene or "", source="页面按钮入口触发",
                      session=str(session or ""))
-    except Exception:
-        pass
+    except Exception as exc:  swallow("guard.py:698", exc)
     return {"ok": True, "guard": info}

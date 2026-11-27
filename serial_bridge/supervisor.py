@@ -22,6 +22,7 @@ import urllib.request
 
 from . import io as serial_io
 from .channel import Channel, run_evidence
+from .swallow import swallow
 from .errors import BridgeError
 from .ports import BAUD_CHOICES, resolve_port, scan_ports, guess_port  # noqa: F401
 from .port_manager import PortManager
@@ -61,8 +62,7 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
         try:
             from . import port_state
             port_state.ensure_fresh(paths["runtime_root"], paths)
-        except Exception:
-            pass
+        except Exception as exc:  swallow("supervisor.py:64", exc)
         self.loop = WatchLoop(self.scene, paths, self.state, self.logger)
         # 定时发送、规则自动处置都走 loop.send_raw()，它必须看到"页面上选的串口"
         # （override_com / override_baud），否则会把命令发到 config 里写的口（1.12）。
@@ -108,8 +108,7 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
             loc = str(saved.get("last_location") or "").strip()
             if loc and not str(cfg.get("match_location") or "").strip():
                 cfg["_last_location"] = loc
-        except Exception:
-            pass
+        except Exception as exc:  swallow("supervisor.py:111", exc)
         if self.override_com:
             cfg["com"] = self.override_com
             # 单独标一个内部字段：resolve_port 见到它就**优先用这个口**，
@@ -156,8 +155,7 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
             self.override_com = ""
             try:
                 self.state.update(override_com="", note="之前的 %s 已不可用，改回按位置解析" % stale)
-            except Exception:
-                pass
+            except Exception as exc:  swallow("supervisor.py:159", exc)
             resolved = resolve_port(self.effective_cfg())
             resolved["note"] = (resolved.get("note") or "") +                 ("；之前的 %s 已不可用，已改回按位置解析" % stale)
         return resolved
@@ -366,8 +364,7 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
             with urllib.request.urlopen(url + "/status", timeout=1.0) as resp:
                 if resp.status == 200:
                     return url
-        except Exception:
-            pass
+        except Exception as exc:  swallow("supervisor.py:369", exc)
         return ""
 
     def _write_instance(self, url):
@@ -396,14 +393,12 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
                     __import__("serial_bridge.boot", fromlist=["once"]).once(
                         self.paths, self.scene.name,
                         (self.current_device() or {}).get("device") or "")
-            except Exception:
-                pass
+            except Exception as exc:  swallow("supervisor.py:399", exc)
             if tick_n % 3 == 0:
                 try:
                     from . import guard as guard_mod
                     guard_mod.tick(self.paths["runtime_root"], self.scene.name)
-                except Exception:
-                    pass
+                except Exception as exc:  swallow("supervisor.py:405", exc)
             self.shutdown_event.wait(2.0)
 
     def _shutdown_worker(self):
@@ -412,8 +407,7 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
         if self.httpd is not None:
             try:
                 self.httpd.shutdown()
-            except Exception:
-                pass
+            except Exception as exc:  swallow("supervisor.py:415", exc)
 
     # ── 看客心跳：判断"浏览器窗口还在不在" ──────────────────────────────────
     # 网页每 5 秒 ping 一次；**关窗口时还会补一个 /bye**（beacon，立即生效）。
@@ -529,8 +523,7 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
         try:                                  # N17：登记本页面，供 /status 判同口
             from . import page_registry
             page_registry.register_self(self)
-        except Exception:
-            pass
+        except Exception as exc:  swallow("supervisor.py:532", exc)
         # 刚起来就算"有人在看"：否则第二次 send 会在页面还没 ping 之前又弹一遍
         self._viewer_seen = time.time()
         self.httpd.context = {
@@ -611,8 +604,7 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
             try:
                 import webbrowser
                 webbrowser.open(url)
-            except Exception:
-                pass
+            except Exception as exc:  swallow("supervisor.py:614", exc)
         try:
             self.httpd.serve_forever(poll_interval=0.2)
         finally:
@@ -620,8 +612,7 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
             self._clear_instance()
             try:
                 self.httpd.server_close()
-            except Exception:
-                pass
+            except Exception as exc:  swallow("supervisor.py:623", exc)
         return 0
 
     def static_stamp(self):
@@ -644,8 +635,7 @@ def sys_flush():
     try:
         import sys
         sys.stdout.flush()
-    except Exception:
-        pass
+    except Exception as exc:  swallow("supervisor.py:647", exc)
 
 def _load_page():
     path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),

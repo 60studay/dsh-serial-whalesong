@@ -53,6 +53,7 @@ from . import cli_misc
 from .cli_base import (BASE, Logger, _coerce, _emit, _fail, _guard_refuse, _guard_stop, _ok, _paths,
                        _scene, default_log_root)
 from .cli_web import _default_scene
+from .swallow import swallow
 from .errors import BridgeError
 from .dangers import explain as danger_explain, matching as danger_match
 from .cli_forward import (_ensure_session, _forward_to_web, _session_alive,
@@ -95,8 +96,7 @@ def _cmd_send_inner(paths, args):
                 payload = dict(payload)
                 payload["scene_source"] = "inferred(only_usb_port+only_scene)"
                 payload["note"] = note
-        except Exception:
-            pass
+        except Exception as exc:  swallow("cli.py:98", exc)
         return _ok(_pm.decorate_safe(payload, paths, str(getattr(args, "scene", "") or "")))
 
     _where_location = cli_forward.resolve_where(paths, getattr(args, "where", ""))
@@ -134,8 +134,7 @@ def _cmd_send_inner(paths, args):
                 scene.cfg["_infer_note"] = _fp_note
                 from . import cli_base as _cb2
                 _cb2.note_inferred(_fp_scene, _fp_note, source="fingerprint")
-            except Exception:
-                pass
+            except Exception as exc:  swallow("cli.py:137", exc)
             print(_fp_note)
             _inferred = None
         else:
@@ -149,8 +148,7 @@ def _cmd_send_inner(paths, args):
                 scene.cfg["_infer_note"] = _infer_note
                 from . import cli_base as _cb
                 _cb.note_inferred(_inferred, _infer_note)
-            except Exception:
-                pass
+            except Exception as exc:  swallow("cli.py:152", exc)
             print(_infer_note)
         else:
             raise BridgeError(
@@ -197,14 +195,12 @@ def _cmd_send_inner(paths, args):
         _hist = port_history.for_scene(paths["runtime_root"], scene.name)
         if _hist and _hist.get("location"):
             cfg["_last_location"] = _hist["location"]
-    except Exception:
-        pass
+    except Exception as exc:  swallow("cli.py:200", exc)
     try:
         saved_loc = str(state.read().get("last_location") or "").strip()
         if saved_loc and not str(cfg.get("match_location") or "").strip():
             cfg["_last_location"] = saved_loc
-    except Exception:
-        pass
+    except Exception as exc:  swallow("cli.py:206", exc)
     logger = Logger(paths["log_root"], scene.name)
 
     actor = (args.actor or "human").lower()
@@ -218,8 +214,7 @@ def _cmd_send_inner(paths, args):
                     "blame": "AI 尝试发送「%s」被拒（控制权在 %s）"
                              % (args.command[:40], current.get("state")),
                 })
-            except Exception:
-                pass
+            except Exception as exc:  swallow("cli.py:221", exc)
             raise BridgeError(
                 "control_blocked",
                 "control is with the human (%s) - AI stopped at this step and will not retry."
@@ -259,8 +254,7 @@ def _cmd_send_inner(paths, args):
 
     try:
         cfg["_last_port"] = str(state.read().get("last_port") or "")
-    except Exception:
-        pass
+    except Exception as exc:  swallow("cli.py:262", exc)
 
     if bool(getattr(args, "auto_baud", False)):
         try:
@@ -351,8 +345,7 @@ def _cmd_send_inner(paths, args):
         try:
             if data.get("port"):
                 state.remember_port(data["port"])
-        except Exception:
-            pass
+        except Exception as exc:  swallow("cli.py:354", exc)
         return _ok_send(cli_forward._require_reply(data, cfg))
 
     resolved = cli_forward.resolve_or_ask(paths, scene.name, cfg)
@@ -411,10 +404,8 @@ def _cmd_send_inner(paths, args):
                     port_history.remember(paths["runtime_root"], resolved["device"],
                                           scene=scene.name, location=loc,
                                           vid_pid=str(resolved.get("vid_pid") or ""))
-                except Exception:
-                    pass
-        except Exception:
-            pass
+                except Exception as exc:  swallow("cli.py:414", exc)
+        except Exception as exc:  swallow("cli.py:416", exc)
     except BridgeError as exc:
         if exc.kind == "ambiguous_device" and not getattr(args, "com", "") and not getattr(args, "where", ""):
             try:
@@ -434,8 +425,7 @@ def _cmd_send_inner(paths, args):
                     candidates=options)
             except BridgeError:
                 raise
-            except Exception:
-                pass
+            except Exception as exc:  swallow("cli.py:437", exc)
         push_mod.push_frame(paths, scene.name, args.command, "",
                             push_mod.push_source(actor),
                             error_kind=exc.kind, error_message=exc.message)
@@ -650,8 +640,7 @@ def main(argv=None):
     try:
         from . import port_state
         port_state.ensure_fresh(paths["runtime_root"], paths)
-    except Exception:
-        pass
+    except Exception as exc:  swallow("cli.py:653", exc)
     handler = {
         "scan": cli_query.cmd_scan,
         "info": cli_query.cmd_info,

@@ -25,6 +25,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import io as serial_io
+from .swallow import swallow
 from .errors import BridgeError
 from .log import Logger
 from .cli_base import _paths as _resolve_paths
@@ -49,8 +50,7 @@ def _post_frame(com, tx, rx):
         try:
             from . import push as _push
             _push.push_frame(_paths_for_push(), "", tx, rx, "session", com)
-        except Exception:
-            pass
+        except Exception as exc:  swallow("session.py:52", exc)
         return
     try:
         import urllib.request
@@ -59,8 +59,7 @@ def _post_frame(com, tx, rx):
         request = urllib.request.Request(url.rstrip("/") + "/frames", data=payload,
                                          headers={"Content-Type": "application/json; charset=utf-8"})
         urllib.request.urlopen(request, timeout=2).close()
-    except Exception:
-        pass
+    except Exception as exc:  swallow("session.py:62", exc)
 
 
 def _safe(device):
@@ -119,8 +118,7 @@ class Session(object):
         if self.ser is not None:
             try:
                 self.ser.close()
-            except Exception:
-                pass
+            except Exception as exc:  swallow("session.py:122", exc)
             self.ser = None
         clear_session(self.paths, self.com)
         self.logger.append("SESSION", "释放端口 %s（会话结束）" % self.com)
@@ -147,8 +145,7 @@ class Session(object):
         self.stop_event.set()
         try:
             self.httpd.shutdown()
-        except Exception:
-            pass
+        except Exception as exc:  swallow("session.py:150", exc)
 
     # ── 收发 ────────────────────────────────────────────────────────────
     def send(self, text, wait=True):
@@ -216,8 +213,7 @@ class Session(object):
                     from . import capture as capture_mod
                     capture_mod.set_root(self.paths.get("runtime_root"))
                     capture_mod.record(None, self.com, raw)
-                except Exception:
-                    pass
+                except Exception as exc:  swallow("session.py:219", exc)
             if text_out:
                 self.logger.append("RX", text_out)
             # 任务 9 接线（对面 05:00：先接这个，纯旁路、失败绝不影响收发）
@@ -237,8 +233,7 @@ class Session(object):
             except Exception as exc:
                 try:
                     self.logger.append("TREND", "push 失败：%s" % exc)
-                except Exception:
-                    pass
+                except Exception as exc:  swallow("session.py:240", exc)
             _post_frame(self.com, command, text_out)
             self.last_use = time.time()
             return {
@@ -283,8 +278,7 @@ class Session(object):
                 self.stop_event.set()
                 try:
                     self.httpd.shutdown()
-                except Exception:
-                    pass
+                except Exception as exc:  swallow("session.py:286", exc)
                 return
 
     def _make_handler(self):
@@ -370,8 +364,7 @@ class Session(object):
                 session.stop_event.set()
                 try:
                     session.httpd.shutdown()
-                except Exception:
-                    pass
+                except Exception as exc:  swallow("session.py:373", exc)
 
         return Handler
 

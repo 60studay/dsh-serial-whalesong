@@ -22,6 +22,7 @@ import json
 import os
 import time
 
+from .swallow import swallow
 from .errors import BridgeError
 
 PLUGIN_ROOT = None      # 由调用方设置（cli 里设一次），用于 selfclean 判"是不是自己人"
@@ -36,8 +37,7 @@ def explain_port_busy(exc, paths, plugin_root=None):
             selfclean.inspect(root, paths["runtime_root"]))
         if said:
             exc.hint = list(exc.hint or []) + [said + ". Close that page/session, or wait for it to release."]
-    except Exception:
-        pass
+    except Exception as exc:  swallow("diag.py:39", exc)
     return exc
 
 
@@ -96,8 +96,7 @@ def explain_no_response(exc, resolved, cfg, *words):
                 "别继续试 AT，先用 serial_probe(com=\"%s\", iKnowTheRisk=true) 认一下是什么设备。"
                 % str((resolved or {}).get("device") or "COMx"),
             ]
-    except Exception:
-        pass
+    except Exception as exc:  swallow("diag.py:99", exc)
 
     # ① 波特率：从 packs 查"这类设备常用多少"，并给一条可直接执行的调用
     try:
@@ -111,8 +110,7 @@ def explain_no_response(exc, resolved, cfg, *words):
                 "设备可能在别的波特率（%s）：%s" % ("/".join(str(v) for v in others), note or "见 packs"),
                 "直接试：%s" % packs.direct_call(device, others[0]),
             ]
-    except Exception:
-        pass
+    except Exception as exc:  swallow("diag.py:114", exc)
 
     # 扩展坞提示（19:45）：location 形如 `1-3.1` = 挂在 HUB 上；枚举不稳时建议直插
     try:
@@ -120,8 +118,7 @@ def explain_no_response(exc, resolved, cfg, *words):
         if "." in loc:
             exc.hint = list(exc.hint or []) + [
                 "这个口在扩展坞/HUB 上（USB 位置 %s）：若枚举不稳、掉字节，先直插主板 USB 口" % loc]
-    except Exception:
-        pass
+    except Exception as exc:  swallow("diag.py:123", exc)
 
     try:
         from .ports import same_model_with_locations, same_model_ports
@@ -138,8 +135,7 @@ def explain_no_response(exc, resolved, cfg, *words):
             "用 serial_list 看场景落到哪个口，或 --com %s 指定"
             % (names, device, others[0]["device"])
         ]
-    except Exception:
-        pass
+    except Exception as exc:  swallow("diag.py:141", exc)
     return exc
 
 
@@ -166,8 +162,7 @@ def explain_garbage(text, resolved, cfg, scene_name=""):
         if others:
             hints.append("this device usually runs at %s: %s" % ("/".join(str(v) for v in others), note or "see packs"))
         hints.append("if unsure, probe once: serial_probe(com=\"%s\", iKnowTheRisk=true)" % device)
-    except Exception:
-        pass
+    except Exception as exc:  swallow("diag.py:169", exc)
     return hints
 
 
@@ -193,8 +188,7 @@ def _free_usb_port(device, runtime_root):
         try:
             for item in registry.PortRegistry(runtime_root).snapshot().values():
                 busy.add(str(item.get("device") or "").upper())
-        except Exception:
-            pass
+        except Exception as exc:  swallow("diag.py:196", exc)
         for item in scan_ports():
             name = str(item.get("device") or "").upper()
             if name == str(device or "").upper():
@@ -204,8 +198,7 @@ def _free_usb_port(device, runtime_root):
             if name in busy:
                 continue
             return name
-    except Exception:
-        pass
+    except Exception as exc:  swallow("diag.py:207", exc)
     return ""
 
 
@@ -228,8 +221,7 @@ def _is_ours(pid, runtime_root=""):
                 continue
             if int(info.get("pid") or 0) == int(pid):
                 return "本插件的页面实例"
-    except Exception:
-        pass
+    except Exception as exc:  swallow("diag.py:231", exc)
     return ""
 
 

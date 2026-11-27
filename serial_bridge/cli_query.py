@@ -15,6 +15,7 @@ import os
 
 from .cli_base import _ok, _scene
 from .config import list_scenes
+from .swallow import swallow
 from .errors import BridgeError
 from .log import Logger
 from .ports import resolve_port, scan_ports
@@ -75,8 +76,7 @@ def cmd_scan(paths, args):
     try:
         from . import scene_gate
         scenes = scene_gate.sort_scenes(paths["runtime_root"], scenes or [])
-    except Exception:
-        pass
+    except Exception as exc:  swallow("cli_query.py:78", exc)
 
     # 16:25：每个口带别名（没有就空）——页面/工具都能显示"示例设备线 · COM7(1-9)"
     try:
@@ -84,8 +84,7 @@ def cmd_scan(paths, args):
         for _item in ports:
             _loc = str(_item.get("location") or "")
             _item["alias"] = port_names.name_of(paths["runtime_root"], _loc) if _loc else ""
-    except Exception:
-        pass
+    except Exception as exc:  swallow("cli_query.py:87", exc)
 
     # A4：场景默认不开放 —— 这里标出「已开放 / 未启用」
     for _item in (scenes or []):
@@ -114,8 +113,7 @@ def cmd_info(paths, args):
     try:
         from . import scene_gate
         scene_gate.enable(paths["runtime_root"], scene.name, on=True)
-    except Exception:
-        pass
+    except Exception as exc:  swallow("cli_query.py:117", exc)
     cfg = scene.cfg
     resolved = None
     resolve_error = None
@@ -134,8 +132,7 @@ def cmd_info(paths, args):
             with io.open(_prompt, encoding="utf-8") as _handle:
                 _extra["prompt_text"] = _handle.read()[:4000]
         _extra["extra_polls"] = (scene.cfg.get("extra_polls") or [])
-    except Exception:
-        pass
+    except Exception as exc:  swallow("cli_query.py:137", exc)
     return _ok({
         **_extra,
         "scene": scene.name,
@@ -210,8 +207,7 @@ def _guard_suggest(paths):
             out["likely_needed"] = True
             out["why"] = ("最近 5 分钟他在跟你说话；如果下一步要他上电/拔插线/看轮子这类现实动作，"
                           "先开值守，别做完收工他还等着")
-    except Exception:
-        pass
+    except Exception as exc:  swallow("cli_query.py:213", exc)
     return out
 
 
@@ -256,8 +252,7 @@ def _unread_from_human(paths, scene_name):
                                  "need": row.get("need") or ""})
         out["count"] = len(out["items"])
         out["items"] = out["items"][-5:]
-    except Exception:
-        pass
+    except Exception as exc:  swallow("cli_query.py:259", exc)
     return out
 
 
@@ -284,8 +279,7 @@ def cmd_status(paths, args):
     # 用户会看到"倒计时已经到 0，status 还说 human"（对面 21:25 抓到）。
     try:
         state.expire_human_command()
-    except Exception:
-        pass
+    except Exception as exc:  swallow("cli_query.py:287", exc)
     current = state.read()
     # ai_may_send 必须是**真实门禁结果**，不能只看 state 字符串：
     # 没人开网页时门禁是宽松的，此时 state 仍是 human 但 AI 其实可以发。
@@ -318,8 +312,7 @@ def cmd_status(paths, args):
                 port_note = "之前的 %s 已不可用，改回按位置解析" % stale_override
                 try:
                     state.update(override_com="")
-                except Exception:
-                    pass
+                except Exception as exc:  swallow("cli_query.py:321", exc)
         if not resolved_port:
             got = _resolve_view(cfg_view)
             resolved_port = str(got.get("device") or "")
@@ -443,8 +436,7 @@ def cmd_control(paths, args):
                 import json as _json
                 with io.open(cfg_path, encoding="utf-8-sig") as handle:
                     extra["extra_polls"] = (_json.load(handle) or {}).get("extra_polls") or []
-    except Exception:
-        pass
+    except Exception as exc:  swallow("cli_query.py:446", exc)
     return _ok({**extra, "scene": scene.name, "state": current,
                     "self_granted": False,
                     "note": "已切换为「人类接管」：不会自动恢复"})

@@ -16,6 +16,7 @@
     第二个值**不是** alive。活着 = info is not None。按位置猜 tuple 会出大事。
 """
 import os
+from .swallow import swallow
 import time
 from pathlib import Path
 
@@ -125,8 +126,7 @@ def ensure_page(runtime_root, scene="", reopen_window=False):
                     web_service.open_web(paths, scene or "", mode="light",
                                          open_browser=False, force_window=False)
                     return "reopened"
-                except Exception:
-                    pass
+                except Exception as exc:  swallow("guard_surface.py:128", exc)
             forget_surface_cache(runtime_root)   # 页面活着 -> 缓存作废，别让旧"死了"的判断留着
             return "already"
         # 页面服务活着，但浏览器窗口被关了（看客心跳停了）-> 把窗口叫回来（对面 17:05 Q1-b）
@@ -135,8 +135,7 @@ def ensure_page(runtime_root, scene="", reopen_window=False):
                 if web_service._viewer_idle(info["url"], timeout=1.0):
                     web_service.open_web(paths, scene or "", mode="light", open_browser=True)
                     return "reopened"
-            except Exception:
-                pass
+            except Exception as exc:  swallow("guard_surface.py:138", exc)
         opened = web_service.open_web(paths, scene or "", mode="light",
                                       open_browser=bool(reopen_window)) or {}
         # 页面刚起来/刚确认过 -> 把 surface_alive 的旧缓存作废，别用"起之前"的判断
@@ -230,8 +229,7 @@ def surface_alive(runtime_root, scene="", probe=True):
         data = json.loads(cache.read_text(encoding="utf-8"))
         if time.time() - float(data.get("at") or 0) < 10:
             return bool(data.get("alive"))
-    except Exception:
-        pass
+    except Exception as exc:  swallow("guard_surface.py:233", exc)
 
     alive = False
     evidence = {}
@@ -246,14 +244,12 @@ def surface_alive(runtime_root, scene="", probe=True):
                     from . import guard as _g
                     _g.audit(runtime_root, kind="surface-probe-dead",
                              scene=str(scene or ""), evidence=evidence)
-                except Exception:
-                    pass
+                except Exception as exc:  swallow("guard_surface.py:249", exc)
     try:
         import json
         Path(runtime_root, "state").mkdir(parents=True, exist_ok=True)
         cache.write_text(json.dumps({"at": time.time(), "alive": alive}), encoding="utf-8")
-    except Exception:
-        pass
+    except Exception as exc:  swallow("guard_surface.py:255", exc)
     return alive
 
 
@@ -284,8 +280,7 @@ def start_guarded(runtime_root, minutes=None, by="human", scene="", reopen_windo
                 info["surface"] = snapshot
                 info["degraded"] = True
                 info["degraded_seconds_left"] = int(DEGRADED_S)
-            except Exception:
-                pass
+            except Exception as exc:  swallow("guard_surface.py:287", exc)
             return info
         _remember_refusal(runtime_root, snapshot, scene)
         raise BridgeError(
@@ -304,8 +299,7 @@ def start_guarded(runtime_root, minutes=None, by="human", scene="", reopen_windo
     try:
         info = dict(info)
         info["surface"] = snapshot
-    except Exception:
-        pass
+    except Exception as exc:  swallow("guard_surface.py:307", exc)
     return info
 
 
