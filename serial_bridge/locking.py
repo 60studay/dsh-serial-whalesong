@@ -29,6 +29,7 @@
 """
 
 import json
+import uuid
 import os
 import socket
 import time
@@ -41,6 +42,10 @@ LOCK_TIMEOUT_S = 2.5
 LOCK_STALE_S = 30.0
 # 轮询间隔
 POLL_S = 0.05
+# R3：租约时长（持有方靠心跳续期；过期才允许别人偷）
+LEASE_S = 10.0
+# R3：心跳间隔
+HEARTBEAT_S = 2.0
 
 
 def _default_runtime_root():
@@ -94,6 +99,14 @@ def is_stale(path):
     而"pid 还在不在"在 Windows 上没法安全地问（os.kill 会真的杀进程）。
     30 秒足够长——最长的一次 transact 也就 2~3 秒。
     """
+    data = {}
+    try:
+        with open(path, encoding="utf-8-sig") as handle:
+            data = json.load(handle)
+    except (OSError, ValueError):
+        data = {}
+    if isinstance(data, dict) and data.get("expires_at"):
+        return time.time() > float(data.get("expires_at") or 0)
     return _lock_age(path) > LOCK_STALE_S
 
 
@@ -133,11 +146,14 @@ def acquire(device, runtime_root=None, timeout_s=None, stale_s=None):
     path = lock_path(device, runtime_root)
     os.makedirs(os.path.dirname(path), exist_ok=True)
 
+    token = uuid.uuid4().hex
     payload = {
         "device": device,
         "pid": os.getpid(),
         "host": socket.gethostname(),
         "ts": time.time(),
+        "token": token,                       # R3：归属凭证
+        "expires_at": time.time() + LEASE_S,  # R3：租约（心跳续期）
     }
     started = time.time()
     stole = False
@@ -166,8 +182,25 @@ def acquire(device, runtime_root=None, timeout_s=None, stale_s=None):
                     continue
             except Exception:
                 pass
-            # 有锁：先看是不是死的
-            if _lock_age(path) > stale_s:
+            # R3：租约过期 -> 可以偷（并且记 audit）
+            try:
+                with open(path, encoding="utf-8-sig") as handle:
+                    _old = json.load(handle)
+            except (OSError, ValueError):
+                _old = {}
+            if isinstance(_old, dict) and _old.get("expires_at"):
+                # 新格式锁：**只看租约**（心跳会续期），mtime 不再参与判活
+                if time.time() > float(_old.get("expires_at") or 0):
+                    _audit(path, device, _old, "lease_expired")
+                    try:
+                        os.remove(path)
+                        stole = True
+                    except OSError:
+                        pass
+                    continue
+            # 旧格式锁（没有 expires_at）：退回"文件太老"判死
+            elif _lock_age(path) > stale_s:
+                _audit(path, device, _old if isinstance(_old, dict) else {}, "mtime_stale")
                 try:
                     os.remove(path)
                     stole = True
@@ -190,17 +223,84 @@ def acquire(device, runtime_root=None, timeout_s=None, stale_s=None):
             time.sleep(POLL_S)
 
 
-def release(path, fd, runtime_root=None):
-    """释放：关 fd + 删文件。删不掉也不抛（崩溃自愈靠超时）。"""
+def release(path, fd, runtime_root=None, token=None):
+    """释放：停心跳、关 fd、删文件。
+
+    R3：给了 token 就先读回来比对 —— 不匹配说明锁已经换人了，**不能删**。
+    """
+    stop_heartbeat(path)
     try:
         if fd is not None:
             os.close(fd)
     except OSError:
         pass
+    if token is not None:
+        try:
+            with open(path, encoding="utf-8-sig") as handle:
+                current = json.load(handle)
+        except (OSError, ValueError):
+            return
+        if isinstance(current, dict) and current.get("token") != token:
+            return          # 不是我的锁，不删
     try:
         os.remove(path)
     except OSError:
         pass
+
+
+_HEARTBEATS = {}
+
+
+def _audit(path, device, old, reason):
+    """R3：偷锁要留痕（谁被偷、为什么）。"""
+    try:
+        root = os.path.dirname(os.path.dirname(path))
+        folder = os.path.join(root, "state")
+        os.makedirs(folder, exist_ok=True)
+        row = {"ts": round(time.time(), 3), "event": "stole", "reason": reason,
+               "device": device, "path": path,
+               "old_pid": (old or {}).get("pid"),
+               "old_token": (old or {}).get("token"),
+               "by_pid": os.getpid()}
+        with open(os.path.join(folder, "lock-audit.jsonl"), "a",
+                  encoding="utf-8", newline="\n") as handle:
+            handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+    except OSError:
+        pass
+
+
+def start_heartbeat(path, token, interval_s=None):
+    """R3：持有期间每 2 秒刷新 expires_at（租约靠它续命）。"""
+    interval_s = HEARTBEAT_S if interval_s is None else float(interval_s)
+    import threading
+
+    stop = threading.Event()
+
+    def run():
+        while not stop.wait(interval_s):
+            try:
+                with open(path, encoding="utf-8-sig") as handle:
+                    data = json.load(handle)
+                if not isinstance(data, dict) or data.get("token") != token:
+                    return          # 锁已经换人，心跳退出
+                data["expires_at"] = time.time() + LEASE_S
+                data["heartbeat_at"] = round(time.time(), 3)
+                tmp = path + ".hb%d" % os.getpid()
+                with open(tmp, "w", encoding="utf-8", newline="\n") as handle:
+                    json.dump(data, handle, ensure_ascii=False)
+                os.replace(tmp, path)
+            except (OSError, ValueError):
+                return
+
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    _HEARTBEATS[path] = (stop, thread)
+
+
+def stop_heartbeat(path):
+    item = _HEARTBEATS.pop(path, None)
+    if item:
+        item[0].set()
 
 
 class port_lock(object):
@@ -215,14 +315,19 @@ class port_lock(object):
         self.timeout_s = timeout_s
         self.path = None
         self.fd = None
+        self.token = None
 
     def __enter__(self):
         root = (self.cfg.get("runtime_root")
                 or os.environ.get("SERIAL_BRIDGE_RUNTIME_DIR")
                 or None)
         self.path, self.fd = acquire(self.device, root, self.timeout_s)
+        holder = read_lock(self.device, root) or {}
+        self.token = holder.get("token")
+        if self.token:
+            start_heartbeat(self.path, self.token)
         return self
 
     def __exit__(self, exc_type, exc, tb):
-        release(self.path, self.fd)
+        release(self.path, self.fd, token=self.token)
         return False
