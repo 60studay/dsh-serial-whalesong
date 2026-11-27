@@ -6,7 +6,9 @@
 
   PASS 级（名字错了就是 bug）
     ① 工具层用到的 --flag 必须存在于 Python CLI 的 add_argument
-    ② 工具名不重复，且数量在 15~27（改注册面时这里会响）
+    ② 工具名不重复，且数量在 15~29（改注册面时这里会响）
+       注：2026-11-28 S3 新增 serial_scene_suggest / serial_scene_decline，由 27 升到 29；
+       这是临时额度 —— R7（工具面 ≤12）落地时要降回去。
   WARN 级（不一定错，但要看得见）
     ③ output.schema 里有、render 里没出现的字段（"返回了但从不显示"）
 
@@ -69,7 +71,7 @@ for name, text in tool_sources.items():
 unique_names = sorted(set(tool_names))
 dup = sorted(n for n in unique_names if tool_names.count(n) > 1)
 check("工具名不重复", not dup, "重复：%s" % dup)
-check("工具数量（10:10 加了 serial_tap，上限 22） 15~27（改注册面时这里会响）", 15 <= len(unique_names) <= 27,
+check("工具数量（S3 后 29，R7 要降到 ≤12） 15~29（改注册面时这里会响）", 15 <= len(unique_names) <= 29,
       "实际 %d 个：%s" % (len(unique_names), ", ".join(unique_names)))
 
 # ── ③ output 字段是否出现在 render（WARN）─────────────────────────

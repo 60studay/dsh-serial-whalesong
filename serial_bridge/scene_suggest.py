@@ -50,7 +50,7 @@ def suggest(paths, name):
     try:
         from .config import load_scene
         load_scene(paths["common_config"], paths["protocol_root"], name)
-        return {"action": "create", "note": "已经有同名场景「%s」，不用再建" % name}
+        return {"action": "exists", "note": "已经有同名场景「%s」，不用再建" % name}
     except Exception:
         pass
     data = _load(paths)

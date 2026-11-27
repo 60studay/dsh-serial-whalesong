@@ -39,6 +39,11 @@ export function register(ctx) {
         description: 'Extra polling: [{command, every_ms, parse:{type,pattern,fields}}]; every_ms 100..5000 (default 300).',
         items: { type: 'object', additionalProperties: true },
       },
+      source: {
+        type: 'string',
+        description: 'Where this knowledge came from (written as "> 来源：" in protocol.md). '
+          + 'Omit to default to "<today> 的对话".',
+      },
       overwrite: { type: 'boolean', description: 'Replace an existing scene of the same name (refused for bundled samples).' },
       force_sample: { type: 'boolean', description: 'Also allow replacing a bundled sample scene.' },
       scene: sceneParam,
@@ -83,6 +88,7 @@ export function register(ctx) {
       if (args?.match) argv.push('--match', String(args.match));
       if (args?.match_location) argv.push('--match-location', String(args.match_location));
       if (args?.protocol) argv.push('--protocol', String(args.protocol));
+      if (args?.source) argv.push('--source', String(args.source));
       if (args?.prompt) argv.push('--prompt', String(args.prompt));
       if (Array.isArray(args?.extra_polls) && args.extra_polls.length) {
         argv.push('--extra-polls', JSON.stringify(args.extra_polls));
@@ -91,6 +97,66 @@ export function register(ctx) {
       if (args?.force_sample) argv.push('--force-sample');
 
       const out = await runCli(argv);
+      return out?.data ?? out;
+    },
+  });
+
+  register({
+    name: 'serial_scene_suggest',
+    description:
+      'Ask-before-create gate: call it when the user gives a command table / frame format / '
+      + 'baud for a device. action=ask (ask the user) | skip (they said 别建 in 7 days) | '
+      + 'exists (scene already there).',
+    // 入参只能用 parameters（简化 map，由 DSH 投影成 JSON Schema）。
+    // 写成 `input: { schema: {...} }` → tool.parameters 为 undefined →
+    // DSH 报 "parameters must be lossless JSON before schema projection"，整个插件加载失败。
+    parameters: {
+      name: { type: 'string', required: true, description: 'Device / scene name' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: true,
+        required: ['action', 'note'],
+        properties: { action: { type: 'string' }, note: { type: 'string' } },
+      },
+      render: (_args, value) => [{
+        type: 'text',
+        text: `[scene-suggest] action=${value.action}\n${value.note}`,
+      }],
+    },
+    async execute(args) {
+      const name = String(args?.name ?? '').trim();
+      if (!name) throw new Error('name 要给：设备叫什么');
+      const out = await runCli(['scene-suggest', '--name', name]);
+      return out?.data ?? out;
+    },
+  });
+
+  register({
+    name: 'serial_scene_decline',
+    description:
+      'Remember "don\'t create a scene" for this device; suggest() then skips it 7 days.',
+    // 同上：入参只认 parameters，不能写 input.schema。
+    parameters: {
+      name: { type: 'string', required: true, description: 'Device / scene name' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: true,
+        required: ['ok'],
+        properties: { ok: { type: 'boolean' }, note: { type: 'string' } },
+      },
+      render: (_args, value) => [{
+        type: 'text',
+        text: `[scene-decline] ${value.ok ? '已记住' : '没记住'}：${value.note || ''}`,
+      }],
+    },
+    async execute(args) {
+      const name = String(args?.name ?? '').trim();
+      if (!name) throw new Error('name 要给：设备叫什么');
+      const out = await runCli(['scene-suggest', '--name', name, '--decline']);
       return out?.data ?? out;
     },
   });
