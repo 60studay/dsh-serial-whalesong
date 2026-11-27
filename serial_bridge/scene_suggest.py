@@ -57,9 +57,10 @@ def suggest(paths, name):
     row = (data.get("declined") or {}).get(name) or {}
     at = float(row.get("at") or 0)
     if at and (time.time() - at) < DECLINE_DAYS * 86400:
-        days = max(1, int((time.time() - at) / 86400))
+        elapsed = time.time() - at
+        when = "刚刚" if elapsed < 86400 else "%d 天前" % int(elapsed / 86400)
         return {"action": "skip",
-                "note": "你在 %d 天前说过别建「%s」，这次不再问" % (days, name)}
+                "note": "你%s说过别建「%s」，这次不再问" % (when, name)}
     return {"action": "ask",
             "note": "要不要把这个设备记成场景「%s」？（下次就不用再讲一遍）" % name}
 
