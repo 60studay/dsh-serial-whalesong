@@ -144,6 +144,13 @@ class SerialTransport(Transport):
         return self._port is not None
 
     # ── 收发 ────────────────────────────────────────────────────────────────
+    def flush(self):
+        """等 TX 真正发完（pyserial 的 flush = 等发送完成）。R6：以前这里没有，
+        上层只能"猜对象有没有 flush"，于是每次都被吞掉、等于从来没等过。"""
+        port = getattr(self, "_port", None)
+        if port is not None and hasattr(port, "flush"):
+            port.flush()
+
     def write(self, data):
         if self._port is None:
             self.open()

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """串口收发核心。
 
 保持 v1 的两个好设计：
@@ -388,7 +387,6 @@ def _transact_inner(cfg, device, payload, baud=None, raw_bytes=None):
     quiet_ms = int(cfg.get("quiet_ms", 200))
     gap_ms = int(cfg.get("timeout_read_ms", 500))
     newline = decode_newline(cfg.get("newline"), "\\r\\n")
-    # 总预算：首字节等待 + 静默窗口。
     total_budget_ms = first_byte_ms + gap_ms
 
     started = time.time()
@@ -463,8 +461,6 @@ def _transact_inner(cfg, device, payload, baud=None, raw_bytes=None):
         )
     finally:
         _flush_tx(ser)
-        # 收尾：开了保活的调用方（页面轻模式）把句柄交给看门狗，
-        # 其余调用方照旧立刻关 —— 「3 秒内放开」靠看门狗保证。
         if not (keep_ok and _keep_put(cfg, device, baud, ser)):
             try:
                 ser.close()
@@ -487,7 +483,6 @@ def _send_only_impl(cfg, device, payload, baud=None, raw_bytes=None):
     try:
         ser.write(raw_bytes if raw_bytes is not None
                   else _encode_text(cfg, payload) + newline)
-        # 只发不收的风险更大：write 完立刻 close 会把还在驱动缓冲里的字节丢掉
         _flush_tx(ser)
         submit_ms = int((time.time() - started) * 1000)
         keep_ok = True
@@ -579,7 +574,6 @@ def describe_no_response(resolved, cfg, baud=None):
         "TX/RX 是否接反",
         "命令是否需要换行结尾（当前 newline=%r）" % cfg.get("newline", "\\r\\n"),
     ]
-    # 1.63：本机还有"同型号"的另一个口 → 直接点出来。
     # 两条 CH340 同时插着时，"场景落到 A、设备其实在 B"是最常见的坑；
     # 只提示波特率/接线会让人白拆线。
     try:
@@ -658,10 +652,15 @@ def _flush_tx(ser):
     ⚠️ 别当成没用删掉：`ser.write()` 只是把字节交给驱动，
     紧接着 `close()` 会把还没上线的字节一起丢掉 —— 这就是"偶尔少一条/半条"的根。
     """
+    target = ser if hasattr(ser, "flush") else getattr(ser, "transport", None)
     try:
-        ser.flush()
+        if target is not None and hasattr(target, "flush"):
+            target.flush()
+        else:
+            # 明确记一笔"这个对象没有 flush"（不再伪装成"等过了"）
+            swallow("io.py:655:no-flush", None)
     except Exception as exc:
-        swallow("io.py:662", exc)
+        swallow("io.py:655", exc)
     try:
         import time as _time
         _time.sleep(0.01)      # 给驱动一点时间把最后几个字节推出去
