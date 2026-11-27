@@ -16,10 +16,11 @@ import time
 
 from . import fingerprint
 
-CANDIDATE_BAUDS = (9600, 19200, 38400, 57600, 115200)
+# 按"常见度"排：绝大多数开发板 / CH340 设备是 115200
+CANDIDATE_BAUDS = (115200, 9600, 38400, 57600, 19200)
 CACHE_S = 30.0
 MAX_PORTS = 2
-MAX_TRIES_PER_PORT = 2
+MAX_TRIES_PER_PORT = 4
 
 
 def _cache_path(paths):
@@ -96,7 +97,11 @@ def resolve(paths, scene):
 
     for port in ports:
         device = port.get("device") or ""
-        for baud in bauds[:MAX_TRIES_PER_PORT]:
+        probes = 0
+        for baud in bauds:
+            if probes >= MAX_TRIES_PER_PORT:
+                break       # 预算按"探测次数"算，不是"取候选表前 N 个"
+            probes += 1
             text = _probe(device, baud, command)
             noise = len(str(text or "").strip())
             score = _score(text, signature)
