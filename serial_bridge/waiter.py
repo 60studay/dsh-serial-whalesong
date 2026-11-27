@@ -26,6 +26,7 @@ import threading
 import time
 
 from . import io as serial_io
+from .swallow import swallow
 from .errors import BridgeError
 
 DEFAULT_TIMEOUT_S = 30.0
@@ -95,6 +96,5 @@ def _can_open(cfg, device):
         return False
     try:
         transport.close()
-    except Exception:
-        pass
+    except Exception as exc:  swallow("waiter.py:98", exc)
     return True

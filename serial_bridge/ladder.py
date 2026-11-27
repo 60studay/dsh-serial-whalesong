@@ -10,6 +10,7 @@
 硬约束：一次问答最多升 2 级；每次升写一句原因。
 """
 import time
+from .swallow import swallow
 
 MAX_STEPS = 2
 EXCEPTION_WORDS = ("异常", "错误", "出过事", "报错", "故障")
@@ -106,8 +107,7 @@ def _index_answer(paths, channel, from_ms, to_ms, question):
                 return {"answered": True, "level": "L1",
                         "reason": "事实类：用补采序列算增量（%d 路）" % len(table),
                         "text": "\n".join(rows)[:780]}
-        except Exception:
-            pass
+        except Exception as exc:  swallow("ladder.py:109", exc)
 
     if facts["chunks"] == 0:
         return {"answered": True, "text": "这段时间没有数据（可查 silence：是没数据还是让口了）",

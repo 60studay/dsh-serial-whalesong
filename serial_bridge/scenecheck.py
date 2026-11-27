@@ -7,6 +7,7 @@
 每条给 {id, problem, impact, fix, fix_file}，可直接照着改。
 """
 import io
+from .swallow import swallow
 import json
 import os
 import re
@@ -171,8 +172,7 @@ def check(paths, scene):
                            "impact": "设备可能不响应补采命令，单轮计数/增量会缺",
                            "fix": "确认设备是否支持该命令；或把 extra_polls 的 command 改对",
                            "fix_file": "protocols/%s/config.json" % name})
-    except Exception:
-        pass
+    except Exception as exc:  swallow("scenecheck.py:174", exc)
 
     # G1：config 被整体重写后最容易丢的三处
     if not str(cfg.get("com") or "").strip() and not (cfg.get("match") or cfg.get("match_location")):

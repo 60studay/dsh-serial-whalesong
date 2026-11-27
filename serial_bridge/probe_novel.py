@@ -26,6 +26,7 @@
 import time
 
 from . import io as serial_io
+from .swallow import swallow
 from .errors import BridgeError
 
 # 波特率阶梯（顺序 = 由常见到少见；命中就停）
@@ -119,8 +120,7 @@ def _listen(cfg, device, seconds):
     finally:
         try:
             transport.close()
-        except Exception:
-            pass
+        except Exception as exc:  swallow("probe_novel.py:122", exc)
     return {"ok": True, "text": text, "bytes": total}
 
 

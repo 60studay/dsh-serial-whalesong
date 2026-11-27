@@ -5,6 +5,7 @@
 不猜的时候会明确说"不像谁/多个同分"，不会硬给一个最像的。
 """
 from . import fingerprint
+from .swallow import swallow
 from .cli_base import _ok
 from .config import load_scene, list_scenes
 
@@ -51,12 +52,10 @@ def _reader(paths, com):
                "timeout_read_ms": 150, "quiet_ms": 80}
         try:
             serial_io.drain(cfg, com, duration_ms=100)
-        except Exception:
-            pass
+        except Exception as exc:  swallow("cli_identify.py:54", exc)
         try:                                  # ① 清行：空行 + 丢掉回包
             serial_io.transact(cfg, com, "")
-        except Exception:
-            pass
+        except Exception as exc:  swallow("cli_identify.py:58", exc)
         texts = []
         for _ in range(2):
             try:

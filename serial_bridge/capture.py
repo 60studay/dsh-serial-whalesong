@@ -21,6 +21,7 @@
 ③ **绝不影响收发**：所有异常都吞掉（capture 挂了也不能让一次 send 失败）。
 """
 import hashlib
+from .swallow import swallow
 import json
 import os
 
@@ -107,8 +108,7 @@ def log_call(paths, channel, size, result, detail=""):
             row["detail"] = str(detail)[:120]
         with open(path, "a", encoding="utf-8", newline="\n") as handle:
             handle.write(json.dumps(row, ensure_ascii=False) + "\n")
-    except Exception:
-        pass
+    except Exception as exc:  swallow("capture.py:110", exc)
 
 
 def record_result(cfg, device, result):
@@ -131,8 +131,7 @@ def record_result(cfg, device, result):
             baud = int((cfg or {}).get("baud") or 0)
             if baud:
                 note_baud(None, channel, baud)
-        except Exception:
-            pass
+        except Exception as exc:  swallow("capture.py:134", exc)
         if not raw:
             log_call(None, channel, 0, "no-bytes")
             return 0
@@ -282,8 +281,7 @@ def record(paths, channel, data, ts=None, passive=False):
             with _io.open(_os.path.join(folder, "_passive.jsonl"), "a",
                           encoding="utf-8", newline="\n") as handle:
                 handle.write(_json.dumps(row, ensure_ascii=False) + "\n")
-        except Exception:
-            pass
+        except Exception as exc:  swallow("capture.py:285", exc)
 
     size = len(data or b"")
     if not data:

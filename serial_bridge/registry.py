@@ -26,6 +26,7 @@
 """
 
 import json
+from .swallow import swallow
 import os
 import threading
 import time
@@ -241,8 +242,7 @@ class PortRegistry(object):
                 except OSError:
                     pass
                 return None
-        except Exception:
-            pass
+        except Exception as exc:  swallow("registry.py:244", exc)
         payload["alive"] = True
         payload["local"] = False
         return payload

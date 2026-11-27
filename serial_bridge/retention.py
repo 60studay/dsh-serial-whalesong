@@ -10,6 +10,7 @@
 塞进任何现有文件都会顶穿 700 行守卫。
 """
 import io
+from .swallow import swallow
 import json
 import os
 import time
@@ -41,8 +42,7 @@ def settings(paths):
                 out[key] = int(value)
             except (TypeError, ValueError):
                 continue
-    except Exception:
-        pass
+    except Exception as exc:  swallow("retention.py:44", exc)
     return out
 
 
@@ -279,6 +279,5 @@ def tick(paths, logger=None, tick_n=0, every=720):
     if logger is not None:
         try:
             logger.append("SYS", "清理：%s" % _retention_line(result))
-        except Exception:
-            pass
+        except Exception as exc:  swallow("retention.py:282", exc)
     return result

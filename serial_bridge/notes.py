@@ -23,6 +23,7 @@ AI 只能往串口发（那是给设备的），人在页面上也只能点按�
 """
 
 import io
+from .swallow import swallow
 import json
 import os
 import threading
@@ -78,16 +79,14 @@ def append(runtime_root, scene, text, actor="ai", target="human", need="info",
         try:
             from . import guard as guard_mod
             guard_mod.touch(runtime_root)
-        except Exception:
-            pass
+        except Exception as exc:  swallow("notes.py:81", exc)
         # 值守内的"常驻对话"（用户 15:2x，照 QQ 机器人）：
         # 人往"发给 AI"里说话 = 群里有人说话 -> 叫醒 AI 一次（带节流、后台线程）
         if str(target) == "ai":
             try:
                 from . import guard as guard_mod
                 guard_mod.maybe_wake_on_note(runtime_root, scene, text)
-            except Exception:
-                pass
+            except Exception as exc:  swallow("notes.py:89", exc)
     """追加一条。返回落盘后的那条记录（带 seq / ts）。"""
     body = str(text or "").strip()
     if not body:

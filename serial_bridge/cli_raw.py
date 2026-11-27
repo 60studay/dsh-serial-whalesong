@@ -4,6 +4,7 @@
 从 cli_misc.py 拆出来的原因：那个文件被 cmd_raw 顶到 722 行，超了 700 的体检线。
 """
 import os
+from .swallow import swallow
 import time
 
 from .cli_base import _ok
@@ -46,8 +47,7 @@ def cmd_raw(paths, args):
             _lps, _bps = _rate.samples_from(got.get("chunks") or [], window_s=10 ** 6)
             if _lps > _rate.ENTER_LPS or _bps > _rate.ENTER_BPS:
                 read_mode = "processed"
-    except Exception:
-        pass
+    except Exception as exc:  swallow("cli_raw.py:49", exc)
     if str(getattr(args, "format", "text")) == "json":
         try:
             from . import bounds as _bounds_json
@@ -124,8 +124,7 @@ def cmd_raw(paths, args):
             picked_text = allowed["text"]
             if allowed.get("note"):
                 note = (note + "；" + allowed["note"]) if note else allowed["note"]
-    except Exception:
-        pass
+    except Exception as exc:  swallow("cli_raw.py:127", exc)
     # 16:25 ②：所有路径最后再兜一次 —— 正文一律 <=800，且只截在行边界
     if len(picked_text) > 800:
         cut = picked_text[:800]

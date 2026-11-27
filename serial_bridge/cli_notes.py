@@ -5,6 +5,7 @@
 要全文用 --all。以前每轮把整段历史回给 AI，光 notes 就能吃掉几千字符。
 """
 from .cli_base import _ok
+from .swallow import swallow
 
 
 def cmd_notes(paths, args):
@@ -30,7 +31,6 @@ def cmd_notes(paths, args):
     # 11:50 第 8 件：记下"AI 刚读过"，页面才能显示"上次读：N 分钟前"
     try:
         notes.mark_read(paths["runtime_root"], args.scene, last)
-    except Exception:
-        pass
+    except Exception as exc:  swallow("cli_notes.py:33", exc)
     return _ok({"scene": args.scene, "notes": rows, "count": len(rows),
                 "since": int(getattr(args, "since", 0) or 0), "last_seq": last})

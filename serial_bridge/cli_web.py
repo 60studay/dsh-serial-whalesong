@@ -13,6 +13,7 @@
 
 from .cli_base import _coerce, _guard_refuse, _ok
 from .config import list_scenes
+from .swallow import swallow
 from .errors import BridgeError
 from . import uiprefs
 
@@ -69,8 +70,7 @@ def cmd_webctl(paths, args):
             # "谁开的页面就通知谁"，不会被别人的工具调用覆盖。
             (_state / "page-owner.json").write_text(
                 _json.dumps(_payload), encoding="utf-8")
-        except Exception:
-            pass
+        except Exception as exc:  swallow("cli_web.py:72", exc)
 
     if action == "close":
         _guard_refuse(paths, "close the web page", getattr(args, "by", ""))

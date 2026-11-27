@@ -16,6 +16,7 @@
 
 import time
 
+from .swallow import swallow
 from .errors import BridgeError
 from .locking import port_lock
 
@@ -33,8 +34,7 @@ def _open(device, baud, logger=None):
         try:
             handle.dtr = False
             handle.rts = False
-        except Exception:
-            pass
+        except Exception as exc:  swallow("loopback.py:36", exc)
     except Exception as exc:            # noqa: BLE001  统一翻成 kind
         kind = "port_busy" if "拒绝访问" in str(exc) or "Access is denied" in str(exc) else "no_device"
         raise BridgeError(kind, "cannot open %s: %s" % (device, exc),
@@ -100,8 +100,7 @@ def loopback(from_device, to_device, data, baud=115200, expect=None,
             if handle is not None:
                 try:
                     handle.close()
-                except Exception:
-                    pass
+                except Exception as exc:  swallow("loopback.py:103", exc)
 
     text = got.decode("utf-8", errors="replace")
     if logger is not None and text:

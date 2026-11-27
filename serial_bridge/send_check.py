@@ -5,6 +5,7 @@ check(scene, device) -> {"checked": bool, "match": bool, "note": str, "evidence"
 uiprefs.send_check_fingerprint=False 时完全不探。
 """
 import io
+from .swallow import swallow
 import json
 import os
 import time
@@ -44,8 +45,7 @@ def check(paths, scene, device):
         from . import uiprefs
         if not uiprefs.read_prefs(paths).get("send_check_fingerprint", True):
             return {"checked": False, "match": True, "note": "", "evidence": ""}
-    except Exception:
-        pass
+    except Exception as exc:  swallow("send_check.py:47", exc)
 
     signature = fingerprint.signature_of(getattr(scene, "cfg", {}) or {})
     if not signature or not (signature.get("expect") or signature.get("probe")):

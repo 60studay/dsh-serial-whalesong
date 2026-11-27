@@ -9,6 +9,7 @@
     任何异常都吞掉：旁路挂了也必须让这次收发成功（对面 2026-11-17 07:00 ③）。
 """
 from . import capture, trend
+from .swallow import swallow
 
 
 def after_result(cfg, device, result, paths=None):
@@ -19,8 +20,7 @@ def after_result(cfg, device, result, paths=None):
     """
     try:
         capture.record_result(cfg, device, result)
-    except Exception:
-        pass
+    except Exception as exc:  swallow("hooks.py:22", exc)
     try:
         text = (result or {}).get("rx_text") or (result or {}).get("response") or ""
         if not text:
@@ -37,8 +37,7 @@ def after_result(cfg, device, result, paths=None):
         for index in range(len(numbers)):
             trend.flush_buckets(paths or root, trend.channel_for(device, index),
                                 bucket_ms=1000, include_open=True)
-    except Exception:
-        pass
+    except Exception as exc:  swallow("hooks.py:40", exc)
 
 
 def after_result_with_paths(paths):

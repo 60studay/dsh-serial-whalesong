@@ -50,6 +50,7 @@
 """
 
 import io
+from serial_bridge.swallow import swallow
 import json
 import os
 import re
@@ -58,8 +59,7 @@ import sys
 
 try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-except Exception:
-    pass
+except Exception as exc:  swallow("release.py:61", exc)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CONF = os.path.join(HERE, "release.json")

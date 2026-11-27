@@ -11,6 +11,7 @@
   · 与监听/命令共存：进来先 request_pause，走完 release_pause
 """
 import io
+from .swallow import swallow
 import json
 import os
 import time
@@ -115,13 +116,11 @@ def run(paths, cfg, device, seconds=10, out_path="", by="ai"):
         if ser is not None:
             try:
                 ser.close()
-            except Exception:
-                pass
+            except Exception as exc:  swallow("tap.py:118", exc)
         if paused:
             try:
                 listener.release_pause(root)
-            except Exception:
-                pass
+            except Exception as exc:  swallow("tap.py:123", exc)
 
     ended = time.time()
     # 同一套去重：原始字节也进 capture（已经有就不重复记）
@@ -129,8 +128,7 @@ def run(paths, cfg, device, seconds=10, out_path="", by="ai"):
         raw = b"\n".join(line for _stamp, line in splitter.lines) + b"\n"
         if raw.strip():
             capture.record(paths, device, raw)
-    except Exception:
-        pass
+    except Exception as exc:  swallow("tap.py:132", exc)
 
     result = _summary(splitter.lines, started, ended, target, total_bytes)
     if error:

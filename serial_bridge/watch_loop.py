@@ -6,6 +6,7 @@
 """
 
 import threading
+from .swallow import swallow
 import time
 
 from . import io as serial_io
@@ -84,8 +85,7 @@ class WatchLoop(object):
         if self.ser is not None:
             try:
                 self.ser.close()
-            except Exception:
-                pass
+            except Exception as exc:  swallow("watch_loop.py:87", exc)
             self.ser = None
 
     def take(self):

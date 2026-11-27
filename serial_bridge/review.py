@@ -10,6 +10,7 @@
      判据是打开文件能直接照着时间段去 serial_raw 复查。
 """
 import io
+from .swallow import swallow
 import json
 import os
 import time
@@ -26,15 +27,13 @@ def _channel_of(runtime_root, scene):
             row = _json.loads(io.open(path, encoding="utf-8").read() or "{}")
             if row.get("device"):
                 return str(row["device"])
-    except Exception:
-        pass
+    except Exception as exc:  swallow("review.py:29", exc)
     try:
         from . import state as state_mod
         port = state_mod.last_port() if hasattr(state_mod, "last_port") else ""
         if port:
             return str(port)
-    except Exception:
-        pass
+    except Exception as exc:  swallow("review.py:36", exc)
     return ""
 
 
@@ -185,8 +184,7 @@ def _parse_line(runtime_root, scene):
                 return "解析 %s（字符 %.0f%%）" % (
                     data.get("parse"),
                     100.0 * float(data.get("ratio") or 0))
-    except Exception:
-        pass
+    except Exception as exc:  swallow("review.py:188", exc)
     return "—"
 
 

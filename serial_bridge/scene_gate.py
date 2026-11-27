@@ -29,6 +29,7 @@
 """
 
 import io
+from .swallow import swallow
 import json
 import os
 import time
@@ -162,8 +163,7 @@ def _origin_of(runtime_root, scene):
             if os.path.isfile(path):
                 cfg = json.load(io.open(path, encoding="utf-8-sig"))
                 return str(cfg.get("origin") or "user")
-    except Exception:
-        pass
+    except Exception as exc:  swallow("scene_gate.py:165", exc)
     return "user"
 
 

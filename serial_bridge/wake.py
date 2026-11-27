@@ -10,6 +10,7 @@
   {type:'client-request', rpcId, method, payload:{args:{request:{sessionId,mode,content,requestId}}}}
 """
 import base64
+from .swallow import swallow
 import hashlib
 import hmac
 import json
@@ -116,8 +117,7 @@ def find_origin(runtime_root=None, cache_minutes=10):
             data = json.loads(cache.read_text(encoding="utf-8"))
             if time.time() - float(data.get("at") or 0) < cache_minutes * 60:
                 return data.get("origin") or ""
-        except Exception:
-            pass
+        except Exception as exc:  swallow("wake.py:119", exc)
     secret = session_secret()
     if not secret:
         return ""

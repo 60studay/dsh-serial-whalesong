@@ -34,6 +34,7 @@ POST: `/send`  `/control`  `/watch`  `/rules`  `/port/pause`  `/port/resume`
 """
 
 import io
+from serial_bridge.swallow import swallow
 import json
 import os
 import sys
@@ -51,8 +52,7 @@ from _webapi_http import (as_json, err_kind, http_get, http_post,  # noqa: E402
 
 try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-except Exception:
-    pass
+except Exception as exc:  swallow("selfcheck_web_api.py:54", exc)
 
 PASS = []
 FAIL = []
@@ -139,8 +139,7 @@ def main():
         # 最后关掉临时实例
         try:
             http_post(base, "/shutdown", {}, timeout=3)
-        except Exception:
-            pass
+        except Exception as exc:  swallow("selfcheck_web_api.py:142", exc)
 
     return summary()
 
@@ -447,8 +446,7 @@ def run_checks(base, original):
                 try:
                     holder.dtr = False       # 尽力避免复位，但打开瞬间已发生
                     holder.rts = False
-                except Exception:
-                    pass
+                except Exception as exc:  swallow("selfcheck_web_api.py:450", exc)
                 status, text = http_post(base, "/reconnect",
                                          {"com": device, "baud": 115200})
                 held = as_json(text)
@@ -461,8 +459,7 @@ def run_checks(base, original):
             if holder is not None:
                 try:
                     holder.close()
-                except Exception:
-                    pass
+                except Exception as exc:  swallow("selfcheck_web_api.py:464", exc)
 
     # 14. /mode 设成当前模式（幂等，不会真去占口）
     status, text = http_post(base, "/mode", {"mode": "light"})

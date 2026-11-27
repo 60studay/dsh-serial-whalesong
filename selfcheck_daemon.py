@@ -12,6 +12,7 @@
 运行：python selfcheck_daemon.py
 """
 import os
+from serial_bridge.swallow import swallow
 import sys
 import time
 
@@ -74,8 +75,7 @@ def main():
                               % (daemon.scene.cfg.get("baud"), baud_try))
                         daemon.scene.cfg["baud"] = int(baud_try)
                     break
-        except Exception:
-            pass
+        except Exception as exc:  swallow("selfcheck_daemon.py:77", exc)
         daemon.start()
     except Exception as exc:
         print("SKIP: 管家起不来（%s）" % str(exc)[:80])
@@ -161,8 +161,7 @@ def main():
         if daemon is not None:
             try:
                 daemon.stop()
-            except Exception:
-                pass
+            except Exception as exc:  swallow("selfcheck_daemon.py:164", exc)
 
     print()
     print("PASS %d / FAIL %d" % (len(PASS), len(FAIL)))

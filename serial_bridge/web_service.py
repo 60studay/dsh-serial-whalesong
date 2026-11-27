@@ -19,6 +19,7 @@ import time
 import urllib.error
 import urllib.request
 
+from .swallow import swallow
 from .errors import BridgeError
 from .state import _safe_name
 
@@ -198,8 +199,7 @@ def _port_free(port):
         probe.settimeout(0.2)
         if probe.connect_ex(("127.0.0.1", port)) == 0:
             return False                    # 已经有人在听
-    except Exception:
-        pass
+    except Exception as exc:  swallow("web_service.py:201", exc)
     finally:
         probe.close()
 
@@ -356,8 +356,7 @@ def _mark_viewer_seen(url, timeout=1.0):
         req = urllib.request.Request(str(url).rstrip("/") + "/ping", data=b"{}",
                                      headers={"Content-Type": "application/json"})
         urllib.request.urlopen(req, timeout=timeout).read()
-    except Exception:
-        pass
+    except Exception as exc:  swallow("web_service.py:359", exc)
 
 
 class _OpenLock:
@@ -578,8 +577,7 @@ def close_web(paths, scene, wait_s=10.0):
     if pid:
         try:
             os.kill(int(pid), 9)
-        except Exception:
-            pass
+        except Exception as exc:  swallow("web_service.py:581", exc)
         time.sleep(0.5)
     try:
         os.remove(instance_path(paths, scene))

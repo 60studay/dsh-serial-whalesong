@@ -9,6 +9,7 @@
 """
 
 from .rules import merge_watch, normalize_check_source
+from .swallow import swallow
 from .runner import RuleWorker
 
 
@@ -40,8 +41,7 @@ class RuleChecker(object):
         # 先比 mtime，没变就不读盘——判定可能每秒跑很多次。
         try:
             self.scene.reload_if_changed()
-        except Exception:
-            pass
+        except Exception as exc:  swallow("rule_checker.py:43", exc)
         # 开关也要**合并**看：只看状态文件的话，config 里写的 check_source 被忽略，
         # 于是"config写 both、判定却按 watch_only 走"——判定被静默关掉，很难查。
         watch = merge_watch(self.scene.watch_cfg(), self.state.read().get("watch") or {})

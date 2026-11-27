@@ -39,6 +39,7 @@
 """
 
 import io
+from serial_bridge.swallow import swallow
 import json
 import os
 import shutil
@@ -48,8 +49,7 @@ import tempfile
 
 try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-except Exception:
-    pass
+except Exception as exc:  swallow("selfcheck_tools.py:51", exc)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 INDEX_JS = os.path.join(HERE, "index.js")

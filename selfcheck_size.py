@@ -26,14 +26,14 @@
 """
 
 import io
+from serial_bridge.swallow import swallow
 import os
 import sys
 import time
 
 try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-except Exception:
-    pass
+except Exception as exc:  swallow("selfcheck_size.py:35", exc)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 

@@ -31,9 +31,9 @@ sys.path.insert(0, HERE)
 
 try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-except Exception:
-    pass
+except Exception as exc:  swallow("selfcheck_rotate.py:34", exc)
 
+from serial_bridge.swallow import swallow
 from serial_bridge.log import Logger
 from serial_bridge.state import ALERT_KEEP, SharedState
 

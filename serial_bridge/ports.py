@@ -19,6 +19,7 @@
 import io
 import time
 
+from .swallow import swallow
 from .errors import BridgeError, port_label
 
 # 网页波特率下拉框的候选值。放在这里（而不是 supervisor）是因为
@@ -294,8 +295,7 @@ def resolve_port(cfg):
                 if _data.pop(str(wanted_com).upper(), None) is not None:
                     with io.open(_path, "w", encoding="utf-8", newline="\n") as _h:
                         _json.dump(_data, _h, ensure_ascii=False)
-        except Exception:
-            pass
+        except Exception as exc:  swallow("ports.py:297", exc)
 
     # 0.5) **按 USB 物理位置**（1.102）：CH340 克隆片没序列号，这是唯一稳的身份。
     #      两种来源：场景config `match_location`，或上次成功收发时记住的 `last_location`。
@@ -544,8 +544,7 @@ def _prefer_last_port(cfg, hits):
         for item in hits:
             if str(item.get("device") or "").strip().upper() == wanted:
                 return item
-    except Exception:
-        pass
+    except Exception as exc:  swallow("ports.py:547", exc)
     return None
 
 

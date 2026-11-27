@@ -5,6 +5,7 @@
 正文控制在 1~2K 字符（超了就等于把文档塞回上下文）。
 """
 import io
+from .swallow import swallow
 import os
 
 MAX_CHARS = 2000
@@ -73,6 +74,5 @@ def extend_for_scene(paths, scene=""):
             extra.append("本场景字段：" + "；".join(scope["includes"][:3]))
         if scope.get("excludes"):
             extra.append("本场景不含：" + "；".join(scope["excludes"][:2]))
-    except Exception:
-        pass
+    except Exception as exc:  swallow("helpdoc.py:76", exc)
     return "\n".join(extra)

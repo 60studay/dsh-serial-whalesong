@@ -1,3 +1,4 @@
+from ..swallow import swallow
 # -*- coding: utf-8 -*-
 """P1：常驻监听的页面接口（status / start / stop）。"""
 
@@ -35,6 +36,5 @@ class ListenMixin(object):
                     state = listener.start(self.paths, dict(scene.cfg) if scene else {},
                                            device, scene=self.scene.name, force=True)
                     state["healed"] = True
-            except Exception:
-                pass
+            except Exception as exc:  swallow("listen_api.py:38", exc)
         return {"ok": True, "listen": state}

@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """发送期间给补采一个"让口"标记（polls 看到 state/send.busy 就跳过这一拍）。"""
 import contextlib
+from .swallow import swallow
 import io
 import os
 
@@ -35,8 +36,7 @@ def guard(paths, wait_s=0.6):
             try:
                 from . import listener as _listener2
                 _listener2.release_pause(root)
-            except Exception:
-                pass
+            except Exception as exc:  swallow("port_yield.py:38", exc)
         if marker:
             try:
                 os.unlink(marker)

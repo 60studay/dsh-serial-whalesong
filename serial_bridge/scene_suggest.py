@@ -12,6 +12,7 @@ state/scene-suggest.json:
   decline(paths, name) -> 记一次"别建"
 """
 import io
+from .swallow import swallow
 import json
 import os
 import time
@@ -51,8 +52,7 @@ def suggest(paths, name):
         from .config import load_scene
         load_scene(paths["common_config"], paths["protocol_root"], name)
         return {"action": "exists", "note": "已经有同名场景「%s」，不用再建" % name}
-    except Exception:
-        pass
+    except Exception as exc:  swallow("scene_suggest.py:54", exc)
     data = _load(paths)
     row = (data.get("declined") or {}).get(name) or {}
     at = float(row.get("at") or 0)

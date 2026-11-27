@@ -355,8 +355,8 @@ def cmd_trend(paths, args):
         try:
             with urllib.request.urlopen(url.rstrip("/") + "/trend?" + query, timeout=5) as resp:
                 return _ok(_json.loads(resp.read().decode("utf-8")))
-        except Exception:
-            pass        # 会话查不到就退到快照文件（下面的兜底）
+        except Exception as exc:      # 会话查不到就退到快照文件（下面的兜底）
+            swallow("cli_misc.py:358", exc)
     merged = trend_mod.query(paths, channel, bucket_ms, agg, limit, since_ms)
     if not merged["buckets"]:
         return _ok({"kind": "no_snapshot", "channel": channel,

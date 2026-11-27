@@ -26,6 +26,7 @@
 """
 
 import io
+from serial_bridge.swallow import swallow
 import os
 import re
 import subprocess
@@ -50,8 +51,7 @@ INDEX_JS = os.path.join(HERE, "index.js")
 try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
-except Exception:
-    pass
+except Exception as exc:  swallow("selfcheck_progress.py:53", exc)
 
 # 行数容差：总账写 836，实际 838，不算过期（加两行注释很正常）
 LINE_TOLERANCE = 40
