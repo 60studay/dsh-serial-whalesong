@@ -10,6 +10,7 @@ import json
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, urlparse
 
+from .swallow import swallow
 from .errors import BridgeError
 from .ports import BAUD_CHOICES, scan_ports
 
@@ -90,8 +91,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                         % (_json.dumps(stamp), build)
                     )
                     html = html.replace("</body>", inject + "</body>")
-                except Exception:
-                    pass
+                except Exception as exc:  swallow("web_handler.py:93", exc)
                 return self._send(200, html, "text/html; charset=utf-8")
             if path in ("/app.css", "/app.js", "/brand.png", "/custom.css") or (
                     path.startswith("/js/") and path.endswith(".js")) or (
@@ -117,8 +117,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     # 页面「叫醒目标」下拉的候选（对面 18:00 判据 1）
                     data["wake_targets"] = _wake.enrich_sessions(
                         _root, _wake.known_sessions(_root), limit=12)
-                except Exception:
-                    pass
+                except Exception as exc:  swallow("web_handler.py:120", exc)
                 # 2026-11-15：把"最近一次叫醒的结果"带给页面（对面判据 2：
                 # 没找到会话时页面要看得见，不能无声无息）
                 try:
@@ -127,8 +126,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     wake_file = _Path(self.ctx["runtime_root"]()) / "state" / "last-wake.json"
                     if wake_file.exists():
                         data["last_wake"] = _json.loads(wake_file.read_text(encoding="utf-8"))
-                except Exception:
-                    pass
+                except Exception as exc:  swallow("web_handler.py:130", exc)
                 # 值守状态（对面 23:20：/status.guard）；页面据此显示"值守中 还剩 N 分"
                 try:
                     from . import guard
@@ -191,8 +189,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 lines = 50
                 try:
                     lines = max(1, min(500, int(query.get("lines", ["50"])[0])))
-                except Exception:
-                    pass
+                except Exception as exc:  swallow("web_handler.py:194", exc)
                 frames = tail_frames(scene_log_path(self.ctx["paths"], self.ctx["scene_name"]), lines)
                 return self._json({"ok": True, "from_log": True,
                                    "path": scene_log_path(self.ctx["paths"], self.ctx["scene_name"]),

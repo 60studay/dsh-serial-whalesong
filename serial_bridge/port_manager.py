@@ -12,6 +12,7 @@
 import time
 
 from . import io as serial_io
+from .swallow import swallow
 from .errors import BridgeError
 from .locking import port_lock
 from .state import STATE_AI
@@ -113,8 +114,7 @@ class PortManager(object):
         while self.shutdown_event is not None and not self.shutdown_event.is_set():
             try:
                 self.reconcile("watchdog")
-            except Exception:
-                pass
+            except Exception as exc:  swallow("port_manager.py:116", exc)
             self.shutdown_event.wait(1.0)
 
     # ── 谁占着 ──────────────────────────────────────────────────────────────
@@ -137,8 +137,7 @@ class PortManager(object):
             info = session_mod.read_session(paths, device) if paths else None
             if info and info.get("url"):
                 return "会话进程还开着（--hold 或 keep_ms 保活，pid %s）" % info.get("pid")
-        except Exception:
-            pass
+        except Exception as exc:  swallow("port_manager.py:140", exc)
         try:
             import json as _json
             import os
@@ -159,8 +158,7 @@ class PortManager(object):
                     os.unlink(marker)
                 except OSError:
                     pass
-        except Exception:
-            pass
+        except Exception as exc:  swallow("port_manager.py:162", exc)
         try:
             import os
             from .registry import for_cfg
@@ -170,8 +168,7 @@ class PortManager(object):
                 if pid and int(pid) == os.getpid():
                     return "本进程里另一条正在等回显的发送"
                 return "插件自己的另一次调用（pid %s）" % pid
-        except Exception:
-            pass
+        except Exception as exc:  swallow("port_manager.py:173", exc)
         return ""
 
     def owner(self, probe=False, fresh=False):
@@ -289,8 +286,7 @@ class PortManager(object):
         finally:
             try:
                 lock.__exit__(None, None, None)
-            except Exception:
-                pass
+            except Exception as exc:  swallow("port_manager.py:292", exc)
         if value.get("owner") != "other":
             # 1.69：刚放开时把"占了多久 / 有没有人绕过插件"留在结果里
             if self._owner_since:

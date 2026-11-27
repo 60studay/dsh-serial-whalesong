@@ -4,6 +4,7 @@
 放在单独模块：supervisor.py 已经 743 行（体检线是离 800 行不足 100 行）。
 """
 from .config import load_scene
+from .swallow import swallow
 from .errors import BridgeError
 
 
@@ -50,22 +51,19 @@ def switch(server, name, mode="", actor="page"):
 
     try:
         polls_mod.stop(server.paths)
-    except Exception:
-        pass
+    except Exception as exc:  swallow("scene_switch.py:53", exc)
     try:
         if getattr(server, "loop", None) is not None:
             server.loop.watch_mode = False
             server.loop.stop()
-    except Exception:
-        pass
+    except Exception as exc:  swallow("scene_switch.py:59", exc)
 
     # N25：留下"从哪来、谁切的"，供状态轨和"切回"
     try:
         import time as _time
         server.state.update(scene_prev=old_name, scene_prev_at=round(_time.time(), 3),
                             scene_switch_by=str(actor or "page"))
-    except Exception:
-        pass
+    except Exception as exc:  swallow("scene_switch.py:67", exc)
     server.scene = new_scene
     server.scene_name = new_scene.name
     server.override_com = ""
@@ -73,8 +71,7 @@ def switch(server, name, mode="", actor="page"):
     server.override_baud_forced = False
     try:
         server.state.update(port="", baud=0)
-    except Exception:
-        pass
+    except Exception as exc:  swallow("scene_switch.py:76", exc)
 
     # 切场景：旧场景的利率样本与计数清掉（否则 rate_1h 混着两个设备）
     try:
@@ -86,8 +83,7 @@ def switch(server, name, mode="", actor="page"):
                               rate_1h=None, samples_1h=0, avg_interval_ms=None,
                               samples_n=0, last_err="", no_match=False,
                               stopped_at=None, active=False)
-    except Exception:
-        pass
+    except Exception as exc:  swallow("scene_switch.py:89", exc)
 
     started = False
     device = target_device or ""

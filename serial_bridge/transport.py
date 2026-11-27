@@ -14,6 +14,7 @@
 不需要改 io.py / supervisor.py。
 """
 
+from .swallow import swallow
 from .errors import BridgeError
 
 
@@ -106,8 +107,7 @@ class SerialTransport(Transport):
         try:
             port.dtr = False
             port.rts = False
-        except Exception:
-            pass
+        except Exception as exc:  swallow("transport.py:109", exc)
 
         # 1.93 的真凶（2026-11-12 复验）：**打开瞬间** pyserial 会先拉一下 DTR，
         # 板子被复位；紧接着我们写第一条命令，板子的 UART 还没稳 → 线上出现一个
@@ -116,15 +116,13 @@ class SerialTransport(Transport):
         settle_ms = int(self.cfg.get("open_settle_ms", 60) or 0)
         try:
             port.reset_input_buffer()
-        except Exception:
-            pass
+        except Exception as exc:  swallow("transport.py:119", exc)
         if settle_ms > 0:
             import time as _time
             _time.sleep(settle_ms / 1000.0)
             try:
                 port.reset_input_buffer()      # 复位期间板子可能吐启动字符
-            except Exception:
-                pass
+            except Exception as exc:  swallow("transport.py:126", exc)
 
         self._port = port
         self.baud = baud_rate
@@ -137,8 +135,7 @@ class SerialTransport(Transport):
             return
         try:
             port.close()
-        except Exception:
-            pass
+        except Exception as exc:  swallow("transport.py:140", exc)
 
     def is_open(self):
         return self._port is not None

@@ -24,6 +24,7 @@ import os
 import sys
 
 from .config import load_scene, read_json
+from .swallow import swallow
 from .errors import BridgeError
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -32,8 +33,7 @@ BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
-except Exception:
-    pass
+except Exception as exc:  swallow("cli_base.py:35", exc)
 
 
 def default_log_root():
@@ -87,8 +87,7 @@ def _paths():
     try:
         from . import capture as _capture
         _capture.set_root(runtime_root)
-    except Exception:
-        pass
+    except Exception as exc:  swallow("cli_base.py:90", exc)
     return {
         "protocol_root": protocol_root,            # 以 ; 分隔的多个根
         "protocol_roots": _roots,
@@ -172,8 +171,7 @@ def _ok(data):
         if brief.get("active") and isinstance(data, dict):
             data = dict(data)
             data["guard"] = brief
-    except Exception:
-        pass
+    except Exception as exc:  swallow("cli_base.py:175", exc)
     _emit({"ok": True, "data": data})
     return 0
 
@@ -219,8 +217,7 @@ def _scene(paths, name):
     try:
         from .uiprefs import apply_encoding
         apply_encoding(paths, scene.cfg)
-    except Exception:
-        pass
+    except Exception as exc:  swallow("cli_base.py:222", exc)
     return scene
 
 

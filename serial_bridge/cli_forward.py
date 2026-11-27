@@ -21,6 +21,7 @@ import urllib.request
 from .cli_base import BASE
 from . import diag
 from . import io as serial_io
+from .swallow import swallow
 from .errors import BridgeError
 from . import session as session_mod
 from .state import _safe_name
@@ -127,8 +128,7 @@ def _ensure_session(paths, com, baud, idle=60.0, scene_name=""):
         if os.path.exists(inst):
             with open(inst, encoding="utf-8") as handle:
                 env["WB_FRAME_URL"] = str(json.load(handle).get("url") or "")
-    except Exception:
-        pass
+    except Exception as exc:  swallow("cli_forward.py:130", exc)
     flags = 0
     if os.name == "nt":
         # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP + CREATE_NO_WINDOW（1.51）
@@ -299,8 +299,7 @@ def send_with_budget(cfg, device, command, budget_s=None, retry_once=False,
                     _gone, _waited = yield_session(_paths, str(device or ""))
                     if _gone:
                         cfg["_yielded_ms"] = _waited
-                except Exception:
-                    pass
+                except Exception as exc:  swallow("cli_forward.py:302", exc)
                 _keep = int((cfg or {}).get("_keep_ms") or 0)
                 if _keep > 0 and _paths:
                     try:
@@ -327,12 +326,10 @@ def send_with_budget(cfg, device, command, budget_s=None, retry_once=False,
                                 _again = adapt_session_result(_again, command, time.time())
                                 _got = _again
                                 _got["retried_missing"] = True
-                        except Exception:
-                            pass
+                        except Exception as exc:  swallow("cli_forward.py:330", exc)
                     _got["reused_session"] = True
                     return _got
-    except Exception:
-        pass
+    except Exception as exc:  swallow("cli_forward.py:334", exc)
 
     budget = float(budget_s if budget_s is not None else SEND_BUDGET_S)
     deadline = time.time() + budget
@@ -547,8 +544,7 @@ def resolve_or_ask(paths, scene, cfg):
                     loc = port_history.location_for(paths["runtime_root"], opt)
                     evidence[opt] = ("最近归 %s" % who if who else "没记录") + \
                                     ("· 位置 %s" % loc if loc else "")
-            except Exception:
-                pass
+            except Exception as exc:  swallow("cli_forward.py:550", exc)
             question = "哪个口是「%s」？" % scene
             pending_question.ask(paths["runtime_root"], question, options,
                                  evidence=evidence, scene=scene)
@@ -557,8 +553,7 @@ def resolve_or_ask(paths, scene, cfg):
                              actor="ai", target="human", need="action", source="agent")
         except BridgeError:
             raise
-        except Exception:
-            pass
+        except Exception as exc:  swallow("cli_forward.py:560", exc)
         raise BridgeError(
             "need_port_choice",
             "需要你选一个口（这次不猜）：%s" % (", ".join(options) or "看 serial_list"),
@@ -627,8 +622,7 @@ def yield_session(paths, com, budget_ms=None):
         # 连不上 = 这个会话已经没了：把状态文件清掉，别让调用方以为口还被占着
         try:
             session_mod.clear_session(paths, com)
-        except Exception:
-            pass
+        except Exception as exc:  swallow("cli_forward.py:630", exc)
         return True, int((time.time() - started) * 1000)
     deadline = started + max(0.05, budget / 1000.0)
     gone = False

@@ -27,6 +27,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from .config import load_scene
+from .swallow import swallow
 from .errors import BridgeError
 from .log import Logger
 from .ports import resolve_port
@@ -72,8 +73,7 @@ def _push_page_frame(paths, scene_name, tx, rx, source="ai", port=""):
             url.rstrip("/") + "/frames", data=payload,
             headers={"Content-Type": "application/json; charset=utf-8"})
         urllib.request.urlopen(request, timeout=2).close()
-    except Exception:
-        pass
+    except Exception as exc:  swallow("daemon.py:75", exc)
 
 
 class Daemon(object):
@@ -124,14 +124,12 @@ class Daemon(object):
         if self.checker._worker is not None:
             try:
                 self.checker._worker.close()
-            except Exception:
-                pass
+            except Exception as exc:  swallow("daemon.py:127", exc)
             self.checker._worker = None
         if self.transport is not None:
             try:
                 self.transport.close()
-            except Exception:
-                pass
+            except Exception as exc:  swallow("daemon.py:133", exc)
             self.transport = None
 
     def touch(self):
@@ -201,8 +199,7 @@ class Daemon(object):
         # 1.50：先结算"人接管到期"，否则管家看到的还是过期前的 human
         try:
             self.state.expire_human_command()
-        except Exception:
-            pass
+        except Exception as exc:  swallow("daemon.py:204", exc)
         current = self.state.read()
         control = current.get("state") or "ai"
         if control == STATE_PAUSED:

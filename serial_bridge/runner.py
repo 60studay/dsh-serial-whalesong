@@ -28,6 +28,7 @@
 """
 
 import json
+from .swallow import swallow
 import os
 import queue
 import subprocess
@@ -82,8 +83,7 @@ class RuleWorker(object):
         try:
             for line in proc.stderr:
                 self.last_stderr = line.strip()
-        except Exception:
-            pass
+        except Exception as exc:  swallow("runner.py:85", exc)
 
     def _kill(self):
         proc = self._proc
@@ -92,12 +92,10 @@ class RuleWorker(object):
             return
         try:
             proc.kill()
-        except Exception:
-            pass
+        except Exception as exc:  swallow("runner.py:95", exc)
         try:
             proc.wait(timeout=2)
-        except Exception:
-            pass
+        except Exception as exc:  swallow("runner.py:99", exc)
 
     def close(self):
         with self._lock:
@@ -188,8 +186,7 @@ def main(argv=None):
     try:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
         sys.stdin.reconfigure(encoding="utf-8", errors="replace")
-    except Exception:
-        pass
+    except Exception as exc:  swallow("runner.py:191", exc)
 
     from .rules import RuleEngine
 

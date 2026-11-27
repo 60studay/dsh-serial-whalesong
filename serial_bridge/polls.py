@@ -10,6 +10,7 @@
   · 不配则该设备行为完全不变
 """
 import io
+from .swallow import swallow
 import json
 import os
 import re
@@ -164,8 +165,7 @@ def start(paths, cfg, device, scene=""):
                     avg_interval_ms=None, samples_n=0,
                     tx_ms=None, wait_ms=None, wait_owner_ms=None,
                     started_at=round(time.time(), 3), stopped_at=None)
-    except Exception:
-        pass
+    except Exception as exc:  swallow("polls.py:167", exc)
 
     def run():
         from . import capture
@@ -193,8 +193,7 @@ def start(paths, cfg, device, scene=""):
                         (info.get("reply") or "")[:60])
                     try:
                         bump_counters(paths, ok=False)
-                    except Exception:
-                        pass
+                    except Exception as exc:  swallow("polls.py:196", exc)
                     # 降噪：同一原因不重复刷；每 60 秒最多一条
                     prev = read_state(paths) or {}
                     last_msg = str(prev.get("last_err") or "")
@@ -228,16 +227,13 @@ def start(paths, cfg, device, scene=""):
                                     no_match=False)
                         try:
                             bump_counters(paths, ok=True)   # M1：成功计数
-                        except Exception:
-                            pass
-                    except Exception:
-                        pass
+                        except Exception as exc:  swallow("polls.py:231", exc)
+                    except Exception as exc:  swallow("polls.py:233", exc)
                     raw = "\n".join(row["line"] for row in rows) + "\n"
                     try:
                         capture.record(paths, device, raw.encode("utf-8", "replace"),
                                        passive=True)
-                    except Exception:
-                        pass
+                    except Exception as exc:  swallow("polls.py:239", exc)
                 # N13：节拍 = "上次完成 + every_ms"（不是固定滴答），并记实测间隔
                 _done = time.time()
                 _prev = stats.get("last_done")
@@ -260,8 +256,7 @@ def start(paths, cfg, device, scene=""):
                                 samples_n=stats.get("samples_n"),
                                 tx_ms=stats.get("tx_ms"), wait_ms=stats.get("wait_ms"),
                                 wait_owner_ms=stats.get("wait_owner_ms"))
-                except Exception:
-                    pass
+                except Exception as exc:  swallow("polls.py:263", exc)
                 _wait = poll["every_ms"] / 1000.0 - (time.time() - _done)
                 event.wait(max(0.0, _wait))
         stats["active"] = False

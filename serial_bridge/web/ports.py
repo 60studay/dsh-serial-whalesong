@@ -12,6 +12,7 @@ import time
 
 from ..channel import run_evidence
 from ..config import load_scene
+from ..swallow import swallow
 from ..errors import BridgeError
 from ..ports import guess_port, resolve_port, scan_ports
 from ..rules import CHECK_SOURCES, RULE_TYPES, merge_watch, normalize_check_source
@@ -79,8 +80,7 @@ class PortMixin(object):
         # notes 仍然保留（未读游标语义不变）。
         try:
             self.push_external_frame("", text, source="human", kind="note")
-        except Exception:
-            pass
+        except Exception as exc:  swallow("ports.py:82", exc)
         return {"ok": True, "note": record}
 
     def list_notes(self, since=0, target=""):
@@ -278,8 +278,7 @@ class PortMixin(object):
         self.override_com = device
         try:
             self.state.update(override_com=device)
-        except Exception:
-            pass
+        except Exception as exc:  swallow("ports.py:281", exc)
         resp = {"ok": True, "port": device, "note": "已选 %s；下一次发送用它" % device}
         # 波特率提示（对面 2026-11-17 07:00 ③）：这个口上次用别的速率时提醒一句，
         # **不自动改** —— 也可能只是临时接了别的板子。默认给两个选项，人选。
@@ -289,8 +288,7 @@ class PortMixin(object):
                 resp["baud_hint"] = hint
                 resp["note"] = ("%s 之前用 %d，当前场景是 %d —— 用哪个？"
                                 % (device, hint["last_baud"], hint["scene_baud"]))
-        except Exception:
-            pass
+        except Exception as exc:  swallow("ports.py:292", exc)
         return resp
 
     def remember_baud(self, device, baud):
@@ -425,15 +423,13 @@ class PortMixin(object):
             hint = self.baud_hint(resp["port"], int(baud or 0))
             if hint:
                 resp["baud_hint"] = hint
-        except Exception:
-            pass
+        except Exception as exc:  swallow("ports.py:428", exc)
         # N8：只有"人手动指定了 baud"才记进 port-bauds.json；
         # 自动解析/初始化不写，避免把错误值固化下来
         if baud:
             try:
                 self.remember_baud(resp["port"], int(baud))
-            except Exception:
-                pass
+            except Exception as exc:  swallow("ports.py:435", exc)
         return resp
         # 波特率提示（07:00 ③）：页面下拉框选了口但波特率还是场景值 -> 提示一句，
         # **不自动改**；给两个按钮让人选（也可能只是临时接了别的板子）。
@@ -441,8 +437,7 @@ class PortMixin(object):
             hint = self.baud_hint(resp["port"])
             if hint:
                 resp["baud_hint"] = hint
-        except Exception:
-            pass
+        except Exception as exc:  swallow("ports.py:444", exc)
         return resp
 
 
