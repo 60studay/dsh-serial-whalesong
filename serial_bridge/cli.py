@@ -65,6 +65,11 @@ __all__ = ["BASE", "Logger", "build_parser", "main", "default_log_root",
            "cmd_daemon", "cmd_send", "cmd_watch", "_coerce", "_emit", "_fail",
            "_ok", "_paths", "_scene"]
 
+def cmd_scene_suggest(paths, args):
+    from . import scene_suggest
+    return scene_suggest.main(paths, args)
+
+
 def cmd_scene_enable(paths, args):
     """开放/关闭一个场景（A4）。默认不开放，用到才开放。"""
     from . import scene_gate
@@ -517,44 +522,33 @@ def build_parser():
     cli_query.add_parsers(sub)
 
     loop = sub.add_parser("loopback")
-    loop.add_argument("--from", dest="from_com", required=True, help="写入的口，例如 COM10")
-    loop.add_argument("--to", dest="to_com", required=True, help="读取的口，例如 COM7")
-    loop.add_argument("--data", required=True, help="要写出去的文本")
-    loop.add_argument("--expect", default="", help="期望从 --to 读到什么（可选，用于判定）")
-    loop.add_argument("--baud", type=int, default=115200)
-    loop.add_argument("--timeout-ms", type=int, default=1500)
-    loop.add_argument("--newline", default="\\r\\n", help="写入时追加的换行（默认 CRLF）")
-    loop.add_argument("--scene", default="", help="只用于日志目录与页面归属（可选）")
+    loop.add_argument("--from", dest="from_com", required=True, help="写入的口，例如 COM10"); loop.add_argument("--to", dest="to_com", required=True, help="读取的口，例如 COM7")
+    loop.add_argument("--data", required=True, help="要写出去的文本"); loop.add_argument("--expect", default="", help="期望从 --to 读到什么（可选，用于判定）")
+    loop.add_argument("--baud", type=int, default=115200); loop.add_argument("--timeout-ms", type=int, default=1500)
+    loop.add_argument("--newline", default="\\r\\n", help="写入时追加的换行（默认 CRLF）"); loop.add_argument("--scene", default="", help="只用于日志目录与页面归属（可选）")
 
     close = sub.add_parser("close")
-    close.add_argument("--by", default="", help="值守期间：human = 人自己点/自己敲，放行")
-    close.add_argument("--com", default="", help="要释放哪个口的会话；省略=全部")
+    close.add_argument("--by", default="", help="值守期间：human = 人自己点/自己敲，放行"); close.add_argument("--com", default="", help="要释放哪个口的会话；省略=全部")
 
     probe_cmd = sub.add_parser("probe-novel", help="陌生设备探测（默认只静听）")
-    probe_cmd.add_argument("--com", required=True)
-    probe_cmd.add_argument("--seconds", type=float, default=3.0)
+    probe_cmd.add_argument("--com", required=True); probe_cmd.add_argument("--seconds", type=float, default=3.0)
     probe_cmd.add_argument("--i-know-the-risk", dest="i_know_the_risk",
                            action="store_true",
                            help="允许发只读探针（AT/V/ABCD/AA55）；不发config类命令")
     probe_cmd.set_defaults(func=cli_misc.cmd_probe_novel)
 
     update = sub.add_parser("scene-update", help="改场景：命令表增删改 / 追加说明")
-    update.add_argument("--scene", required=True)
-    update.add_argument("--command-set", dest="command_set", default="")
-    update.add_argument("--command-upsert", dest="command_upsert", default="")
-    update.add_argument("--command-delete", dest="command_delete", default="")
-    update.add_argument("--protocol-append", dest="protocol_append", default="")
-    update.add_argument("--note", default="")
+    update.add_argument("--scene", required=True); update.add_argument("--command-set", dest="command_set", default="")
+    update.add_argument("--command-upsert", dest="command_upsert", default=""); update.add_argument("--command-delete", dest="command_delete", default="")
+    update.add_argument("--protocol-append", dest="protocol_append", default=""); update.add_argument("--note", default="")
     update.set_defaults(func=cli_misc.cmd_scene_update)
 
     delete = sub.add_parser("scene-delete", help="删场景（示例要 --force；user 进 .trash）")
-    delete.add_argument("--scene", required=True)
-    delete.add_argument("--force", action="store_true")
+    delete.add_argument("--scene", required=True); delete.add_argument("--force", action="store_true")
     delete.set_defaults(func=cli_misc.cmd_scene_delete)
 
     pname = sub.add_parser("port-name", help="给 USB 位置起名（别名），或列出已有别名")
-    pname.add_argument("--location", default="")
-    pname.add_argument("--name", default="")
+    pname.add_argument("--location", default=""); pname.add_argument("--name", default="")
     pname.set_defaults(func=cli_misc.cmd_port_name)
 
     create = sub.add_parser("scene-create", help="新建一个场景（AI/用户都能用）")
@@ -565,6 +559,10 @@ def build_parser():
                         help="主动补采配置（JSON 数组）")
     create.add_argument("--newline", default="\r\n"); create.add_argument("--actor", default="human"); create.add_argument("--overwrite", action="store_true"); create.add_argument("--force-sample", dest="force_sample", action="store_true")
     create.set_defaults(func=cli_misc.cmd_scene_create)
+
+    sug = sub.add_parser("scene-suggest", help="S3：问不问建场景 / 记住'别建'")
+    sug.add_argument("--name", required=True); sug.add_argument("--decline", action="store_true")
+    sug.set_defaults(func=cmd_scene_suggest)
 
     gate = sub.add_parser("scene-enable", help="开放/关闭一个场景（默认不开放）")
     gate.add_argument("--scene", required=True)
@@ -673,6 +671,7 @@ def main(argv=None):
         "prefs": cli_web.cmd_prefs,
         "say": cli_misc.cmd_say,
         "scene-enable": cmd_scene_enable,
+        "scene-suggest": cmd_scene_suggest,
         "port-name": cli_misc.cmd_port_name,
         "scene-create": cli_misc.cmd_scene_create,
         "scene-update": cli_misc.cmd_scene_update,
