@@ -183,9 +183,12 @@ _PENDING_IDENTITY = {}
 
 
 def note_identity(info):
-    """S4：把"用前核对"的结果挂到本次响应上。"""
-    _PENDING_IDENTITY.clear()
-    _PENDING_IDENTITY.update(info or {})
+    """S4/S5：把"用前核对/身份识别"的结果合并到本次响应上（不许互相清掉）。"""
+    data = dict(info or {})
+    # 先写的 note（S5 的"按识别到的…"）优先；后来的只作为 check_note
+    if data.get("note") and _PENDING_IDENTITY.get("note"):
+        data["check_note"] = data.pop("note")
+    _PENDING_IDENTITY.update(data)
 
 
 def note_inferred(scene, note, source="inferred(only_usb_port+only_scene)"):

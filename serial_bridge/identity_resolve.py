@@ -85,8 +85,11 @@ def resolve(paths, scene):
     cache = _load_cache(paths)
     hit = cache.get(key)
     if hit and (time.time() - float(hit.get("at") or 0)) < CACHE_S:
-        return {"device": hit.get("device", ""), "baud": int(hit.get("baud") or 0),
-                "source": "ident-cache", "note": "", "tried": tried}
+        cached_baud = int(hit.get("baud") or 0)
+        cached_note = ("按缓存的识别结果使用 %s @ %d（30 秒内已确认）"
+                       % (hit.get("device", ""), cached_baud))
+        return {"device": hit.get("device", ""), "baud": cached_baud,
+                "source": "ident-cache", "note": cached_note, "tried": tried}
 
     try:
         from .ports import real_ports, scan_ports
