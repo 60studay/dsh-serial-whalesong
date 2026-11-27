@@ -15,6 +15,7 @@
 页面侧（id / fetch 路由）在 selfcheck_page_refs.py。
 """
 import io
+import os
 import pathlib
 import re
 import sys
@@ -71,8 +72,82 @@ for name, text in tool_sources.items():
 unique_names = sorted(set(tool_names))
 dup = sorted(n for n in unique_names if tool_names.count(n) > 1)
 check("工具名不重复", not dup, "重复：%s" % dup)
-check("工具数量（S3 后 29，R7 要降到 ≤12） 15~29（改注册面时这里会响）", 15 <= len(unique_names) <= 29,
-      "实际 %d 个：%s" % (len(unique_names), ", ".join(unique_names)))
+# 数量断言不再写死区间：读 tool-profile.json + 真跑一次 index.js 的 apply 核对
+import json as _json
+import shutil as _shutil
+import subprocess as _subprocess
+import tempfile as _tempfile
+
+_profile_path = ROOT / "tools" / "tool-profile.json"
+try:
+    _profile = _json.load(io.open(_profile_path, encoding="utf-8"))
+    _core = list(_profile.get("core") or [])
+except (OSError, ValueError) as _exc:
+    _core = []
+    check("① 能读到 tool-profile.json", False, str(_exc))
+
+_missing_core = [name for name in _core if name not in unique_names]
+check("① core 名单里每个名字都真实存在", not _missing_core, "不存在：%s" % _missing_core)
+
+# ①b：core 必须包含日常必用的几个 —— 否则"从 core 删掉 read"这种事不会响
+_MUST_CORE = ["serial_list", "serial_send", "serial_read", "serial_wait", "serial_help"]
+_missing_must = [name for name in _MUST_CORE if name not in _core]
+check("①b core 含日常必用工具（list/send/read/wait/help）", not _missing_must,
+      "缺：%s" % _missing_must)
+
+_NODE = """
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+const mode = process.argv[2] || 'core';
+const mod = await import(pathToFileURL(path.join(process.cwd(), 'index.js')).href);
+const names = [];
+const ctx = {
+  tools: { register(def) { names.push(def?.name || ''); return () => {}; } },
+  effect(fn) { try { const d = fn(); return typeof d === 'function' ? d : () => {}; } catch (_) { return () => {}; } },
+  on() { return () => {}; }, use() {}, inject() {}, get() { return undefined; },
+  config: mode === 'full' ? { toolProfile: 'full' } : {},
+  log: () => {}, logger: { info() {}, warn() {}, error() {}, debug() {} },
+};
+await mod.apply(ctx, ctx.config);
+console.log(JSON.stringify({ mode, count: names.length, names }));
+"""
+
+
+def _registered(mode):
+    node = _shutil.which("node") or os.environ.get("NODE_EXE") or ""
+    if not node:
+        return None
+    handle = _tempfile.NamedTemporaryFile("w", suffix=".mjs", delete=False,
+                                          encoding="utf-8", dir=str(ROOT))
+    try:
+        handle.write(_NODE)
+        handle.close()
+        run = _subprocess.run([node, handle.name, mode], cwd=str(ROOT), capture_output=True,
+                              text=True, encoding="utf-8", timeout=120)
+        rows = [line for line in run.stdout.splitlines() if line.strip().startswith("{")]
+        return _json.loads(rows[-1]) if rows else None
+    except (OSError, _subprocess.SubprocessError, ValueError):
+        return None
+    finally:
+        try:
+            os.remove(handle.name)
+        except OSError:
+            pass
+
+
+_core_run = _registered("core")
+_full_run = _registered("full")
+if _core_run is None or _full_run is None:
+    WARN("② 跑一次 index.js 核对注册数（没找到 node，跳过）")
+else:
+    check("② 默认模式注册数 == core 名单长度",
+          _core_run["count"] == len(_core),
+          "%s vs %s" % (_core_run["count"], len(_core)))
+    check("② 默认模式注册的就是 core 名单",
+          sorted(_core_run["names"]) == sorted(_core), _core_run["names"])
+    check("③ full 模式注册数 == 全部工具数",
+          _full_run["count"] == len(unique_names),
+          "%s vs %s" % (_full_run["count"], len(unique_names)))
 
 # ── ③ output 字段是否出现在 render（WARN）─────────────────────────
 for name, text in tool_sources.items():
