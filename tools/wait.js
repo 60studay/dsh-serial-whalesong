@@ -13,14 +13,7 @@ export function register({ register, runCli, sceneParam }) {
   register({
     name: 'serial_wait',
     description:
-      'Wait for the human to say something (inside one turn; one call <=60s, call again to keep waiting). ' +
-      'Use it in a guard session after you issue a command: they do the physical step (press BOOT, ' +
-      're-plug, watch the wheels), then tell you, and you continue. Messages within 2s are merged. ' +
-      'Timing out is not an error: it returns timeout=true and you may wait again.\n\n' +
-      'WHILE A GUARD IS ACTIVE: call this again after every reply, so the user next message lands in ' +
-      'the same turn instead of waking you again. If you cannot afford to wait, read serial_notes ' +
-      'instead — while you are actively running tools the wake is deliberately suppressed, so words ' +
-      'you never read just pile up. Stop waiting only when the user ends the guard or says stop.',
+      'Wait for the human to speak inside one turn (max 60s per call; call again to keep waiting). Use in a guard session after telling them what to do. Pitfall: timeout is not an error.',
     parameters: {
       scene: { ...sceneParam, required: true },
       timeoutMs: { type: 'number', description: 'How long to wait (1000-300000, default 30000).' },

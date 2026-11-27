@@ -8,11 +8,7 @@ export function register({ register, runCli, sceneParam }) {
   register({
     name: 'serial_tap',
     description:
-      'Full-fidelity capture: open the port, read continuously for N seconds, write every line ' +
-      'with a millisecond timestamp to a file, then close. No parsing, no compression. ' +
-      'Returns only line count / lines-per-second / first & last lines / file path. ' +
-      'Use it when you need "exactly what the device said" (troubleshooting, verifying a theory). ' +
-      'Costs the device output for N seconds; prefer 5-10s.',
+      'Full-fidelity capture: hold the port N seconds and write every line with millisecond timestamps to a file. Use it to debug timing. Pitfall: it costs the device\'s output for N seconds.',
     parameters: {
       scene: { ...sceneParam, required: false },
       com: { type: 'string', description: 'Port like COM7 (alternative to scene).' },

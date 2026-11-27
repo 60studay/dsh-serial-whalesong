@@ -23,12 +23,7 @@ export function register({ register, runCli, sceneParam }) {
   register({
     name: 'serial_raw',
     description:
-      'Read raw (unprocessed) bytes recorded on a channel for a time range. Use it to check ' +
-      'actual bytes, reproduce a glitch, or look at "what came in a few seconds ago". ' +
-      'Recording is OFF by default: an empty result means nothing was captured, not an error. ' +
-      'ts_source says where timestamps come from (host_rx = host receive time), ' +
-      'max_error_ms is the worst gap inside a continuous stream — do not compute frequency ' +
-      'or slope when it is large.',
+      'Read raw recorded bytes for a time window (recording is off by default, so empty means nothing captured). Use it to check actual bytes/glitches. Pitfall: check max_error_ms before trusting rates.',
     parameters: {
       channel: { type: 'string', description: 'Channel, usually the port name (e.g. COM7).' },
       fromMs: { type: 'number', description: 'Start timestamp in ms (0 = today).' },

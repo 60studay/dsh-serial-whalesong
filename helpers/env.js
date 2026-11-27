@@ -3,7 +3,7 @@
  * 这样插件不依赖用户环境里装了什么。
  */
 
-import { promises as fsp } from 'node:fs';
+import { promises as fsp, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 export function stripBom(text) {
@@ -12,6 +12,11 @@ export function stripBom(text) {
 
 export async function readJson(file) {
   return JSON.parse(stripBom(await fsp.readFile(file, 'utf8')));
+}
+
+/* S0：同步版。index.js 在模块顶层同步构建 CORE_TOOLS，不能等 Promise。 */
+export function readJsonSync(file) {
+  return JSON.parse(stripBom(readFileSync(file, 'utf8')));
 }
 
 

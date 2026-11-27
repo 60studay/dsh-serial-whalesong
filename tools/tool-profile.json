@@ -9,6 +9,7 @@
     "serial_say",
     "serial_guard",
     "serial_info",
-    "serial_clock"
+    "serial_clock",
+    "serial_help"
   ]
 }

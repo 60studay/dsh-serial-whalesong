@@ -10,10 +10,7 @@ export function register({ register, runCli, sceneParam }) {
   register({
     name: 'serial_clock',
     description:
-      'Measure round-trip timing: send the same command N times and report ' +
-      'min / median / p95 / max / jitter (ms) plus failures. ' +
-      'Use it to pick timeout thresholds, check for dropped frames, or compare a device ' +
-      'before/after a firmware change. Costs N transactions — keep count small (3-10).',
+      'Measure round-trip timing: same command N times -> min/median/p95/max + failures. Use it to pick timeouts or compare firmware. Pitfall: costs N transactions, keep N small.',
     parameters: {
       scene: { ...sceneParam, required: true },
       command: { type: 'string', description: 'The exact command to repeat (as you would type it).' },

@@ -3,9 +3,7 @@ export function register({ register, runCli, sceneParam }) {
   register({
     name: 'serial_diff',
     description:
-      'Send one command and compare its parsed fields with the previous result of the SAME command: ' +
-      'first call says "首次（无上次可比）", unchanged says "和上次一样", otherwise lists what changed. ' +
-      'Works with scene OR (com + baud).',
+      'Send one command and diff its parsed fields against the previous result of the same command. Use it to see what changed. Pitfall: first call has nothing to compare; it says so.',
     parameters: {
       scene: { ...sceneParam, required: false },
       com: { type: 'string', description: 'Port like COM7 (instead of scene).' },

@@ -242,10 +242,27 @@ def release(path, fd, runtime_root=None, token=None):
             return
         if isinstance(current, dict) and current.get("token") != token:
             return          # 不是我的锁，不删
+    else:
+        # R3 补：不带 token 的裸释放（旧调用）仍照旧删，但要留痕 ——
+        # 将来有人漏传 token，能从 audit 里看出来，而不是无声串包。
+        if os.path.isfile(path):
+            _audit(path, "", read_lock(_device_of(path)) or {},
+                   "release_without_token")
     try:
         os.remove(path)
     except OSError:
         pass
+
+
+def _device_of(path):
+    try:
+        with open(path, encoding="utf-8-sig") as handle:
+            data = json.load(handle)
+        if isinstance(data, dict):
+            return str(data.get("device") or "")
+    except (OSError, ValueError):
+        pass
+    return ""
 
 
 _HEARTBEATS = {}

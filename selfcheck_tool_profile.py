@@ -1,19 +1,21 @@
 # -*- coding: utf-8 -*-
-"""F2 判据：核心工具集恰好 9 个，且每个名字都真实存在于 tools/*.js。
-
-为什么不跑 JS：注册发生在宿主里，测试环境起不来。
-这里核对"名单 ⊆ 真实工具名" + "数量 = 9" + "必需的那几个都在"，
-再读 index.js 确认它真的用了这份名单（防止改了 JSON 但代码没接）。
+"""S0 自检增强（对面 19:20）：
+① 数量断言改成**读 tool-profile.json 的长度**，不再写死 9/15~29
+② 真的用 node 跑一次 index.js 的 apply，核对 core=job 名单、full=全部工具
+（node 不在就 SKIP，不假装通过）
 """
 import glob
 import io
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PASS, FAIL = [], []
+PASS, FAIL, SKIP = [], [], []
 
 
 def check(name, cond, detail=""):
@@ -28,37 +30,88 @@ def real_tools():
     return names
 
 
+NODE_SCRIPT = """
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+const mode = process.argv[2] || 'core';
+const here = process.cwd();
+const mod = await import(pathToFileURL(path.join(here, 'index.js')).href);
+const names = [];
+const ctx = {
+  tools: { register(def) { names.push(def?.name || ''); return () => {}; } },
+  effect(fn) { try { const d = fn(); return typeof d === 'function' ? d : () => {}; } catch (_) { return () => {}; } },
+  on() { return () => {}; },
+  use() {},
+  inject() {},
+  get() { return undefined; },
+  config: mode === 'full' ? { toolProfile: 'full' } : {},
+  log: () => {},
+  logger: { info() {}, warn() {}, error() {}, debug() {} },
+};
+await mod.apply(ctx, ctx.config);
+console.log(JSON.stringify({ mode, count: names.length, names }));
+"""
+
+
+def node_count(mode):
+    node = shutil.which("node") or os.environ.get("NODE_EXE") or ""
+    if not node:
+        return None
+    with tempfile.NamedTemporaryFile("w", suffix=".mjs", delete=False,
+                                     encoding="utf-8", dir=HERE) as handle:
+        handle.write(NODE_SCRIPT)
+        script = handle.name
+    try:
+        run = subprocess.run([node, script, mode], cwd=HERE, capture_output=True,
+                             text=True, encoding="utf-8", timeout=120)
+        rows = [line for line in run.stdout.splitlines() if line.strip().startswith("{")]
+        return json.loads(rows[-1]) if rows else None
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+    finally:
+        try:
+            os.remove(script)
+        except OSError:
+            pass
+
+
 def main():
     profile = json.load(io.open(os.path.join(HERE, "tools", "tool-profile.json"),
                                 encoding="utf-8"))
     core = profile.get("core") or []
     tools = real_tools()
 
-    check("① 核心恰好 9 个", len(core) == 9, len(core))
     check("① 名单不重复", len(set(core)) == len(core), core)
     missing = [name for name in core if name not in tools]
     check("② 名单里的工具都真实存在", not missing, missing)
-
-    # ③ 日常必用的几个必须在核心里
-    must = ["serial_list", "serial_send", "serial_read", "serial_wait", "serial_notes"]
-    check("③ 必需工具都在核心", all(name in core for name in must),
+    must = ["serial_list", "serial_send", "serial_read", "serial_wait"]
+    check("③ 日常必用的都在核心里", all(name in core for name in must),
           [name for name in must if name not in core])
 
-    # ④ index.js 真的接了这个名单（而不是写死另一份）
-    index_text = io.open(os.path.join(HERE, "index.js"), encoding="utf-8").read()
-    check("④ index.js 读 tool-profile.json", "tool-profile.json" in index_text)
-    check("④ index.js 有 full 开关", "toolProfile" in index_text and "full" in index_text)
+    text = io.open(os.path.join(HERE, "index.js"), encoding="utf-8").read()
+    check("④ index.js 用的是这份名单", "tool-profile.json" in text and "CORE_TOOLS" in text)
+    # S0：必须是同步读，否则 CORE_TOOLS 永远是空（这就是 29 个全注册的根因）
+    check("⑤ CORE_TOOLS 用同步读（readJsonSync）",
+          "readJsonSync" in text and "CORE_TOOLS" in text)
 
-    # ⑤ 核心之外的仍可被 full 打开（它们确实在 tools/*.js 里注册）
-    others = sorted(tools - set(core))
-    check("⑤ 非核心工具存在（可 full 打开）", len(others) >= 9, len(others))
+    core_run = node_count("core")
+    full_run = node_count("full")
+    if core_run is None or full_run is None:
+        SKIP.append("⑥ 跑一次 index.js 数工具数（没找到 node）")
+    else:
+        check("⑥ core 模式注册数 == 名单长度",
+              core_run["count"] == len(core), "%s vs %s" % (core_run["count"], len(core)))
+        check("⑥ core 注册的名字就是名单",
+              sorted(core_run["names"]) == sorted(core), core_run["names"])
+        check("⑦ full 模式注册数 == 全部工具数",
+              full_run["count"] == len(tools), "%s vs %s" % (full_run["count"], len(tools)))
 
     print("=" * 70)
-    print("核心 %d 个：%s" % (len(core), " ".join(core)))
-    print("其余 %d 个：%s" % (len(others), " ".join(others)))
-    print("PASS %d / FAIL %d" % (len(PASS), len(FAIL)))
+    print("PASS %d / FAIL %d / SKIP %d" % (len(PASS), len(FAIL), len(SKIP)))
     for item in FAIL:
         print("  · " + item)
+    for item in SKIP:
+        print("  - " + item)
     print("=" * 70)
     return 0 if not FAIL else 1
 

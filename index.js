@@ -16,7 +16,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
-import { makeEnv, readJson } from './helpers/env.js';
+import { makeEnv, readJson, readJsonSync } from './helpers/env.js';
 import { renderError } from './helpers/errors.js';
 import { maybeAutoOpen } from './helpers/autoopen.js';
 import { promptSession } from './helpers/dshwake.js';
@@ -494,7 +494,7 @@ export function apply(ctx, config = {}) {
   // 目的很实在：19 个工具的 schema 每轮都要进上下文，只留日常用的那几个。
   const CORE_TOOLS = (() => {
     try {
-      return new Set(readJson(path.join(HERE, 'tools', 'tool-profile.json')).core || []);
+      return new Set(readJsonSync(path.join(HERE, 'tools', 'tool-profile.json')).core || []);
     } catch (_) {
       return null;      // 读不到就不限制（宁多勿缺）
     }

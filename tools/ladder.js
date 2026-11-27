@@ -6,11 +6,7 @@ export function register({ register, runCli, sceneParam }) {
   register({
     name: 'serial_ladder',
     description:
-      'Answer a question about a time window through the escalation ladder: ' +
-      'index first (events/directory), then fetch (raw or sampled), then re-take an omitted span, ' +
-      'then poll the device if extra_polls is configured. ' +
-      'Returns {level, steps, text} — steps tell you which level answered and why. ' +
-      'Use it instead of blind raw reads when you are not sure how much detail is needed.',
+      'Answer a question about a time window via escalation: index first, then raw, then re-take a span. Use it instead of blind raw reads. Pitfall: large max_error_ms means don\'t compute rates.',
     parameters: {
       channel: { type: 'string', description: 'Channel like COM7.' },
       fromMs: { type: 'number', description: 'Window start (epoch ms).' },

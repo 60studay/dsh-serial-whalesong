@@ -9,9 +9,7 @@ export function register({ register, runCli }) {
   register({
     name: 'serial_kb_search',
     description:
-      'Search this project local docs (team notes, requirements, scene protocol.md) for keywords ' +
-      'and get back file + line + the matching line. Read-only. ' +
-      'Use it before reading a whole document: ask "where did we write X", then read only that part.',
+      'Search this project\'s local docs for keywords; returns file + line + the matching line. Use it before reading a whole document. Pitfall: it searches docs/protocols only, not chat history.',
     parameters: {
       query: { type: 'string', description: 'Keywords, space separated.' },
       limit: { type: 'number', description: 'Max hits (default 8).' },

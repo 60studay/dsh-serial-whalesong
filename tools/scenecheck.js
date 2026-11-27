@@ -3,9 +3,7 @@ export function register({ register, runCli, sceneParam }) {
   register({
     name: 'serial_scene_check',
     description:
-      'Check a scene and list what is missing and how to fix it: field names still f1/f2, ' +
-      'missing type/unit, no state frame, no ack_pattern, hardcoded com, poll without parse. ' +
-      'Run it after changing a scene, and before trusting numbers.',
+      'Check a scene and list what is missing plus how to fix it (port, ack, polls, match_regex...). Run it after editing a scene. Pitfall: it never rewrites config.json/profile.json for you.',
     parameters: { scene: { ...sceneParam, required: true } },
     output: {
       schema: {
