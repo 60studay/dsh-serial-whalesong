@@ -154,6 +154,8 @@ def _cmd_send_inner(paths, args):
                 hint=["run serial_list to see which ports are plugged in",
                       "e.g. serial_send(com=\"COM10\", text=\"AT\")"],
             )
+    from . import identity_resolve as _ir   # S5：身份优先决定口/速率
+    _ir.apply(paths, scene, args)
     from . import send_check as _sc   # S4：用前核对（不匹配只警告）
     _sc.maybe_check(paths, scene, args)
 
@@ -558,11 +560,10 @@ def build_parser():
     create = sub.add_parser("scene-create", help="新建一个场景（AI/用户都能用）")
     create.add_argument("--scene", required=True); create.add_argument("--baud", type=int, required=True)
     create.add_argument("--com", default=""); create.add_argument("--match", default=""); create.add_argument("--match-location", dest="match_location", default="")
-    create.add_argument("--protocol", default=""); create.add_argument("--source", default="")   # S3
-    create.add_argument("--prompt", default="", help="场景提示词（写 prompt.md 五段式）"); create.add_argument("--extra-polls", dest="extra_polls", default="",
+    create.add_argument("--protocol", default=""); create.add_argument("--source", default=""); create.add_argument("--prompt", default="")
+    create.add_argument("--extra-polls", dest="extra_polls", default="",
                         help="主动补采配置（JSON 数组）")
-    create.add_argument("--newline", default="\r\n"); create.add_argument("--actor", default="human")
-    create.add_argument("--overwrite", action="store_true"); create.add_argument("--force-sample", dest="force_sample", action="store_true")
+    create.add_argument("--newline", default="\r\n"); create.add_argument("--actor", default="human"); create.add_argument("--overwrite", action="store_true"); create.add_argument("--force-sample", dest="force_sample", action="store_true")
     create.set_defaults(func=cli_misc.cmd_scene_create)
 
     gate = sub.add_parser("scene-enable", help="开放/关闭一个场景（默认不开放）")
