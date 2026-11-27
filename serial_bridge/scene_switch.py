@@ -64,6 +64,20 @@ def switch(server, name, mode="", actor="page"):
         server.state.update(scene_prev=old_name, scene_prev_at=round(_time.time(), 3),
                             scene_switch_by=str(actor or "page"))
     except Exception as exc:  swallow("scene_switch.py:67", exc)
+    # B1：切场景也要做身份解析（和命令行 send 走同一套 S5 逻辑）
+    identity_note = ""
+    try:
+        from . import identity_resolve
+        _info = identity_resolve.resolve(server.paths, new_scene)
+        if _info.get("device") and _info.get("source") in ("identity", "ident-cache"):
+            new_scene.cfg["com"] = _info["device"]
+            new_scene.cfg["baud"] = int(_info.get("baud") or new_scene.cfg.get("baud") or 115200)
+            new_scene.cfg["_port_source"] = _info["source"]
+            identity_note = _info.get("note") or ""
+        elif _info.get("note"):
+            identity_note = _info["note"]
+    except Exception as exc:  swallow("scene_switch.py:48", exc)
+
     server.scene = new_scene
     server.scene_name = new_scene.name
     server.override_com = ""
@@ -98,11 +112,13 @@ def switch(server, name, mode="", actor="page"):
                               scene=server.scene_name, device=device, readonly=True)
         return {"ok": True, "old_scene": old_name, "scene": server.scene_name,
             "switch_by": str(actor or "page"),
+            "identity_note": identity_note,
                 "device": device, "polls_active": False, "readonly": True,
                 "holders": holders}
     server.readonly = False
     try:
-        result = polls_mod.boot(server.paths, server.scene_name, device=device)
+        result = polls_mod.boot(server.paths, server.scene_name, device=device,
+                                cfg=dict(new_scene.cfg))
         started = bool(result.get("active"))
         polls_mod.write_state(server.paths, stopped_at=None, active=started,
                               scene=server.scene_name, device=device)
@@ -125,5 +141,6 @@ def switch(server, name, mode="", actor="page"):
 
     return {"ok": True, "old_scene": old_name, "scene": server.scene_name,
             "switch_by": str(actor or "page"),
+            "identity_note": identity_note,
             "device": device, "polls_active": started,
             "control_note": control_note}

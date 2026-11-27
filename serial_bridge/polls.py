@@ -147,6 +147,17 @@ def start(paths, cfg, device, scene=""):
     """起常驻补采线程（幂等）。没有 extra_polls 就什么都不做。"""
     polls = polls_of(cfg)
     if not polls:
+        # 场景没有补采：也要把"当前进程在管哪个场景/哪个口"写清楚，
+        # 否则 polls.json 会保留上一个场景的 device（B2 同类：陈旧值）
+        try:
+            from .ports import resolve_port
+            _dev = str(resolve_port(dict(cfg or {})).get("device") or "")
+        except Exception as exc:
+            swallow("polls.py:boot-no-polls", exc)
+            _dev = str((cfg or {}).get("com") or "")
+        write_state(paths, active=False, configured=False, scene=scene,
+                    device=_dev, stopped_at=round(time.time(), 3),
+                    readonly=False, shared_with=[])
         return {"active": False, "polls": 0, "line": "本场景没配 extra_polls"}
     if _loop.get("thread") is not None and _loop["thread"].is_alive():
         return {"active": True, "polls": len(polls), "line": "补采已在跑"}
@@ -164,7 +175,9 @@ def start(paths, cfg, device, scene=""):
                     ok_count=0, fail_count=0, rate_session=None,
                     avg_interval_ms=None, samples_n=0,
                     tx_ms=None, wait_ms=None, wait_owner_ms=None,
-                    started_at=round(time.time(), 3), stopped_at=None)
+                    started_at=round(time.time(), 3), stopped_at=None,
+                    # B2：起补采 = 不是只读、也没有同口冲突（把上一次的陈旧值清掉）
+                    readonly=False, shared_with=[])
     except Exception as exc:  swallow("polls.py:167", exc)
 
     def run():
@@ -257,6 +270,15 @@ def start(paths, cfg, device, scene=""):
                                 tx_ms=stats.get("tx_ms"), wait_ms=stats.get("wait_ms"),
                                 wait_owner_ms=stats.get("wait_owner_ms"))
                 except Exception as exc:  swallow("polls.py:263", exc)
+                # B2：每拍重算"同口还有谁"，变了就刷新（关掉第二个页面后 5 秒内复位）
+                try:
+                    from . import page_registry
+                    _others = [row.get("scene") for row in
+                               page_registry.shared_with(paths, device)]
+                    _state_now = read_state(paths) or {}
+                    if list(_state_now.get("shared_with") or []) != _others:
+                        write_state(paths, shared_with=_others, readonly=False)
+                except Exception as exc:  swallow("polls.py:262", exc)
                 _wait = poll["every_ms"] / 1000.0 - (time.time() - _done)
                 event.wait(max(0.0, _wait))
         stats["active"] = False
@@ -273,10 +295,19 @@ def start(paths, cfg, device, scene=""):
             "line": "补采中（%d 条，间隔 %dms）" % (len(polls), polls[0]["every_ms"])}
 
 
-def stop(paths=None):
+def stop(paths=None, wait_s=2.5):
     event = _loop.get("stop")
+    thread = _loop.get("thread")
     if event is not None:
         event.set()
+    # 必须等旧线程真的退出：否则它还会写旧 device（切场景后 polls 显示旧口），
+    # 而 start() 又能起新线程 —— 两个线程抢同一个口。
+    if (thread is not None and thread.is_alive()
+            and thread is not threading.current_thread()):
+        try:
+            thread.join(timeout=float(wait_s))
+        except RuntimeError as exc:
+            swallow("polls.py:stop-join", exc)
     _loop["thread"] = None
     _loop["stop"] = None
     if paths:
@@ -375,15 +406,15 @@ def status(paths=None):
     return {"active": False, "line": "未在补采"}
 
 
-def boot(paths, scene_name, device=""):
+def boot(paths, scene_name, device="", cfg=None):
     """页面启动时调用：按**场景当前配置**解析端口后起补采（不用缓存的口）。"""
     from .config import load_scene
     try:
         scene = load_scene(paths["common_config"], paths["protocol_root"], scene_name)
     except Exception:
         return {"active": False}
-    cfg = dict(scene.cfg or {})
-    resolved = ""
+    cfg = dict(cfg if cfg is not None else (scene.cfg or {}))
+    resolved = str(cfg.get("com") or "")
     try:
         from .ports import resolve_port
         resolved = str(resolve_port(cfg).get("device") or "")
@@ -396,14 +427,17 @@ def boot(paths, scene_name, device=""):
     # N17：同一个口已经有别的页面在跑 -> 不起补采（两个页面抢口会出乱码）
     try:
         from . import page_registry
+        page_registry.alive_rows(paths)          # B2：先清死登记，再判同口冲突
         others = page_registry.shared_with(paths, resolved)
-    except Exception:
+    except Exception as exc:
+        swallow("polls.py:404", exc)
         others = []
     if others:
         _log(paths, "同口还有别的页面在用 %s（%s），本页面不起补采"
              % (resolved, "、".join(str(row.get("scene")) for row in others)))
         write_state(paths, device=resolved, scene=scene_name, active=False,
-                    configured=True, shared_with=[row.get("scene") for row in others])
+                    configured=True, readonly=False,
+                    shared_with=[row.get("scene") for row in others])
         return {"active": False, "shared": others}
     result = start(paths, cfg, resolved, scene=scene_name)
     # M2：连接后一次性命令（固件 v0.9：$P/$M 默认关，要发 F1 才开）

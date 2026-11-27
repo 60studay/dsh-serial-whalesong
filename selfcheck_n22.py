@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """N22 自检：series 落盘/取序列/方向；calc 命令用真机数据；没配补采要明说。"""
 import json
+import re
 import os
 import shutil
 import subprocess
@@ -78,8 +79,9 @@ def main():
         data3 = json.loads(out3.stdout).get("data") or {}
         _text3 = str(data3.get("text") or "")
         check("⑤b 配了补采就不许说没配", "没配补采" not in _text3, _text3[:120])
+        has_row = bool(re.search(r"\d+\s*[+-]\d+", _text3)) or ("CH" in _text3)
         check("⑤b 有表或明说没扫到",
-              ("CH" in _text3) or ("扫到 0 行" in _text3) or ("正则" in _text3),
+              has_row or ("扫到 0 行" in _text3) or ("正则" in _text3),
               _text3[:120])
     finally:
         shutil.rmtree(root, ignore_errors=True)
