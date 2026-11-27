@@ -159,8 +159,18 @@ def start(paths, cfg, device, scene=""):
                     device=_dev, stopped_at=round(time.time(), 3),
                     readonly=False, shared_with=[])
         return {"active": False, "polls": 0, "line": "本场景没配 extra_polls"}
+    sig = (str(scene or ""), str(device or ""),
+           tuple((str(item.get("command") or ""), int(item.get("every_ms") or 0),
+                  str(((item.get("parse") or {}).get("pattern") or "")))
+                 for item in polls))
     if _loop.get("thread") is not None and _loop["thread"].is_alive():
-        return {"active": True, "polls": len(polls), "line": "补采已在跑"}
+        if _loop.get("sig") == sig:
+            return {"active": True, "polls": len(polls), "line": "补采已在跑"}
+        # B9：配置/场景/口变了 —— 必须把旧线程停干净再重建，不能"接着跑旧的"
+        try:
+            stop(paths, wait_s=3.0)
+        except Exception as exc:  swallow("polls.py:162-restart", exc)
+    _loop["sig"] = sig
     event = threading.Event()
     _loop["stop"] = event
     _loop.setdefault("events", []).append(event)   # B9：停的时候要把"所有"线程都停
@@ -292,6 +302,7 @@ def start(paths, cfg, device, scene=""):
             polls[0]["every_ms"]))
     write_state(paths, active=True, pid=os.getpid(), configured=True,
                 polls=len(polls), every_ms=polls[0]["every_ms"],
+                commands=[str(item.get("command") or "") for item in polls],
                 device=device, scene=scene,
                 started_at=round(time.time(), 3))
     return {"active": True, "polls": len(polls),

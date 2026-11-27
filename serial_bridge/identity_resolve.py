@@ -47,19 +47,55 @@ def _save_cache(paths, data):
         pass
 
 
-def _probe(device, baud, command, expect=None):
-    from . import io as serial_io
-    cfg = {"baud": int(baud), "newline": "\r\n",
-           "wait_first_byte_ms": 300, "read_timeout_ms": 300}
-    if expect:
-        # 首探：等到期望行才算收到（否则读到的是别的设备的遥测噪声）
-        cfg["expect"] = expect
-        cfg["read_timeout_ms"] = 500
+PROBE_BUDGET_S = 1.4
+
+
+def _decode(raw):
     try:
-        result = serial_io.transact(cfg, device, command)
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        text = raw.decode("gbk", errors="replace")
+    return text
+
+
+def _probe(device, baud, command, expect=None, budget_s=None):
+    """写命令后循环读，命中 expect 立即返回（设备持续上报时也能探到）。
+
+    返回 (text, noise_head)。失败返回 ("", "")。
+    """
+    import re as _re
+    import time as _time
+    from .transport import SerialTransport
+
+    budget_s = PROBE_BUDGET_S if budget_s is None else float(budget_s)
+    patterns = [str(item) for item in (expect or []) if str(item).strip()]
+    transport = SerialTransport({"baud": int(baud), "newline": "\r\n"}, device, int(baud))
+    try:
+        transport.open()
     except Exception:
-        return ""
-    return str(result.get("rx_text") or result.get("response") or "")
+        return "", ""
+    try:
+        transport.write((str(command) + "\r\n").encode("utf-8"))
+        buf = ""
+        deadline = _time.time() + budget_s
+        while _time.time() < deadline:
+            try:
+                chunk = transport.read(256)
+            except Exception:
+                break
+            if chunk:
+                buf += _decode(chunk)
+                if patterns and any(_re.search(pattern, buf) for pattern in patterns):
+                    break
+            else:
+                _time.sleep(0.02)
+    finally:
+        try:
+            transport.close()
+        except Exception:
+            pass
+    noise = buf[:60].encode("unicode_escape").decode("ascii", "replace") if buf else ""
+    return buf, noise
 
 
 def _score(text, signature):
@@ -109,12 +145,11 @@ def resolve(paths, scene):
             if probes >= MAX_TRIES_PER_PORT:
                 break       # 预算按"探测次数"算，不是"取候选表前 N 个"
             probes += 1
-            expect = signature.get("expect") if probes == 0 else None
-            text = _probe(device, baud, command, expect)
+            text, noise_head = _probe(device, baud, command, signature.get("expect"))
             noise = len(str(text or "").strip())
             score = _score(text, signature)
             tried.append({"device": device, "baud": baud, "score": round(score, 2),
-                          "noise_bytes": noise})
+                          "noise_bytes": noise, "noise_head": noise_head})
             if score >= 0.5:
                 cache[key] = {"device": device, "baud": baud, "at": round(time.time(), 3)}
                 _save_cache(paths, cache)
