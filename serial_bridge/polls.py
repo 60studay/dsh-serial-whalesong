@@ -163,6 +163,7 @@ def start(paths, cfg, device, scene=""):
         return {"active": True, "polls": len(polls), "line": "补采已在跑"}
     event = threading.Event()
     _loop["stop"] = event
+    _loop.setdefault("events", []).append(event)   # B9：停的时候要把"所有"线程都停
     stats = {"samples": 0, "rounds": 0, "since": time.time(), "device": device,
              "scene": scene, "last": {}}
     # N16 ②：本次启动的计数清零，累计值另存 total_*
@@ -286,7 +287,9 @@ def start(paths, cfg, device, scene=""):
     thread = threading.Thread(target=run, name="polls", daemon=True)
     _loop["thread"] = thread
     thread.start()
-    _log(paths, "补采启动：%d 条配置，间隔 %dms" % (len(polls), polls[0]["every_ms"]))
+    _log(paths, "补采启动：%d 条配置（命令 %s），间隔 %dms"
+         % (len(polls), "、".join(str(item.get("command")) for item in polls),
+            polls[0]["every_ms"]))
     write_state(paths, active=True, pid=os.getpid(), configured=True,
                 polls=len(polls), every_ms=polls[0]["every_ms"],
                 device=device, scene=scene,
@@ -298,8 +301,14 @@ def start(paths, cfg, device, scene=""):
 def stop(paths=None, wait_s=2.5):
     event = _loop.get("stop")
     thread = _loop.get("thread")
-    if event is not None:
-        event.set()
+    events = list(_loop.get("events") or [])
+    if event is not None and event not in events:
+        events.append(event)
+    for item in events:
+        try:
+            item.set()
+        except Exception as exc:  swallow("polls.py:stop-set", exc)
+    _loop["events"] = []
     # 必须等旧线程真的退出：否则它还会写旧 device（切场景后 polls 显示旧口），
     # 而 start() 又能起新线程 —— 两个线程抢同一个口。
     if (thread is not None and thread.is_alive()
@@ -375,8 +384,11 @@ def write_state(paths, **values):
     path = _state_path(paths)
     try:
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        with io.open(path, "w", encoding="utf-8", newline="\n") as handle:
+        # B13：原子写（tmp + os.replace）—— 并发/反复切场景时读端不会再读到半截 JSON
+        tmp = path + ".tmp%d" % os.getpid()
+        with io.open(tmp, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(_json.dumps(values, ensure_ascii=False))
+        os.replace(tmp, path)
     except OSError:
         pass
 

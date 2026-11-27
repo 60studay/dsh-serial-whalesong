@@ -80,6 +80,19 @@ def switch(server, name, mode="", actor="page"):
 
     server.scene = new_scene
     server.scene_name = new_scene.name
+    # B10/B11：切完立刻把"最终口/波特率"写进 state（不等下一拍 /status）
+    try:
+        from .ports import resolve_port
+        _final = resolve_port(dict(new_scene.cfg or {}))
+        _final_device = str(_final.get("device") or "")
+    except Exception as exc:
+        swallow("scene_switch.py:final-device", exc)
+        _final_device = str((new_scene.cfg or {}).get("com") or "")
+    _final_baud = int((new_scene.cfg or {}).get("baud") or 0)
+    try:
+        server.state.update(port=_final_device, baud=_final_baud)
+    except Exception as exc:
+        swallow("scene_switch.py:final-state", exc)
     server.override_com = ""
     server.override_baud = 0
     server.override_baud_forced = False
@@ -120,6 +133,8 @@ def switch(server, name, mode="", actor="page"):
         result = polls_mod.boot(server.paths, server.scene_name, device=device,
                                 cfg=dict(new_scene.cfg))
         started = bool(result.get("active"))
+        polls_mod._log(server.paths, "切场景后补采：%s（active=%s）"
+                       % (result.get("line") or "-", started))
         polls_mod.write_state(server.paths, stopped_at=None, active=started,
                               scene=server.scene_name, device=device)
     except Exception:
