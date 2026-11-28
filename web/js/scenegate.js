@@ -273,6 +273,11 @@ export function initSceneGate(deps) {
   load();
   // B23：把刷新入口挂到 window —— 切场景那边（initSceneSwitch）作用域里没有 load
   window.__sbReloadSceneGate = load;
+  // B24：切换响应里带 old_scene，可直接用它把「切回」文案改掉（不等下一次 load）
+  window.__sbSetPrevScene = function (prev) {
+    state.prev_scene = String(prev || '');
+    paintPanel();
+  };
   return { load, state: function () { return state; } };
 }
 
@@ -353,6 +358,10 @@ export function initSceneGate(deps) {
         }
         if (data.control_note) pushEvent('', data.control_note);
         if (data.readonly) pushEvent('warn', '只读观察：不会占用串口');
+        // B24：立刻把「切回」指向旧场景（不等 300ms 那次重拉）
+        if (typeof window.__sbSetPrevScene === 'function') {
+          window.__sbSetPrevScene(data.old_scene || '');
+        }
         // B22：切完重拉一次 /scene-gate —— 否则"切回「Y」"还指着切换前的目标
         setTimeout(function () {
           if (typeof window.__sbReloadSceneGate === 'function') window.__sbReloadSceneGate();
