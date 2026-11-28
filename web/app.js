@@ -471,7 +471,7 @@ var startedOnce = false;
 
   function tick() {
 
-    api('/status').then(function (data) {
+    var statusReq = api('/status').then(function (data) {
       if (data && data.ok) { statusLoaded = true; connState(false); renderStatus(data); }
       else {
         // N6：拿不到状态就明说，不把默认值当成真实状态画出去
@@ -482,7 +482,7 @@ var startedOnce = false;
         if (mode && !statusLoaded) mode.textContent = '加载中';
       }
     }, function () { connState(true); });
-    api('/poll?since=' + frameCursor).then(function (data) {
+    var pollReq = api('/poll?since=' + frameCursor).then(function (data) {
       // 游标推进必须留在这里（1.61 把渲染搬进 frames.js 时丢了这段，
       // 于是 frameCursor 永远是 -1、每轮都"只从现在开始"→ 一条都不显示）
       if (data && typeof data.cursor === 'number' && data.cursor > frameCursor) {
@@ -490,13 +490,38 @@ var startedOnce = false;
       }
       frames.applyPoll(data);
     }, function () { /* 下一轮再试；状态由 /status 那条统一报 */ });
+    return Promise.all([statusReq, pollReq]);
+  }
+
+  /* B25-③：单飞 + 退避 + 后台标签降频（原来 setInterval 700ms 硬打，多标签互相拖慢） */
+  var pollInFlight = false;
+  var pollSlow = 0;
+  var pollDelay = 700;
+
+  function pollDelayNow() {
+    return document.hidden ? Math.max(pollDelay, 5000) : pollDelay;
+  }
+
+  function pollLoop() {
+    if (pollInFlight) { pollTimer = setTimeout(pollLoop, pollDelayNow()); return; }
+    pollInFlight = true;
+    var started = Date.now();
+    var done = function () {
+      pollInFlight = false;
+      var cost = Date.now() - started;
+      if (cost > 800) { pollSlow += 1; } else { pollSlow = 0; }
+      pollDelay = (pollSlow >= 2) ? 2000 : 700;
+      pollTimer = setTimeout(pollLoop, pollDelayNow());
+    };
+    try {
+      Promise.resolve(tick()).then(done, done);
+    } catch (error) { done(); }
   }
 
   function startPolling() {
     if (pollTimer) return;
     window.__sbBooted = true;   // N6：告诉 index.html 里的兜底脚本"正式逻辑已接手"
-    pollTimer = setInterval(tick, 700);
-    tick();
+    pollLoop();
   }
 
   /* 服务死了：标题加 `[已失效]` 前缀（最前面，标签栏里才认得出）。
