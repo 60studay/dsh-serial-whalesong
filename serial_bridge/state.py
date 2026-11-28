@@ -15,26 +15,21 @@
     3. 状态持久化（就是这个文件）
     4. 状态变化可见（网页轮询 /status 读这个文件）
 """
-
 import json
 import os
 import threading
 import time
-
 from .swallow import swallow
 from .errors import BridgeError
-
 STATE_HUMAN = "human"
 STATE_AI = "ai"
 STATE_PAUSED = "paused"
 VALID_STATES = (STATE_HUMAN, STATE_AI, STATE_PAUSED)
-
 TRANSITIONS = {
     STATE_HUMAN: {STATE_AI},
     STATE_AI: {STATE_HUMAN, STATE_PAUSED},
     STATE_PAUSED: {STATE_AI, STATE_HUMAN},
 }
-
 DEFAULT_STATE = {
     "state": STATE_AI,
     "since": 0.0,
@@ -48,21 +43,11 @@ DEFAULT_STATE = {
     "override_baud": 0,
     "control_until": None,
 }
-
-
 DEFAULT_HUMAN_HOLD_S = 3.0
-
-
 def _now():
     return time.time()
-
-
 PRESENCE_TTL_S = 30
-
 ALERT_KEEP = 500
-
-
-
 def _load_dict(path):
     """读一个 json 文件；不是 dict（例如 pages.json 是数组）或读失败都返回 None。
 
@@ -75,13 +60,11 @@ def _load_dict(path):
     except (OSError, ValueError):
         return None
     return data if isinstance(data, dict) else None
-
 class SharedState(object):
     """一个场景一份状态文件：runtime/state/<场景名>.json。
 
     文件锁用"独占创建 .lock 文件"实现，跨进程可用，不需要额外依赖。
     """
-
     def __init__(self, runtime_dir, scene):
         self.scene = scene
         self.runtime_root = runtime_dir
@@ -89,7 +72,6 @@ class SharedState(object):
         self.path = os.path.join(self.dir, "%s.json" % _safe_name(scene))
         self.lock_path = self.path + ".lock"
         self.alerts_path = os.path.join(runtime_dir, "alerts.jsonl")
-
     def _ensure_dir(self):
         if not os.path.isdir(self.dir):
             os.makedirs(self.dir, exist_ok=True)
