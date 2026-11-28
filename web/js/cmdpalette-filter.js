@@ -15,17 +15,21 @@ export function isDangerous(cmd) {
 }
 
 export function filterCommands(rows, text) {
-  const needle = String(text == null ? '' : text).trim().toLowerCase();
+  const raw = String(text == null ? '' : text).trim().toLowerCase();
+  const words = raw.split(/\s+/).filter(Boolean);   // B6：多词 = 逐个都要命中
   const all = Array.isArray(rows) ? rows : [];
-  if (!needle) return all.slice();
+  if (!words.length) return all.slice();
   const scored = [];
   all.forEach(function (row, index) {
     const cmd = String(row && row.cmd != null ? row.cmd : '').toLowerCase();
     const desc = String(row && row.desc != null ? row.desc : '').toLowerCase();
     let score = 0;
-    if (cmd.startsWith(needle)) score = 3;
-    else if (cmd.indexOf(needle) >= 0) score = 2;
-    else if (desc.indexOf(needle) >= 0) score = 1;
+    for (const word of words) {
+      const wordScore = cmd.startsWith(word) ? 3
+        : (cmd.indexOf(word) >= 0 ? 2 : (desc.indexOf(word) >= 0 ? 1 : 0));
+      if (!wordScore) { score = 0; break; }        // 有一个词没命中就整体不命中
+      score += wordScore;
+    }
     if (score > 0) scored.push({ row, score, index });
   });
   scored.sort(function (a, b) {

@@ -58,12 +58,6 @@ def switch(server, name, mode="", actor="page"):
             server.loop.stop()
     except Exception as exc:  swallow("scene_switch.py:59", exc)
 
-    # N25：留下"从哪来、谁切的"，供状态轨和"切回"
-    try:
-        import time as _time
-        server.state.update(scene_prev=old_name, scene_prev_at=round(_time.time(), 3),
-                            scene_switch_by=str(actor or "page"))
-    except Exception as exc:  swallow("scene_switch.py:67", exc)
     # B1：切场景也要做身份解析（和命令行 send 走同一套 S5 逻辑）
     identity_note = ""
     try:
@@ -85,6 +79,12 @@ def switch(server, name, mode="", actor="page"):
 
     server.scene = new_scene
     server.scene_name = new_scene.name
+    # N25：留下"从哪来、谁切的"，供状态轨和"切回"
+    try:
+        import time as _time
+        server.state.update(scene_prev=old_name, scene_prev_at=round(_time.time(), 3),
+                            scene_switch_by=str(actor or "page"))
+    except Exception as exc:  swallow("scene_switch.py:67", exc)
     # B10/B11：切完立刻把"最终口/波特率"写进 state（不等下一拍 /status）
     try:
         from .ports import resolve_port

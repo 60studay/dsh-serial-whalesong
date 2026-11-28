@@ -3,6 +3,16 @@
  * <1 分钟 → 刚刚；>10 分钟 → 变灰并提示"它现在没在看串口"；从没读过 → 还没读过。
  */
 
+/* B5：分钟数换成"人话"（>=60 分钟转小时，>=48 小时转天） */
+function humanAge(minutes) {
+  const m = Number(minutes) || 0;
+  if (m < 1) return '刚刚';
+  if (m < 60) return m + ' 分钟前';
+  const hours = Math.floor(m / 60);
+  if (hours < 48) return hours + ' 小时前';
+  return Math.floor(hours / 24) + ' 天前';
+}
+
 export function initNotesRead(deps) {
   const { $, post, pushEvent, errLine } = deps;
 
@@ -41,14 +51,14 @@ export function initNotesRead(deps) {
     if (minutes >= 0 && minutes < 2) {
       mark = '●'; text = 'AI 在看'; cls = 'live';
     } else if (minutes >= 0 && minutes < 10) {
-      mark = '◐'; text = 'AI ' + minutes + ' 分钟前看过'; cls = 'warm';
+      mark = '◐'; text = 'AI ' + humanAge(minutes) + '看过'; cls = 'warm';
     } else if (minutes >= 10) {
-      mark = '○'; text = 'AI ' + minutes + ' 分钟前看过'; cls = 'stale';
+      mark = '○'; text = 'AI ' + humanAge(minutes) + '看过'; cls = 'stale';
     }
     box.textContent = mark + ' ' + text;
     box.className = 'notes-read-hint ' + cls;
     box.title = stamp
-      ? '我上次读你的留言：' + (minutes < 1 ? '刚刚' : minutes + ' 分钟前')
+      ? '我上次读你的留言：' + humanAge(minutes)
       : '我还没读过你的留言';
     box.hidden = false;
   }

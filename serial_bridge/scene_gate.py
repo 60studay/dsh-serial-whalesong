@@ -88,6 +88,20 @@ def _migrate(runtime_root):
     _save(runtime_root, data)
 
 
+
+def _scene_exists(runtime_root, name):
+    """这个场景在 protocols/ 或 _dev/protocols/ 下真的存在吗（B4：清幽灵 enabled）。"""
+    try:
+        root = os.path.dirname(os.path.dirname(os.path.abspath(str(runtime_root))))
+        for base in ("protocols", os.path.join("_dev", "protocols")):
+            if os.path.isfile(os.path.join(root, base, name, "config.json")):
+                return True
+            if os.path.isdir(os.path.join(root, base, name)):
+                return True
+    except Exception:
+        return True          # 判断不了就当存在（宁可不删）
+    return False
+
 def enabled(runtime_root):
     _migrate(runtime_root)
     data = _load(runtime_root)
@@ -98,6 +112,12 @@ def enabled(runtime_root):
         data["enabled"] = cleaned
         _save(runtime_root, data)
     names = cleaned
+    # B4：目录已经不存在的"幽灵场景"清掉（并回写，别每次刷新又冒出来）
+    alive = [name for name in names if _scene_exists(runtime_root, name)]
+    if alive != names:
+        data["enabled"] = alive
+        _save(runtime_root, data)
+        names = alive
     if DEFAULT_SCENE not in names:
         names.insert(0, DEFAULT_SCENE)     # 兜底场景永远在
     return names

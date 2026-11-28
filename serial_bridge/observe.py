@@ -114,9 +114,10 @@ def render_line(data):
         ratio = data["ratio"]
         # B3：不再写"197→491 字符（249%）"这种看着像膨胀的百分比
         if ratio < 1:
-            parts.append("原始 %d 字节 / 视图 %d 字符（压到 %.0f%%）" % (before, after, ratio * 100))
+            parts.append("原始 %d 字节（中文占多，视图 %d 字符，压到 %.0f%%）"
+                         % (before, after, ratio * 100))
         else:
-            parts.append("原始 %d 字节 / 视图 %d 字符" % (before, after))
+            parts.append("原始 %d 字节（中文占多，视图 %d 字符）" % (before, after))
     omitted = data.get("omitted") or {}
     if omitted:
         parts.append("省略 " + "、".join("%s×%s" % (k, v) for k, v in omitted.items()))

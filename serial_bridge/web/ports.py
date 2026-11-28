@@ -150,7 +150,7 @@ class PortMixin(object):
                     same_port_hint = "%s 被「%s」按 USB 位置指向 —— 插哪块就用哪个场景。" % (
                         dev, "、".join(names))
                 else:
-                    same_port_hint = "%s 同时被「%s」指向，通常选一个就够" % (
+                    same_port_hint = "%s 被配置里的「%s」同时指向（只是配置，不代表都在）" % (
                         dev, "、".join(names))
         except Exception:
             same_port_hint = ""

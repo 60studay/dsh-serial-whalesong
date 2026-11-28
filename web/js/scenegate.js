@@ -296,6 +296,7 @@ export function initSceneGate(deps) {
     }).catch(function () { /* 拿不到就留空 */ });
 
     // N21 + N24：先乐观改 UI，再 check 目标口是否被占；被占给三选一
+    window.__sbSwitchScene = function (name, mode) { return doSwitch(name, mode); };
     const doSwitch = function (name, mode) {
       const node = $('sceneName');
       const before = { text: node ? node.textContent : '', title: document.title };

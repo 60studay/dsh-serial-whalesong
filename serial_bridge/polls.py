@@ -208,6 +208,8 @@ def start(paths, cfg, device, scene=""):
                 info = {}
                 rows = sample_once(cfg, device, poll, detail=info)
                 _tx_ms = (time.time() - _tx_start) * 1000.0
+                if event.is_set():      # B19：切换已被要求停 -> 这一拍结果直接丢掉
+                    break
                 if not rows:
                     # N16 ①：任何一次采样失败都算"这次没拿到"（判据要求失败后 no_match=true）
                     _no_match = True
@@ -309,7 +311,7 @@ def start(paths, cfg, device, scene=""):
             "line": "补采中（%d 条，间隔 %dms）" % (len(polls), polls[0]["every_ms"])}
 
 
-def stop(paths=None, wait_s=2.5):
+def stop(paths=None, wait_s=5.0):
     event = _loop.get("stop")
     thread = _loop.get("thread")
     events = list(_loop.get("events") or [])
