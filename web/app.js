@@ -52,7 +52,6 @@ var pendingBox = null;   // 16:45 B1: 待回答问题那一行   // 16:45 B2: �
 
   var lastStatus = { control: null, port: null, owner: null, alerts: 0, running: null };
 
-  // 回显区行渲染（1.61 搬进 js/console-view.js）：徽章/时间/粘包规则都在那里
   var consoleView = createConsoleView({
     consoleEl: consoleEl,
     nowText: nowText,
@@ -60,7 +59,6 @@ var pendingBox = null;   // 16:45 B1: 待回答问题那一行   // 16:45 B2: �
   });
   var append = consoleView.append, appendNote = consoleView.appendNote, appendTx = consoleView.appendTx;
 
-  // 帧渲染（1.58/1.59/1.61）：去重记忆、历史载入都在 js/frames.js
   var statusLoaded = false;   // N6：首屏没拿到 /status 之前不画默认值
 
 var frames = createFrameView({
@@ -129,10 +127,8 @@ var frames = createFrameView({
       pushEvent('', '刚才那个页面实例已退出，记录已清理');
     }
     $('sceneName').textContent = '· ' + (data.scene || '');
-    // 传输类型由后端给（transport），以后加 TCP / AI 通道时这里自动跟着变
     var tp = data.transport || {};
     var kindLabel = { serial: '串口', tcp: 'TCP', file: 'AI 通道' }[tp.type] || (tp.type || '串口');
-    // 1.79：解析不出来时，页头**不许**装作"连着某个口"
     if (data.port_unresolved) {
       var cand = (data.resolve_candidates || []).join(' / ');
       var kind2 = (data.resolve_error || {}).kind || '';
@@ -148,8 +144,6 @@ var frames = createFrameView({
     $('modePill').textContent = data.mode === 'watch' ? '监视模式（占口）' : '轻模式（不占口）';
     document.querySelector('input[name=wmode][value=' + (data.mode || 'light') + ']').checked = true;
 
-    // 1.18：手动选的串口会活过重启，所以必须让它看得见、也必须能一键撤销。
-    // 两块同型号板子（都是 CH340）时，用户最容易"不知道现在到底在用哪个"。
     var lock = $('portLock');
     if (lock) {
       var lockedCom = data.override_com || '';
@@ -170,8 +164,6 @@ var frames = createFrameView({
       }
     }
 
-    // 定时节奏：数字全部来自 /status，前端**不自己算**（否则和真实发送会对不上）。
-    // 用户上次就是"凭感觉觉得不对"却拿不出数字，这条就是为了让他能自己判。
     var statsEl = $('autoStats');
     if (statsEl) {
       var sent = Number(data.sent_count) || 0;
@@ -187,8 +179,6 @@ var frames = createFrameView({
     }
 
     // 谁占着这个口。
-    // 轻模式下后端**不探测**（打开 CH340 会拉 DTR/RTS，可能给板子来一次复位），
-    // 只显示"状态未知"；想知道真答案就点这个胶囊，走 /port/probe 主动试一次。
     var owner = data.port_owner || {};
     refreshWaitButton(data.port_owner);
     var oe = $('portOwner');
@@ -196,8 +186,6 @@ var frames = createFrameView({
     var shown = owner;
     if (probeResult && (Date.now() - probeResult.at) < 8000) shown = probeResult;
     oe.dataset.owner = shown.owner || 'unknown';
-    // 1.68：被别的程序占着时，把"从何时起 / 多久了"直接写在胶囊上 ——
-    // 只显示"被其他程序占用"看不出是刚发生还是已经挂了一小时。
     var label = OWNER_LABEL[shown.owner] || '—';
     if (shown.owner === 'other') {
       var sinceTxt = shown.since ? new Date(shown.since * 1000) : null;
@@ -209,7 +197,6 @@ var frames = createFrameView({
     }
     oe.textContent = label;
 
-    // 1.69：占用 → 释放，两行都进状态轨道（带时长；这期间插件 0 条记录就提示可能被绕过）
     var prevOwner = lastStatus.owner;
     if (shown.owner === 'other' && prevOwner !== 'other') {
       pushEvent('bad', (shown.device || '串口') + ' 被其他程序占用'
@@ -244,14 +231,11 @@ var frames = createFrameView({
     var el = $('controlstate');
     el.dataset.state = st;
     el.textContent = STATE_LABEL[st] || st;
-    // 开关语义：AI 托管 = 开（checked），人类接管/暂停 = 关
     if (el.setAttribute) el.setAttribute('aria-checked', st === 'ai' ? 'true' : 'false');
     // 控制权真变了才弹一下（第一次渲染不算）
     if (lastStatus.control !== null && lastStatus.control !== st) pulse(el);
     // 按钮规则：
     //   目标状态 ≠ 当前 → 可用（合法迁移）
-    //   目标状态 = 当前 → 也可用，点了给出"已经在你手中"的反馈
-    //   其余方向非法 → 禁用并说明原因（不能出现"点了没反应"）
     if ($('btnAi')) $('btnAi').disabled     = false;
     if ($('btnPause')) $('btnPause').disabled = st !== 'ai';
     if ($('btnResume')) $('btnResume').disabled = st !== 'paused';
@@ -267,11 +251,9 @@ var frames = createFrameView({
       paused: '已暂停：谁都不发，点[继续AI]或[人类接管]恢复'
     };
     var ch = $('controlhint');
-    // 用户 11-13 定：人类接管 = **暂停**（AI 停在这一步，不会自己重试）
     if (ch && st === 'human') ch.setAttribute('data-tip',
       '暂停中：AI 已停在这一步，不会重试。点「交给AI」后从下一步继续。');
     if (ch) {
-      // 1.23：解释改成角标，文字写进 data-tip（气泡内容）和 aria-label（读屏）
       var tipText = CONTROL_HINT[st] || '';
       ch.setAttribute('data-tip', tipText);
       ch.setAttribute('aria-label', tipText);
@@ -279,9 +261,6 @@ var frames = createFrameView({
 
     var w = data.watch || {};
     // ⚠️ 用户正在编辑表单时**不许用轮询的值覆盖他**。
-    // /status 每 700ms 拉一次，以前这里无条件写回，等于"根本改不了"：
-    // 删掉一位数字，0.7 秒后它自己跳回来（用户实测报的 bug）。
-    // 只跳过**表单控件**；规则列表、告警、状态胶囊这些只读展示照常刷新，
     // 否则用户改完规则看不到变化。
     var ae = document.activeElement;
     var editingForm = ae && /^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName);
@@ -306,12 +285,9 @@ var frames = createFrameView({
     }
 
     // 告警条：只显示"用户还没关掉"的记录。
-    // alerts.jsonl 是历史累积文件，只要有一条就永久显示是不对的（Bug：关不掉）。
-    // 关闭时把当前时间记进 localStorage，之后 ts 更旧的都不弹；文件本身不删。
     var rawAlerts = data.alerts || [];
     lastAlertsRaw = rawAlerts;
     var alerts = filterAlerts(rawAlerts);
-    // 12:10：渲染搬进 js/alertbar.js（同类合并 / 静默 10 秒 / 连续命中的提示）
     paintAlertBar(alerts, $);
 
     /* ── 把状态变化写进时间轨道（不混进串口数据区）── */
@@ -329,7 +305,6 @@ var frames = createFrameView({
     var alertCount = alerts.length;
     if (alertCount) {
       var latest = alerts[alertCount - 1] || {};
-      // blame 是人话（"AI 尝试发送「V」被拒（控制权在 human）"），rule 只作兜底
       var label = '告警：' + (latest.blame || latest.rule || '?') +
         ((latest.count || 1) > 1 ? '（×' + latest.count + '）' : '');
       var akey = alertKey(latest);
