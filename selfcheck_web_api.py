@@ -98,6 +98,16 @@ def main():
               "SB_WEB_API_PORT=8896" % api_port)
         return 0
 
+    # B27：用独立 runtime 目录，别和运行中的页面抢同一份 state 锁
+    import tempfile
+    import shutil
+    _old_runtime = os.environ.get("SERIAL_BRIDGE_RUNTIME_DIR")
+    _tmp_runtime = tempfile.mkdtemp(prefix="sb-webapi-")
+    os.environ["SERIAL_BRIDGE_RUNTIME_DIR"] = _tmp_runtime
+    paths = dict(paths)
+    paths["runtime_root"] = _tmp_runtime
+    os.makedirs(os.path.join(_tmp_runtime, "state"), exist_ok=True)
+
     server = WebServer(paths, scene_name, port=api_port, mode="light")
     # 绕过单实例守卫 / 不碰实例文件 —— 我们要和真实实例共存，只是发 HTTP 请求
     server._existing_instance = lambda: ""
@@ -136,6 +146,15 @@ def main():
             restore(base, original_control, original_watch)
         except Exception as exc:
             check("还原测试前状态", False, "%s: %s" % (type(exc).__name__, exc))
+        # B27：清掉临时 runtime，并还原环境变量
+        try:
+            if _old_runtime:
+                os.environ["SERIAL_BRIDGE_RUNTIME_DIR"] = _old_runtime
+            else:
+                os.environ.pop("SERIAL_BRIDGE_RUNTIME_DIR", None)
+            shutil.rmtree(_tmp_runtime, ignore_errors=True)
+        except Exception as exc:
+            check("清理临时 runtime", False, "%s: %s" % (type(exc).__name__, exc))
         # 最后关掉临时实例
         try:
             http_post(base, "/shutdown", {}, timeout=3)
