@@ -350,6 +350,8 @@ export function initSceneGate(deps) {
         }
         if (data.control_note) pushEvent('', data.control_note);
         if (data.readonly) pushEvent('warn', '只读观察：不会占用串口');
+        // B22：切完重拉一次 /scene-gate —— 否则"切回「Y」"还指着切换前的目标
+        setTimeout(function () { load(); }, 300);
       });
     };
 
@@ -385,6 +387,9 @@ export function initSceneGate(deps) {
     select.addEventListener('change', function () {
       const name = select.value;
       if (!name) return;
+      const node = $('sceneName');
+      const current = node ? String(node.textContent || '').replace(/^·\s*/, '') : '';
+      if (name === current) return;      // B22：切到自己不发请求
       doSwitch(name, '');
     });
   }
