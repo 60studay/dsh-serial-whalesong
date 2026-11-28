@@ -437,16 +437,17 @@ def boot(paths, scene_name, device="", cfg=None):
     except Exception:
         return {"active": False}
     cfg = dict(cfg if cfg is not None else (scene.cfg or {}))
-    resolved = str(cfg.get("com") or "")
-    try:
-        from .ports import resolve_port
-        resolved = str(resolve_port(cfg).get("device") or "")
-    except Exception:
-        resolved = str(cfg.get("com") or "")
-    if device and resolved and device != resolved:
-        _log(paths, "端口不一致：缓存 %s / 场景解析 %s -> 用场景的" % (device, resolved))
-    elif device and not resolved:
+    if device:
+        # B15：调用方传了 device（通常是身份解析结果）就以它为准 ——
+        # 以前这里又拿磁盘 config 的 com 覆盖回去，等于把 S5 白做了
         resolved = device
+        cfg["com"] = device
+    else:
+        try:
+            from .ports import resolve_port
+            resolved = str(resolve_port(cfg).get("device") or "")
+        except Exception:
+            resolved = str(cfg.get("com") or "")
     # N17：同一个口已经有别的页面在跑 -> 不起补采（两个页面抢口会出乱码）
     try:
         from . import page_registry

@@ -187,6 +187,8 @@ def _free_usb_port(device, runtime_root):
         busy = set()
         try:
             for item in registry.PortRegistry(runtime_root).snapshot().values():
+                if not isinstance(item, dict):
+                    continue      # B16：快照里混了字符串/list
                 busy.add(str(item.get("device") or "").upper())
         except Exception as exc:  swallow("diag.py:196", exc)
         for item in scan_ports():
