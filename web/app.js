@@ -113,6 +113,14 @@ var frames = createFrameView({
 
   /* 12:50：出错不拖垮整页 —— 具体包装在 web/js/renderguard.js */
   function renderStatus(data) {
+  // B26：先把最新状态挂上 —— 后面 refillPortControls / refreshPorts 都读 lastState，
+  if (data) lastState = data;
+  // B28：切场景后清掉上一场景的告警摘要，别把别人的'堵转保护'挂在当前场景上
+  if (data && lastStatus.scene && data.scene !== lastStatus.scene) {
+    lastAlertsRaw = []; lastAlertLineKey = ''; lastAlertLineNode = null;
+    try { hideAlertBar($); } catch (error) { /* 首屏之前没有条 */ }
+  }
+  if (data && data.scene) lastStatus.scene = data.scene;
     return renderGuard(data, renderStatusBody, {
       pushEvent: pushEvent, $: $, STATE_LABEL: STATE_LABEL,
       paintNotes: notesRead ? notesRead.paint : null,
@@ -260,7 +268,6 @@ var frames = createFrameView({
     }
 
     var w = data.watch || {};
-    // ⚠️ 用户正在编辑表单时**不许用轮询的值覆盖他**。
     // 否则用户改完规则看不到变化。
     var ae = document.activeElement;
     var editingForm = ae && /^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName);
@@ -308,7 +315,6 @@ var frames = createFrameView({
       var label = '告警：' + (latest.blame || latest.rule || '?') +
         ((latest.count || 1) > 1 ? '（×' + latest.count + '）' : '');
       var akey = alertKey(latest);
-      // 12:10：同一规则 10 秒内**只占一行**，计数增长时就地改成 ×N（不再逐条刷）
       if (akey === lastAlertLineKey && lastAlertLineNode) {
         lastAlertLineNode.textContent = label;
       } else if (alertCount > (lastStatus.alerts || 0)) {
@@ -330,7 +336,6 @@ var frames = createFrameView({
     controlUntil = (typeof data.control_until === 'number') ? data.control_until : null;  // 1.44
     controlBy = data.control_changed_by || data.control_by || '';   // 14:15④ 旧名兼容
     if (countdown) countdown.paint();
-    // 1.61：实例/页面过期就提醒一次（改完 HTML/JS 不重启实例也能知道）
     (function () {
       if (staleHintShown) return;
       var stamp = data.static_stamp || {};
@@ -345,10 +350,7 @@ var frames = createFrameView({
     curPort = data.port || '';
     setProbePorts(data.probe_ports);      // 1.27：探测表由后端给，前端不再写死
 
-    // 解析不出串口、但机器上插着好几个 → **问人**，不要自己猜（用户 22:5x 定的方向）。
-    // 只在"需要选择"这件事发生变化时说一次，不然每 700ms 刷一条。
     if (data.needs_port_choice && !lastChoicePrompt) {
-      // 1.79/1.83：提示里只列**这个场景匹配到的**口，别把 6 个蓝牙虚拟口也倒出来
     var choiceList = (data.resolve_candidates && data.resolve_candidates.length)
       ? data.resolve_candidates : (data.port_choices || []);
     lastChoicePrompt = choiceList.join('、');
@@ -377,7 +379,6 @@ var frames = createFrameView({
    */
   function setPageTitle(scene, port) {
     var parts = ['鲸歌'];
-    // N21：优先用调用方给的（就是本次 /status 的 data），没有再退回 lastState
     var shownPort = port || curPort;
     var shownScene = scene || (lastState && lastState.scene) || '';
     if (shownPort) parts.push(shownPort);
@@ -400,7 +401,6 @@ function renewWhileComposing() {
 }
 
 /* ── 轮询 ─────────────────────────────────────────────── */
-  // 页面刚做过一次"选口 / 回到自动识别"：下一次重建下拉框要用这个值。
   // 于是下拉框会把刚选好的项又改回去（用户看到"点了又跳回旧口"）。
   var preferredPort = null;
 

@@ -120,6 +120,15 @@ def switch(server, name, mode="", actor="page"):
             "identity_note": identity_note,
                 "device": device, "polls_active": False, "readonly": True,
                 "holders": holders}
+    # B26：切场景要清掉"运行期手动改过的口/波特率"，否则 /status 还是旧值，
+    # 侧栏波特率下拉就停在旧场景那档（横幅却按新场景显示，两个数字打架）
+    try:
+        server.override_com = ""
+        server.override_baud = 0
+        server.override_baud_forced = False
+    except Exception as exc:
+        swallow("scene_switch.py:clear-override", exc)
+
     server.readonly = False
     started = True
     transitioning = True
