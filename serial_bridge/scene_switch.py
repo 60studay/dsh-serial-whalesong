@@ -79,6 +79,12 @@ def switch(server, name, mode="", actor="page"):
 
     server.scene = new_scene
     server.scene_name = new_scene.name
+    # B22：state 必须跟着换绑到新场景，否则 scene_prev 写进旧场景文件
+    try:
+        from .state import SharedState
+        server.state = SharedState(server.paths["runtime_root"], new_scene.name)
+    except Exception as exc:
+        swallow("scene_switch.py:rebind-state", exc)
     # N25：留下"从哪来、谁切的"，供状态轨和"切回"
     try:
         import time as _time
