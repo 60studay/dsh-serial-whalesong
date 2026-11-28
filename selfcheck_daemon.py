@@ -44,6 +44,16 @@ def port_free(device):
 
 
 def main():
+    # B29：页面正占着口时，管家自检没法独占验证 —— 交 ENV，不算红
+    try:
+        from serial_bridge import busy
+        from serial_bridge.cli import _paths
+        busy_flag, pid = busy.busy_by_other(_paths())
+        if busy_flag:
+            print("SKIP: 插件另一个活进程（pid %d）正占着串口，管家独占用例跳过" % pid)
+            return 0
+    except Exception:
+        pass
     from serial_bridge.cli import _paths
     from serial_bridge.daemon import Daemon
     from serial_bridge.ports import resolve_port
