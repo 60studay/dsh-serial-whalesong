@@ -675,13 +675,29 @@ class SharedState(object):
                 row["streak"] = info["count"]
         return rows[-max(1, int(limit)):] if rows else []
 
-    def read_alerts(self, limit=20):
+    def read_alerts(self, limit=20, scene=None):
+        """最近告警。给 scene 就只回这个场景的（B28：alerts.jsonl 是全局文件）。"""
         try:
             with open(self.alerts_path, encoding="utf-8") as handle:
                 lines = handle.readlines()
         except OSError:
             return []
         out = []
+        if scene:
+            keep = []
+            want = str(scene)
+            for line in lines[-4000:]:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    row = json.loads(line)
+                except ValueError:
+                    continue
+                owner = str(row.get("scene") or "")
+                if owner == want or not owner:
+                    keep.append(row)
+            return keep[-max(1, int(limit)):]
         for line in lines[-max(1, int(limit)):]:
             line = line.strip()
             if not line:

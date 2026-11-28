@@ -63,7 +63,7 @@ def last_alert(paths, scene):
     """最近一条规则告警（没有就空）。"""
     try:
         from .state import SharedState
-        rows = SharedState(paths["runtime_root"], scene).read_alerts(1)
+        rows = SharedState(paths["runtime_root"], scene).read_alerts(1, scene=scene)
         if not rows:
             return {}
         row = rows[-1]
