@@ -50,32 +50,12 @@ def switch(server, name, mode="", actor="page"):
                 "device": target_device, "holders": holders, "readonly": readonly}
 
     try:
-        polls_mod.stop(server.paths)
-    except Exception as exc:  swallow("scene_switch.py:53", exc)
-    try:
         if getattr(server, "loop", None) is not None:
             server.loop.watch_mode = False
             server.loop.stop()
     except Exception as exc:  swallow("scene_switch.py:59", exc)
 
-    # B1：切场景也要做身份解析（和命令行 send 走同一套 S5 逻辑）
     identity_note = ""
-    try:
-        import time as _time
-        _time.sleep(0.3)     # B17：等旧句柄真的释放（stop 之后立刻探往往打不开）
-        from . import identity_resolve
-        _info = identity_resolve.resolve(server.paths, new_scene)
-        if not _info.get("device"):
-            _time.sleep(0.4)  # 再给一次机会（驱动释放有延迟）
-            _info = identity_resolve.resolve(server.paths, new_scene)
-        if _info.get("device") and _info.get("source") in ("identity", "ident-cache"):
-            new_scene.cfg["com"] = _info["device"]
-            new_scene.cfg["baud"] = int(_info.get("baud") or new_scene.cfg.get("baud") or 115200)
-            new_scene.cfg["_port_source"] = _info["source"]
-            identity_note = _info.get("note") or ""
-        elif _info.get("note"):
-            identity_note = _info["note"]
-    except Exception as exc:  swallow("scene_switch.py:48", exc)
 
     server.scene = new_scene
     server.scene_name = new_scene.name
@@ -136,20 +116,45 @@ def switch(server, name, mode="", actor="page"):
                               scene=server.scene_name, device=device, readonly=True)
         return {"ok": True, "old_scene": old_name, "scene": server.scene_name,
             "switch_by": str(actor or "page"),
+            "transitioning": transitioning,
             "identity_note": identity_note,
                 "device": device, "polls_active": False, "readonly": True,
                 "holders": holders}
     server.readonly = False
+    started = True
+    transitioning = True
+
+    def _rebuild_polls():
+        """后台：停旧补采 -> 身份解析 -> 起新补采（慢的全在这）。"""
+        try:
+            polls_mod.stop(server.paths, wait_s=6.0)
+        except Exception as exc:  swallow("scene_switch.py:bg-stop", exc)
+        try:
+            import time as _time
+            _time.sleep(0.3)      # B17：等句柄释放再探活
+            from . import identity_resolve
+            _info = identity_resolve.resolve(server.paths, server.scene)
+            if _info.get("device") and _info.get("source") in ("identity", "ident-cache"):
+                server.scene.cfg["com"] = _info["device"]
+                server.scene.cfg["baud"] = int(_info.get("baud")
+                                               or server.scene.cfg.get("baud") or 115200)
+                polls_mod._log(server.paths, "切场景后身份解析：%s"
+                               % (_info.get("note") or _info.get("device")))
+        except Exception as exc:  swallow("scene_switch.py:bg-ident", exc)
+        try:
+            result = polls_mod.boot(server.paths, server.scene_name,
+                                    device=str(server.scene.cfg.get("com") or ""),
+                                    cfg=dict(server.scene.cfg or {}))
+            polls_mod._log(server.paths, "切场景后补采：%s（active=%s，pid=%d）"
+                           % (result.get("line") or "-", bool(result.get("active")),
+                              __import__("os").getpid()))
+        except Exception as exc:  swallow("scene_switch.py:bg-boot", exc)
+
     try:
-        result = polls_mod.boot(server.paths, server.scene_name, device=device,
-                                cfg=dict(new_scene.cfg))
-        started = bool(result.get("active"))
-        polls_mod._log(server.paths, "切场景后补采：%s（active=%s，pid=%d）"
-                       % (result.get("line") or "-", started, __import__("os").getpid()))
-        polls_mod.write_state(server.paths, stopped_at=None, active=started,
-                              scene=server.scene_name, device=device)
-    except Exception:
-        started = False
+        import threading
+        threading.Thread(target=_rebuild_polls, name="scene-switch-polls", daemon=True).start()
+    except Exception as exc:
+        swallow("scene_switch.py:bg-thread", exc)
     # N22：人类在页面切场景 -> 顺带收回控制权（默认开，设置里可关）
     control_note = ""
     try:
@@ -167,6 +172,7 @@ def switch(server, name, mode="", actor="page"):
 
     return {"ok": True, "old_scene": old_name, "scene": server.scene_name,
             "switch_by": str(actor or "page"),
+            "transitioning": transitioning,
             "identity_note": identity_note,
             "device": device, "polls_active": started,
             "control_note": control_note}
