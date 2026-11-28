@@ -186,7 +186,7 @@ def _free_usb_port(device, runtime_root):
         from . import registry
         busy = set()
         try:
-            for item in registry.PortRegistry(runtime_root).snapshot().values():
+            for item in registry.PortRegistry({"runtime_root": runtime_root}).snapshot().values():
                 if not isinstance(item, dict):
                     continue      # B16：快照里混了字符串/list
                 busy.add(str(item.get("device") or "").upper())

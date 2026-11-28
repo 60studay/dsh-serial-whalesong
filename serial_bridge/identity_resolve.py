@@ -72,8 +72,9 @@ def _probe(device, baud, command, expect=None, budget_s=None):
     transport = SerialTransport({"baud": int(baud), "newline": "\r\n"}, device, int(baud))
     try:
         transport.open()
-    except Exception:
-        return "", ""
+    except Exception as exc:
+        # B17：打不开要说清楚是"口被占/被自己占着"，不要伪装成"设备没回"
+        return "", "open-failed: %s" % (str(exc)[:80] or type(exc).__name__)
     try:
         transport.write((str(command) + "\r\n").encode("utf-8"))
         buf = ""
@@ -159,6 +160,13 @@ def resolve(paths, scene):
                 return {"device": device, "baud": baud, "source": "identity",
                         "note": note, "tried": tried}
 
+    _all_open_failed = bool(tried) and all(
+        str(item.get("noise_head") or "").startswith("open-failed") for item in tried)
+    if _all_open_failed:
+        return {"device": "", "baud": scene_baud, "source": "config",
+                "note": "串口正被本页面占用，未做探活（按配置用 %s @ %s）"
+                        % ((getattr(scene, "cfg", {}) or {}).get("com") or "未写", scene_baud),
+                "tried": tried}
     return {"device": "", "baud": scene_baud, "source": "config",
             "note": "没认出来，按配置走", "tried": tried}
 

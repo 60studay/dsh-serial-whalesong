@@ -67,8 +67,13 @@ def switch(server, name, mode="", actor="page"):
     # B1：切场景也要做身份解析（和命令行 send 走同一套 S5 逻辑）
     identity_note = ""
     try:
+        import time as _time
+        _time.sleep(0.3)     # B17：等旧句柄真的释放（stop 之后立刻探往往打不开）
         from . import identity_resolve
         _info = identity_resolve.resolve(server.paths, new_scene)
+        if not _info.get("device"):
+            _time.sleep(0.4)  # 再给一次机会（驱动释放有延迟）
+            _info = identity_resolve.resolve(server.paths, new_scene)
         if _info.get("device") and _info.get("source") in ("identity", "ident-cache"):
             new_scene.cfg["com"] = _info["device"]
             new_scene.cfg["baud"] = int(_info.get("baud") or new_scene.cfg.get("baud") or 115200)
@@ -133,8 +138,8 @@ def switch(server, name, mode="", actor="page"):
         result = polls_mod.boot(server.paths, server.scene_name, device=device,
                                 cfg=dict(new_scene.cfg))
         started = bool(result.get("active"))
-        polls_mod._log(server.paths, "切场景后补采：%s（active=%s）"
-                       % (result.get("line") or "-", started))
+        polls_mod._log(server.paths, "切场景后补采：%s（active=%s，pid=%d）"
+                       % (result.get("line") or "-", started, __import__("os").getpid()))
         polls_mod.write_state(server.paths, stopped_at=None, active=started,
                               scene=server.scene_name, device=device)
     except Exception:
