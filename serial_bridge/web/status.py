@@ -19,6 +19,42 @@ from ..transport import describe_transport as transport_describe
 from .. import io as serial_io
 
 
+_OBS = {"value": None, "at": 0.0, "key": None, "busy": False}
+_OBS_TTL_S = 5.0
+
+
+def _observe_revalidate(paths, scene, channel, key):
+    """后台线程里重算 observe（单飞由调用方保证）。"""
+    try:
+        value = _observe(paths, scene, channel)
+        _OBS.update(value=value, at=time.time(), key=key)
+    except Exception as exc:  swallow("status.py:_obs-bg", exc)
+    finally:
+        _OBS["busy"] = False
+
+
+def observe_for_status(paths, scene, channel):
+    """stale-while-revalidate：宁可给旧值，也不让 HTTP 等 5 秒。"""
+    key = (scene, channel)
+    now = time.time()
+    fresh = (_OBS["value"] is not None and _OBS["key"] == key
+             and (now - _OBS["at"]) < _OBS_TTL_S)
+    if fresh:
+        return _OBS["value"], False
+    if not _OBS["busy"]:
+        _OBS["busy"] = True
+        try:
+            import threading
+            threading.Thread(target=_observe_revalidate,
+                             args=(paths, scene, channel, key),
+                             name="observe-refresh", daemon=True).start()
+        except Exception as exc:
+            swallow("status.py:_obs-start", exc)
+            _OBS["busy"] = False
+    value = _OBS["value"] if _OBS["key"] == key else None
+    return value, True
+
+
 def _observe(paths, scene, channel):
     """观测面板的数据（第 3 件）：一行说清"压缩生效没/省了多少/哪里出过错"。"""
     try:
@@ -29,6 +65,19 @@ def _observe(paths, scene, channel):
         return data
     except Exception:
         return {}
+
+
+_SNAP = {"value": None, "at": 0.0, "key": None, "busy": False}
+_SNAP_TTL_S = 1.2
+
+
+def _snapshot_bg(server):
+    try:
+        value = server._status_build()
+        _SNAP.update(value=value, at=time.time(), key=id(server))
+    except Exception as exc:  swallow("status.py:_snap-bg", exc)
+    finally:
+        _SNAP["busy"] = False
 
 
 def _capture_status(paths, channel):
@@ -158,6 +207,26 @@ class StatusMixin(object):
 
 
     def status(self):
+        """对外：永远快返回（旧值 + 后台刷新），不跟补采线程抢。"""
+        now = time.time()
+        key = id(self)
+        cached = _SNAP["value"] if _SNAP["key"] == key else None
+        if cached is not None and (now - _SNAP["at"]) < _SNAP_TTL_S:
+            return cached
+        if not _SNAP["busy"]:
+            _SNAP["busy"] = True
+            try:
+                import threading
+                threading.Thread(target=_snapshot_bg, args=(self,),
+                                 name="status-refresh", daemon=True).start()
+            except Exception as exc:
+                swallow("status.py:_snap-start", exc)
+                _SNAP["busy"] = False
+        if cached is not None:
+            return cached
+        return self._status_build()
+
+    def _status_build(self):
         import time as _time
         _marks = {}
         _t_all = _time.time()
@@ -251,13 +320,8 @@ class StatusMixin(object):
             # 第 3 件（观测面板）：模式/带宽/解析率/省略项/最近告警 一行
             _t_obs = _time.time()
             # observe 是最慢的一段（实测 0.8~1.3s）：5 秒内复用上次结果
-            _obs_key = (self.scene.name, resolved["device"])
-            _obs_cache = getattr(self, "_observe_cache", None)
-            if _obs_cache and _obs_cache[0] == _obs_key and (_time.time() - _obs_cache[1]) < 5.0:
-                data["observe"] = _obs_cache[2]
-            else:
-                data["observe"] = _observe(self.paths, self.scene.name, resolved["device"])
-                self._observe_cache = (_obs_key, _time.time(), data["observe"])
+            data["observe"], data["observe_stale"] = observe_for_status(
+                self.paths, self.scene.name, resolved["device"])
             _lap("observe", _t_obs)
             # 这个口是"我选的"还是"config匹配出来的"——页面上要能看出来（1.18）
             data["port_source"] = "override" if self.override_com else "auto"
