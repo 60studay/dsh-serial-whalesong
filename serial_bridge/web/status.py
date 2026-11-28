@@ -67,17 +67,6 @@ def _observe(paths, scene, channel):
         return {}
 
 
-_SNAP = {"value": None, "at": 0.0, "key": None, "busy": False}
-_SNAP_TTL_S = 1.2
-
-
-def _snapshot_bg(server):
-    try:
-        value = server._status_build()
-        _SNAP.update(value=value, at=time.time(), key=id(server))
-    except Exception as exc:  swallow("status.py:_snap-bg", exc)
-    finally:
-        _SNAP["busy"] = False
 
 
 def _capture_status(paths, channel):
@@ -207,26 +196,6 @@ class StatusMixin(object):
 
 
     def status(self):
-        """对外：永远快返回（旧值 + 后台刷新），不跟补采线程抢。"""
-        now = time.time()
-        key = id(self)
-        cached = _SNAP["value"] if _SNAP["key"] == key else None
-        if cached is not None and (now - _SNAP["at"]) < _SNAP_TTL_S:
-            return cached
-        if not _SNAP["busy"]:
-            _SNAP["busy"] = True
-            try:
-                import threading
-                threading.Thread(target=_snapshot_bg, args=(self,),
-                                 name="status-refresh", daemon=True).start()
-            except Exception as exc:
-                swallow("status.py:_snap-start", exc)
-                _SNAP["busy"] = False
-        if cached is not None:
-            return cached
-        return self._status_build()
-
-    def _status_build(self):
         import time as _time
         _marks = {}
         _t_all = _time.time()
