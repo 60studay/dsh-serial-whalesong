@@ -106,13 +106,19 @@ export function initSceneGate(deps) {
       go.title = '切到这个场景（停当前监听/补采，按它重开）';
       go.addEventListener('click', function (event) {
         event.stopPropagation();
-        const select = $('sceneSwitch');
-        if (select) {
-          select.value = item.name;
-          select.dispatchEvent(new Event('change'));
-        } else {
-          post('/scene-switch', { scene: item.name }).then(function () { load(); });
+        // B18：直接调 doSwitch（下拉那条 dispatchEvent 打空时什么都不发生）
+        if (typeof window.__sbSwitchScene === 'function') {
+          window.__sbSwitchScene(item.name, '');
+          return;
         }
+        post('/scene-switch', { scene: item.name }).then(function (data) {
+          if (!data || !data.ok) {
+            pushEvent('bad', '切换失败：' + errLine(data && data.error));
+            return;
+          }
+          pushEvent('', '已切到场景「' + item.name + '」');
+          load();
+        });
       });
 
       const more = document.createElement('button');
