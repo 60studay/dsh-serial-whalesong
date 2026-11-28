@@ -69,6 +69,20 @@ def _observe(paths, scene, channel):
 
 
 
+_CAP_CACHE = {"key": None, "at": 0.0, "value": None}
+
+
+def capture_status_cached(paths, channel):
+    """capture 状态 2 秒内复用（它每次要读文件尾部，实测 70~160ms）。"""
+    key = (str(paths.get("runtime_root") or ""), str(channel or ""))
+    now = time.time()
+    if _CAP_CACHE["key"] == key and (now - _CAP_CACHE["at"]) < 2.0:
+        return _CAP_CACHE["value"]
+    value = _capture_status(paths, channel)
+    _CAP_CACHE.update(key=key, at=now, value=value)
+    return value
+
+
 def _capture_status(paths, channel):
     """capture 一行状态：开没开、谁在写、今天写了多少（给 /status 和页面用）。"""
     try:
@@ -199,6 +213,13 @@ class StatusMixin(object):
         import time as _time
         _marks = {}
         _t_all = _time.time()
+        def _timed(lap, name, func, *args, **kwargs):
+            started = _time.time()
+            try:
+                return func(*args, **kwargs)
+            finally:
+                lap(name, started)
+
         def _lap(name, since):
             _marks[name] = round((_time.time() - since) * 1000.0, 1)
             return _time.time()
@@ -208,8 +229,12 @@ class StatusMixin(object):
             self.state.expire_human_command()
         except Exception as exc:
             swallow("status.py:170", exc)
+        _t_state = _time.time()
         current = self.state.read()
+        _lap("state_read", _t_state)
+        _t_watch = _time.time()
         watch_cfg = self.effective_watch()
+        _lap("watch_cfg", _t_watch)
         autosend_alive = self._autosend_thread is not None and self._autosend_thread.is_alive()
         data = {
             "ok": True,
@@ -217,9 +242,9 @@ class StatusMixin(object):
             "mode": self.mode,
             "control": current.get("state"),
             # 11:50 第 8 件：AI 上次读留言的时间（工作区级，不按场景分）
-            "notes_last_read_at": _notes_last_read_at(self.paths),
+            "notes_last_read_at": _timed(_lap, "notes", _notes_last_read_at, self.paths),
             # 任务 1（对面 23:50 ③）：capture 状态要能一眼看见 —— 谁在写、今天写了多少
-            "capture": _capture_status(self.paths, self.scene.name),
+            "capture": _capture_status(self.paths, self.scene.name),   # 下面会用 device 覆盖
             "control_since": current.get("since"),
             "watch": watch_cfg,
             "bauds": BAUD_CHOICES,
@@ -241,14 +266,14 @@ class StatusMixin(object):
             # 14:15 ④：字段只留一个名字，control_by 是 changed_by 的旧别名，已删
         "control_changed_by": current.get("changed_by") or "",
             # 18:55：带 streak 的版本（前端"连续 20 次命中"提示要用）
-            "alerts": self.state.read_alerts_with_streak(5),
+            "alerts": _timed(_lap, "alerts", self.state.read_alerts_with_streak, 5),
             "port": current.get("port") or "",
         # 16:45 B2：接了的端口（含别名与"最近归哪个场景"），页面一行 chip 用它
-        "ports_detected": _ports_detected(self.paths),
+        "ports_detected": _timed(_lap, "ports_detected", _ports_detected, self.paths),
         # 16:45 B1：有没有在等人回答"用哪个口"（页面据此显示倒计时/❓）
-        "pending_question": _pending_question(self.paths),
+        "pending_question": _timed(_lap, "pending_question", _pending_question, self.paths),
         # 16:55：用户按下的「等待」——AI 什么都不做，等到期或来新指令
-        "user_wait": _user_wait(self.paths),
+        "user_wait": _timed(_lap, "user_wait", _user_wait, self.paths),
             # 15:20 ⑥：波特率以**实际用的那个**为准（transport.baud），否则页面会显示
             # "COM10 @ 115200" 而实际按 38400 在发，用户以为波特率错了
             "baud": int((self.effective_cfg() or {}).get("baud")
@@ -284,7 +309,7 @@ class StatusMixin(object):
             data["port"] = resolved["device"]
             # capture 按**通道=串口**记（不是场景名）：这里已有解析后的 device，覆盖前面那份
             _t_cap = _time.time()
-            data["capture"] = _capture_status(self.paths, resolved["device"])
+            data["capture"] = capture_status_cached(self.paths, resolved["device"])
             _lap("capture_status", _t_cap)
             # 第 3 件（观测面板）：模式/带宽/解析率/省略项/最近告警 一行
             _t_obs = _time.time()
