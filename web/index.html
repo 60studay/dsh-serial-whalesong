@@ -24,7 +24,7 @@
         var box = document.getElementById('bootError');
         if (!box) return;
         box.hidden = false;
-        box.textContent = '页面启动失败：' + (event.message || event.error || '未知错误')
+        box.textContent = '页面脚本出错：' + (event.message || event.error || '未知错误')
           + (event.filename ? ' @ ' + event.filename.split('/').pop() : '')
           + (event.lineno ? ':' + event.lineno : '');
       } catch (_) {}

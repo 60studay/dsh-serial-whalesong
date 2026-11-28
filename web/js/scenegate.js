@@ -51,6 +51,7 @@ export function initSceneGate(deps) {
     btn.type = 'button';
     btn.textContent = '切回「' + prev + '」';
     btn.addEventListener('click', function () {
+      if (typeof window.__sbSwitchScene === 'function') { window.__sbSwitchScene(prev, ''); return; }
       const select = $('sceneSwitch');
       if (select) { select.value = prev; select.dispatchEvent(new Event('change')); }
     });
@@ -270,6 +271,8 @@ export function initSceneGate(deps) {
   panel.addEventListener('click', function (event) { event.stopPropagation(); });
 
   load();
+  // B23：把刷新入口挂到 window —— 切场景那边（initSceneSwitch）作用域里没有 load
+  window.__sbReloadSceneGate = load;
   return { load, state: function () { return state; } };
 }
 
@@ -351,7 +354,9 @@ export function initSceneGate(deps) {
         if (data.control_note) pushEvent('', data.control_note);
         if (data.readonly) pushEvent('warn', '只读观察：不会占用串口');
         // B22：切完重拉一次 /scene-gate —— 否则"切回「Y」"还指着切换前的目标
-        setTimeout(function () { load(); }, 300);
+        setTimeout(function () {
+          if (typeof window.__sbReloadSceneGate === 'function') window.__sbReloadSceneGate();
+        }, 300);
       });
     };
 
