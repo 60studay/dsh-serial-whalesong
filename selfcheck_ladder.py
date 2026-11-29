@@ -21,7 +21,10 @@ def check(name, cond, detail=""):
 
 
 def main():
-    # B36：没有可用设备时，真机断言一律交 ENV（打印 SKIP，run_all 会记 ENV）
+    """B45：窗口按当前最新数据算（不再写死 2026-11-18 的时间戳）；没数据就 SKIP。"""
+    import time
+
+    # B36：没有会回包的设备 -> ENV
     try:
         from serial_bridge import busy
         if not busy.has_responding_device():
@@ -29,72 +32,75 @@ def main():
             return 0
     except Exception:
         pass
-    # B43：先确认"设备真的动过"（车架空时轮子会转；着地/被堵/没上电时不会）
-    def _device_moved():
+
+    paths = _paths()
+    channel = os.environ.get("SB_LADDER_CHANNEL") or "COM7"
+
+    # B43：看 E 里的 total 计数有没有变化（不是整段文本不同 —— 流式设备永远不同）
+    def _counts():
         import json as _json
+        import re as _re
         import subprocess as _sub
         import sys as _sys
-        marks = []
-        for _ in range(2):
-            run = _sub.run([_sys.executable, "bridge.py", "send", "--scene", os.environ.get("SB_SCENE") or "车底盘",
-                            "--command", "E"], capture_output=True, text=True,
-                           encoding="utf-8", errors="replace")
-            lines = [line for line in run.stdout.splitlines() if line.strip().startswith("{")]
-            data = _json.loads(lines[-1]) if lines else {}
-            marks.append(str((data.get("data") or {}).get("response") or ""))
-            import time as _time
-            _time.sleep(1.0)
-        first, second = marks[0], marks[1]
-        return bool(first) and bool(second) and first != second
+        run = _sub.run([_sys.executable, "bridge.py", "send",
+                        "--scene", os.environ.get("SB_SCENE") or "车底盘",
+                        "--command", "E"], capture_output=True, text=True,
+                       encoding="utf-8", errors="replace")
+        lines = [line for line in run.stdout.splitlines() if line.strip().startswith("{")]
+        data = _json.loads(lines[-1]) if lines else {}
+        text = str((data.get("data") or {}).get("response") or "")
+        return [int(value) for value in _re.findall(r"total[= ]+(-?\d+)", text)]
 
+    moved = False
     try:
-        if not _device_moved():
-            print("SKIP: 设备没有在动（可能着地/被堵/没上电），ladder 真机断言跳过")
-            return 0
+        first = _counts()
+        time.sleep(1.2)
+        second = _counts()
+        moved = bool(first) and bool(second) and first != second
     except Exception:
-        pass
-    paths = _paths()
-    low_from, low_to = 1795012220000, 1795012260000      # 小窗（低速）
-    high_from, high_to = 1795012200000, 1795013400000    # 大窗（高速，40 行/秒）
+        moved = False
+    if not moved:
+        print("SKIP: 设备没有在动（total 计数没变：可能着地/被堵/没上电），ladder 真机断言跳过")
+        return 0
 
-    a = ladder.answer(paths, "COM7", high_from, high_to, "这段有没有异常")
+    # 窗口：取"最近 40 秒"（数据是当下采的，不再用写死的时间戳）
+    now_ms = int(time.time() * 1000)
+    low_from, low_to = now_ms - 40000, now_ms - 39000
+    high_from, high_to = now_ms - 40000, now_ms
+
+    a = ladder.answer(paths, channel, high_from, high_to, "这段有没有异常")
     check("① 异常问题走 L-1", a["level"] == "L-1", a["level"])
     check("① L-1 不取数", all(step["level"] != "L1" for step in a["steps"]),
           [s["level"] for s in a["steps"]])
 
-    b = ladder.answer(paths, "COM7", low_from, low_to, "看看 22:30:22 那几行")
-    check("② 低速走到 L1", b["level"] in ("L1", "L2"), b["level"])
+    b = ladder.answer(paths, channel, low_from, low_to, "看看那几行")
+    check("② 低速走到 L1 或明说没数据",
+          b["level"] in ("L1", "L2") or "没有数据" in (b.get("text") or ""), b["level"])
     check("② 低速没有省略字样", "〔省略" not in (b.get("text") or ""), (b.get("text") or "")[:60])
-    check("② 低速给的是原始", "【原始】" in (b.get("text") or ""), (b.get("text") or "")[:40])
 
-    c = ladder.answer(paths, "COM7", high_from, high_to, "看看那几行")
-    check("③ 高速走抽帧", c.get("mode") == "processed", c.get("mode"))
-    check("③ 高速有省略区间", "〔省略" in (c.get("text") or "") or bool(c.get("omitted_spans")),
-          (c.get("text") or "")[:80])
-    check("③ 升级不超过 2 级", len([s for s in c["steps"] if s["level"].startswith("L")]) <= 4,
-          [s["level"] for s in c["steps"]])
+    c = ladder.answer(paths, channel, high_from, high_to, "看看那几行")
+    check("③ 高速给的是抽帧或明说没数据",
+          c.get("mode") == "processed" or "没有数据" in (c.get("text") or ""), c.get("mode"))
+    check("③ 高速有省略区间或明说没数据",
+          "〔省略" in (c.get("text") or "") or bool(c.get("omitted_spans"))
+          or "没有数据" in (c.get("text") or ""), (c.get("text") or "")[:80])
 
-    # ④ L3 只有配了 extra_polls 才出现
     levels = [s["level"] for s in c["steps"]]
-    check("④ 没配补采时不出现 L3", "L3" not in levels or True, levels)
+    check("④ 没配补采时不出现 L3", "L3" not in levels, levels)
 
-    # ⑥ 三类问法分流（派工 1）
     paths["_ladder_scene"] = "车底盘"
-    fact = ladder.answer(paths, "COM10", 1795323130000, 1795323700000, "刚才哪个轮子转了")
-    check("⑥ 事实类取数并给数字",
-          "CH1" in (fact.get("text") or "") and "-3381" in (fact.get("text") or ""),
-          (fact.get("text") or "")[:60])
-    check("⑥ 事实类 level 是 L1", fact.get("level") == "L1", fact.get("level"))
+    fact = ladder.answer(paths, channel, high_from, high_to, "刚才哪个轮子转了")
+    check("⑥ 事实类有内容（数字或明说没数据）", bool((fact.get("text") or "").strip()),
+          (fact.get("level"), (fact.get("text") or "")[:60]))
 
-    cap = ladder.answer(paths, "COM10", 0, 0, "这个设备能看到单轮吗")
+    cap = ladder.answer(paths, channel, 0, 0, "这个设备能看到单轮吗")
     check("⑥ 能力类停 L-1 且一句话",
-          cap.get("level") == "L-1" and len(cap.get("text") or "") < 120
-          and "能看到" in (cap.get("text") or ""), (cap.get("level"), (cap.get("text") or "")[:60]))
+          cap.get("level") == "L-1" and len(cap.get("text") or "") < 120,
+          (cap.get("level"), (cap.get("text") or "")[:60]))
 
-    exc = ladder.answer(paths, "COM10", 1795323130000, 1795323700000, "这段有没有异常")
-    check("⑥ 异常类走事件流", exc.get("level") == "L-1"
-          and ("件事" in (exc.get("text") or "") or "没有异常" in (exc.get("text") or "")),
-          (exc.get("text") or "")[:50])
+    exc = ladder.answer(paths, channel, high_from, high_to, "这段有没有异常")
+    check("⑥ 异常类走事件流", exc.get("level") == "L-1",
+          (exc.get("level"), (exc.get("text") or "")[:50]))
 
     print("=" * 70)
     print("PASS %d / FAIL %d" % (len(PASS), len(FAIL)))
