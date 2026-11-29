@@ -35,3 +35,49 @@ def busy_by_other(paths):
     except Exception:
         pass
     return False, 0
+
+
+def has_real_device():
+    """有没有真 USB 串口设备（B36：没设备时自检该判 ENV，不是 FAIL）。"""
+    try:
+        from .ports import scan_ports, real_ports
+        return bool(real_ports(scan_ports()))
+    except Exception:
+        return False
+
+
+def has_responding_device(timeout_ms=400):
+    """有没有**会回包**的设备（B36：口在但板子断电时，自检该判 ENV）。"""
+    try:
+        from .ports import scan_ports, real_ports
+        devices = [row["device"] for row in real_ports(scan_ports())]
+    except Exception:
+        return False
+    if not devices:
+        return False
+    try:
+        from .transport import SerialTransport
+        import time as _time
+        for device in devices[:2]:
+            for baud in (115200, 9600):
+                transport = SerialTransport({"baud": baud, "newline": "\r\n"}, device, baud)
+                try:
+                    transport.open()
+                except Exception:
+                    continue
+                try:
+                    transport.write(b"?\r\n")
+                    deadline = _time.time() + timeout_ms / 1000.0
+                    while _time.time() < deadline:
+                        chunk = transport.read(64)
+                        if chunk:
+                            return True
+                        _time.sleep(0.02)
+                finally:
+                    try:
+                        transport.close()
+                    except Exception:
+                        pass
+    except Exception:
+        pass
+    return False

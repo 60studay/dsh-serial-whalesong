@@ -36,10 +36,11 @@ def main(argv):
                              text=True, encoding="utf-8", errors="replace")
         output = (run.stdout or "") + (run.stderr or "")
         elapsed = time.time() - began
-        if run.returncode == 0:
+        skipped = any(line.strip().startswith("SKIP:") for line in output.splitlines())
+        if skipped or (run.returncode != 0 and any(mark in output for mark in ENV_MARKS)):
+            state = "ENV"          # B36：显式 SKIP 也算 ENV（退出码 0 也一样）
+        elif run.returncode == 0:
             state = "PASS"
-        elif any(mark in output for mark in ENV_MARKS):
-            state = "ENV"
         else:
             state = "FAIL"
         results.append((state, name, elapsed, output))

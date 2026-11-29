@@ -21,6 +21,14 @@ def check(name, cond, detail=""):
 
 
 def main():
+    # B36：没有可用设备时，真机断言一律交 ENV（打印 SKIP，run_all 会记 ENV）
+    try:
+        from serial_bridge import busy
+        if not busy.has_responding_device():
+            print("SKIP: 没有会回包的设备（真机断言跳过）")
+            return 0
+    except Exception:
+        pass
     paths = _paths()
     low_from, low_to = 1795012220000, 1795012260000      # 小窗（低速）
     high_from, high_to = 1795012200000, 1795013400000    # 大窗（高速，40 行/秒）
