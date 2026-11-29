@@ -220,9 +220,20 @@ def start(paths, cfg, device, scene=""):
                         _mark.write(str(os.getpid()))
                 except OSError:
                     _sampling = ""
+                _hb = None
+                try:
+                    if _fd is not None and hasattr(_sr, "_Heartbeat"):
+                        _hb = _sr._Heartbeat(paths, interval=1.0)   # B30：长单拍期间刷 ts
+                except Exception:
+                    _hb = None
                 try:
                     rows = sample_once(cfg, device, poll, detail=info)
                 finally:
+                    if _hb is not None:
+                        try:
+                            _hb.close()
+                        except Exception:
+                            pass
                     if _sampling:
                         try:
                             os.unlink(_sampling)

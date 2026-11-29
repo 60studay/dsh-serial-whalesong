@@ -10,7 +10,7 @@ import json
 import os
 import time
 
-STALE_S = 3.0
+STALE_S = 10.0
 
 
 def _path(paths):
@@ -81,3 +81,34 @@ def held(paths, wait_s=2.0):
     finally:
         if got:
             release(paths, fd)
+
+
+def touch(paths):
+    """刷新 ts（长单拍期间由心跳线程调用，避免被别人当僵尸锁抢走）。"""
+    path = _path(paths)
+    try:
+        with io.open(path, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(json.dumps({"pid": os.getpid(), "ts": time.time()}))
+        return True
+    except OSError:
+        return False
+
+
+class _Heartbeat(object):
+    """持有锁期间每 interval 秒刷一次 ts。"""
+
+    def __init__(self, paths, interval=1.0):
+        import threading
+        self.paths = paths
+        self.stop = threading.Event()
+        self.thread = threading.Thread(target=self._run, name="read-lock-hb", daemon=True)
+        self.interval = float(interval)
+        self.thread.start()
+
+    def _run(self):
+        while not self.stop.wait(self.interval):
+            if not touch(self.paths):
+                return
+
+    def close(self):
+        self.stop.set()

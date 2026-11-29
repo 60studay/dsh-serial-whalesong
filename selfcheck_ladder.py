@@ -29,6 +29,30 @@ def main():
             return 0
     except Exception:
         pass
+    # B43：先确认"设备真的动过"（车架空时轮子会转；着地/被堵/没上电时不会）
+    def _device_moved():
+        import json as _json
+        import subprocess as _sub
+        import sys as _sys
+        marks = []
+        for _ in range(2):
+            run = _sub.run([_sys.executable, "bridge.py", "send", "--scene", os.environ.get("SB_SCENE") or "车底盘",
+                            "--command", "E"], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace")
+            lines = [line for line in run.stdout.splitlines() if line.strip().startswith("{")]
+            data = _json.loads(lines[-1]) if lines else {}
+            marks.append(str((data.get("data") or {}).get("response") or ""))
+            import time as _time
+            _time.sleep(1.0)
+        first, second = marks[0], marks[1]
+        return bool(first) and bool(second) and first != second
+
+    try:
+        if not _device_moved():
+            print("SKIP: 设备没有在动（可能着地/被堵/没上电），ladder 真机断言跳过")
+            return 0
+    except Exception:
+        pass
     paths = _paths()
     low_from, low_to = 1795012220000, 1795012260000      # 小窗（低速）
     high_from, high_to = 1795012200000, 1795013400000    # 大窗（高速，40 行/秒）

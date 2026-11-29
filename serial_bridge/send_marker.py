@@ -32,7 +32,18 @@ def busy(cfg):
         marker = None
     paths = {"runtime_root": str((cfg or {}).get("runtime_root") or ".")}
     holder = _read_held(paths, wait_s=2.0)
-    holder.__enter__()
+    got = holder.__enter__()
+    if got is False:
+        # B30：没抢到读锁就不许发（以前"宁可发"= 没有互斥，会导致 ERR ARG）
+        holder.__exit__(None, None, None)
+        if marker:
+            try:
+                os.unlink(marker)
+            except OSError:
+                pass
+        from .errors import BridgeError
+        raise BridgeError("port_busy", "串口正被本插件的补采占用，这次没发出去。",
+                          hint=["等 1~2 秒重试；或先关掉页面（webctl --action close）再发"])
     try:
         yield
     finally:
