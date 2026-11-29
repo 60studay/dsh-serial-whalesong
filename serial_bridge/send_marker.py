@@ -8,6 +8,8 @@ import contextlib
 import io
 import os
 
+from .swallow import swallow
+
 
 def _path(cfg):
     root = str((cfg or {}).get("runtime_root") or ".")
@@ -24,6 +26,16 @@ def busy(cfg):
             handle.write(str(os.getpid()))
     except OSError:
         marker = None
+    # B30：等补采把"正在读"的那一拍做完再发，否则手动命令的回包会被补采读走
+    try:
+        import time as _time
+        idle = os.path.join(str((cfg or {}).get("runtime_root") or "."),
+                            "state", "polls-sampling")
+        deadline = _time.time() + 2.2
+        while os.path.isfile(idle) and _time.time() < deadline:
+            _time.sleep(0.02)
+    except Exception as exc:
+        swallow("send_marker.py:idle-wait", exc)
     try:
         yield
     finally:

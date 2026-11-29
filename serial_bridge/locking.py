@@ -287,6 +287,41 @@ def _audit(path, device, old, reason):
         pass
 
 
+
+def cleanup_heartbeat_temp(directory):
+    """B31：清掉属于已死 pid 的 .hb* 临时文件（活进程的留着）。"""
+    import glob
+    removed = 0
+    try:
+        for name in glob.glob(os.path.join(str(directory or "."), "*.hb*")):
+            suffix = name.rsplit(".hb", 1)[-1]
+            pid = int(suffix) if suffix.isdigit() else 0
+            if pid and pid != os.getpid() and _alive(pid):
+                continue
+            try:
+                os.unlink(name)
+                removed += 1
+            except OSError:
+                continue
+    except OSError:
+        pass
+    return removed
+
+
+def _alive(pid):
+    try:
+        import ctypes
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.OpenProcess(0x1000, False, int(pid))
+        if not handle:
+            return False
+        code = ctypes.c_ulong()
+        kernel32.GetExitCodeProcess(handle, ctypes.byref(code))
+        kernel32.CloseHandle(handle)
+        return code.value == 259
+    except Exception:
+        return True
+
 def start_heartbeat(path, token, interval_s=None):
     """R3：持有期间每 2 秒刷新 expires_at（租约靠它续命）。"""
     interval_s = HEARTBEAT_S if interval_s is None else float(interval_s)
@@ -304,9 +339,16 @@ def start_heartbeat(path, token, interval_s=None):
                 data["expires_at"] = time.time() + LEASE_S
                 data["heartbeat_at"] = round(time.time(), 3)
                 tmp = path + ".hb%d" % os.getpid()
-                with open(tmp, "w", encoding="utf-8", newline="\n") as handle:
-                    json.dump(data, handle, ensure_ascii=False)
-                os.replace(tmp, path)
+                try:
+                    with open(tmp, "w", encoding="utf-8", newline="\n") as handle:
+                        json.dump(data, handle, ensure_ascii=False)
+                    os.replace(tmp, path)
+                finally:
+                    # B31：replace 成功时 tmp 已不在；失败/被打断时别把 .hb* 留在目录里
+                    try:
+                        os.unlink(tmp)
+                    except OSError:
+                        pass
             except (OSError, ValueError):
                 return
 

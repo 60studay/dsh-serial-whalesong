@@ -568,6 +568,12 @@ def close_web(paths, scene, wait_s=10.0):
         # 端口能绑定 = 真的释放了（光看文件会早退）
         freed = _port_free(port) if port else True
         if gone and freed:
+            # B32：关掉之后把自己从 pages.json 摘掉，别留死登记影响"同口被占"判断
+            try:
+                from . import page_registry
+                page_registry.forget_pid(paths, pid)
+            except Exception as exc:
+                swallow("web_service.py:forget-page", exc)
             return {"running": False, "stopped": True, "scene": scene,
                     "released": True,
                     "note": "网页已停止，端口已释放；Windows 上串口句柄可能还要 1~2 秒"

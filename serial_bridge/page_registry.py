@@ -113,3 +113,16 @@ def own_row(paths, pid=None):
         if row.get("pid") == mine:
             return row
     return None
+
+
+def forget_pid(paths, pid):
+    """B32：按 pid 从 pages.json 里摘掉自己（关页面/退出时调）。"""
+    try:
+        pid = int(pid or 0)
+    except (TypeError, ValueError):
+        return 0
+    rows = _load(paths)
+    keep = [row for row in rows if int(row.get("pid") or 0) != pid]
+    if len(keep) != len(rows):
+        _save(paths, keep)
+    return len(rows) - len(keep)

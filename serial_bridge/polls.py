@@ -206,7 +206,22 @@ def start(paths, cfg, device, scene=""):
                     _wait_owner += 0.05
                 _tx_start = time.time()
                 info = {}
-                rows = sample_once(cfg, device, poll, detail=info)
+                _sampling = os.path.join(str(paths.get("runtime_root") or "."),
+                                         "state", "polls-sampling")
+                try:
+                    os.makedirs(os.path.dirname(_sampling), exist_ok=True)
+                    with io.open(_sampling, "w", encoding="utf-8") as _mark:
+                        _mark.write(str(os.getpid()))
+                except OSError:
+                    _sampling = ""
+                try:
+                    rows = sample_once(cfg, device, poll, detail=info)
+                finally:
+                    if _sampling:
+                        try:
+                            os.unlink(_sampling)
+                        except OSError:
+                            pass
                 _tx_ms = (time.time() - _tx_start) * 1000.0
                 if event.is_set():      # B19：切换已被要求停 -> 这一拍结果直接丢掉
                     break
