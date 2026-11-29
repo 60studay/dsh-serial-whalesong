@@ -126,19 +126,9 @@ def request_pause(runtime_root, timeout=2.0):
 
 
 def _pid_alive(pid):
-    try:
-        import os as _os
-        if _os.name == "nt":
-            import ctypes
-            handle = ctypes.windll.kernel32.OpenProcess(0x1000, False, int(pid))
-            if not handle:
-                return False
-            ctypes.windll.kernel32.CloseHandle(handle)
-            return True
-        _os.kill(int(pid), 0)
-        return True
-    except Exception:
-        return False
+    from .platform_probe import is_pid_alive
+    value = is_pid_alive(pid)
+    return bool(value) if value is not None else True   # E：None=未知，保守当作活着
 
 
 def release_pause(runtime_root):

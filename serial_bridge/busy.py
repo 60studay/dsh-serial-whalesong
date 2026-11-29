@@ -8,21 +8,9 @@ import os
 
 
 def _alive(pid):
-    pid = int(pid or 0)
-    if pid <= 0 or pid == os.getpid():
-        return False
-    try:
-        import ctypes
-        kernel32 = ctypes.windll.kernel32
-        handle = kernel32.OpenProcess(0x1000, False, pid)
-        if not handle:
-            return False
-        code = ctypes.c_ulong()
-        kernel32.GetExitCodeProcess(handle, ctypes.byref(code))
-        kernel32.CloseHandle(handle)
-        return code.value == 259      # STILL_ACTIVE
-    except Exception:
-        return False
+    from .platform_probe import is_pid_alive
+    value = is_pid_alive(pid)
+    return bool(value) if value is not None else True   # E：None=未知，保守当作活着
 
 
 def busy_by_other(paths):

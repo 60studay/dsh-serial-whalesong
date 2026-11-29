@@ -30,21 +30,27 @@ def check(name, cond, detail=""):
 def main():
     from serial_bridge.cli import BASE, default_log_root, _paths
 
-    print("\n[1] Python 侧默认值 = <插件目录>/logs")
-    expected = os.path.join(BASE, "logs")
-    check("default_log_root() 指向插件目录", default_log_root() == expected, default_log_root())
+    print("\n[1] Python 侧默认根 = 用户可写目录")
+    expected = default_log_root()
+    if os.environ.get("SERIAL_BRIDGE_LOG_DIR"):
+        print("  SKIP 环境变量 SERIAL_BRIDGE_LOG_DIR 生效中：%s" % expected)
+    else:
+        check("default_log_root() 落在 dsh-whalesong 目录",
+              os.path.basename(expected).lower() == "dsh-whalesong",
+              expected)
+        check("default_log_root() 可写", os.access(expected, os.W_OK), expected)
 
-    print("\n[2] index.js 的默认值与 Python 一致")
-    index_path = os.path.join(BASE, "index.js")
-    with open(index_path, encoding="utf-8") as handle:
+    print("\n[2] index.js 与 Python 同规则")
+    with open(os.path.join(BASE, "index.js"), encoding="utf-8") as handle:
         source = handle.read()
-    # 只认这一种写法：path.join(HERE, 'logs') / path.join(HERE, "logs")
-    match = re.search(r"DEFAULT_LOG_ROOT\s*=\s*[\s\S]{0,200}?path\.join\(HERE,\s*['\"]logs['\"]\)",
-                      source)
-    check("index.js 用 path.join(HERE, 'logs')", bool(match),
-          "没找到，可能被改成了别的目录")
-    check("两侧都叫 logs（同名）",
-          match is not None and os.path.basename(expected) == "logs")
+    check("index.js 用 userStateRoot() 决定默认根",
+          "DEFAULT_LOG_ROOT = userStateRoot()" in source,
+          "index.js 里没找到 DEFAULT_LOG_ROOT = userStateRoot()")
+    check("index.js 认 SERIAL_BRIDGE_LOG_DIR 覆盖",
+          "SERIAL_BRIDGE_LOG_DIR" in source, "index.js 里没提 SERIAL_BRIDGE_LOG_DIR")
+    check("index.js 默认目录名是 dsh-whalesong",
+          "dsh-whalesong" in source, "index.js 里没看到 dsh-whalesong")
+
 
     print("\n[3] 没有显式配置时，_paths() 回落到同一个值")
     # 两个环境变量都要摘掉：只摘 LOG_DIR 的话，跑测试时若外面设了

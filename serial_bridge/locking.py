@@ -123,21 +123,9 @@ def _try_create(path, payload):
 
 
 def _pid_alive(pid):
-    """这个 pid 还活着吗（Windows 专用，查不到就当活着 —— 宁可保守）。
-
-    为什么要这条：进程被强杀时锁文件会留下来（里面还写着那个死 pid）。
-    以前只按"文件多久没动"判存活，于是一个刚被杀的进程能把口锁住好几分钟，
-    用户看到的是"明明没人在用却说被占用"（1.91 复现时踩到）。
-    """
-    try:
-        import ctypes
-        handle = ctypes.windll.kernel32.OpenProcess(0x1000, False, int(pid))
-        if not handle:
-            return False
-        ctypes.windll.kernel32.CloseHandle(handle)
-        return True
-    except Exception:
-        return True
+    from .platform_probe import is_pid_alive
+    value = is_pid_alive(pid)
+    return bool(value) if value is not None else True   # E：None=未知，保守当作活着
 
 
 def acquire(device, runtime_root=None, timeout_s=None, stale_s=None):
@@ -309,18 +297,10 @@ def cleanup_heartbeat_temp(directory):
 
 
 def _alive(pid):
-    try:
-        import ctypes
-        kernel32 = ctypes.windll.kernel32
-        handle = kernel32.OpenProcess(0x1000, False, int(pid))
-        if not handle:
-            return False
-        code = ctypes.c_ulong()
-        kernel32.GetExitCodeProcess(handle, ctypes.byref(code))
-        kernel32.CloseHandle(handle)
-        return code.value == 259
-    except Exception:
-        return True
+    from .platform_probe import is_pid_alive
+    value = is_pid_alive(pid)
+    return bool(value) if value is not None else True   # E：None=未知，保守当作活着
+
 
 def start_heartbeat(path, token, interval_s=None):
     """R3：持有期间每 2 秒刷新 expires_at（租约靠它续命）。"""

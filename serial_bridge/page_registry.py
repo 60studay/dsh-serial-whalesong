@@ -19,19 +19,9 @@ def _path(paths):
 
 
 def _alive(pid):
-    if not pid:
-        return False
-    try:
-        import ctypes
-        handle = ctypes.windll.kernel32.OpenProcess(0x1000, False, int(pid))
-        if handle:
-            ctypes.windll.kernel32.CloseHandle(handle)
-            return True
-        error = ctypes.windll.kernel32.GetLastError()
-        # 87 = ERROR_INVALID_PARAMETER（pid 真的不存在）；5 = 拒绝访问（活着，只是不给查）
-        return error != 87
-    except Exception:
-        return True
+    from .platform_probe import is_pid_alive
+    value = is_pid_alive(pid)
+    return bool(value) if value is not None else True   # E：None=未知，保守当作活着
 
 
 def _load(paths):

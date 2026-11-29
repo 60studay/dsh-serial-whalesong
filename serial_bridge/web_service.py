@@ -55,31 +55,9 @@ def read_instance(paths, scene):
 
 
 def _pid_alive(pid):
-    """进程还在吗（Windows：OpenProcess + GetExitCodeProcess=STILL_ACTIVE）。
-
-    不能用 os.kill(pid, 0)：Windows 上 os.kill 会把 0 当 TerminateProcess —— 会杀进程。
-    """
-    try:
-        pid = int(pid)
-    except (TypeError, ValueError):
-        return False
-    if pid <= 0:
-        return False
-    try:
-        import ctypes
-        kernel32 = ctypes.windll.kernel32
-        handle = kernel32.OpenProcess(0x1000, False, pid)   # QUERY_LIMITED_INFORMATION
-        if not handle:
-            return False
-        try:
-            code = ctypes.c_ulong()
-            if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
-                return False
-            return code.value == 259                        # STILL_ACTIVE
-        finally:
-            kernel32.CloseHandle(handle)
-    except Exception:
-        return False
+    from .platform_probe import is_pid_alive
+    value = is_pid_alive(pid)
+    return bool(value) if value is not None else True   # E：None=未知，保守当作活着
 
 
 def _instance_alive(info, timeout=3.0):

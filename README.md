@@ -16,6 +16,19 @@
 > an AI agent and a human share one UART line. Windows only.
 > Keywords: `serial` · `serial port` · `COM port` · `UART` · `RS232` · `USB-serial` · `CH340` · `Modbus` · `AI agent`
 
+## 第一次用（四步）
+
+1. **装**：`npm i dsh-whalesong`（或把插件目录放进 DSH 插件路径）；支持 Windows 10+ / Python 3.8+（也可用 DSH 自带 runtime）。
+2. **自检**：`python serial_selfcheck.py` —— 五项全 PASS 就说明环境没问题（会提示没插设备，那不算失败）。
+3. **建/启用场景**：`python bridge.py scene-create --scene 我的板子 --baud 115200 --com COM7`
+   已经有的场景用 `python bridge.py scene-enable --scene 车底盘`。
+4. **发第一条命令**：`python bridge.py send --scene 我的板子 --command AT`
+   或用网页：`python bridge.py webctl --action open --scene 我的板子`。
+
+> 平台说明：**Windows 已实测**；macOS / Linux 理论支持（判活、路径分隔符、python3 查找都做了跨平台处理），但**未实测**。
+> 日志/运行期默认写到用户目录（Windows `%LOCALAPPDATA%\dsh-whalesong`，POSIX `~/.local/state/dsh-whalesong`），
+> 装在只读目录也能跑；需要挪位置就设 `SERIAL_BRIDGE_LOG_DIR`。
+
 ## 场景怎么改
 
 改场景时**不要整体重写** `config.json` / `profile.json` —— 只增删你需要的键，其它键

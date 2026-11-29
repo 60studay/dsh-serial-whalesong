@@ -56,8 +56,33 @@ export const inject = ['tools'];
 const DEFAULT_PYTHON = process.env.DSH_PYTHON || 'python';
 // 日志默认写到插件自己的目录下（跟着插件走，不碰用户家目录，也不暴露用户名）。
 // 需要换位置就设环境变量 SERIAL_BRIDGE_LOG_DIR。
-const DEFAULT_LOG_ROOT =
-  process.env.SERIAL_BRIDGE_LOG_DIR || path.join(HERE, 'logs');
+// B：装到只读目录（Program Files / npm 全局）也要能跑 —— 默认写用户可写目录，
+// 规则必须与 serial_bridge/cli_base.py 的 _user_state_root() 完全一致。
+function userStateRoot() {
+  if (process.env.SERIAL_BRIDGE_LOG_DIR) return process.env.SERIAL_BRIDGE_LOG_DIR;
+  const home = os.homedir();
+  const candidates = [];
+  if (process.platform === 'win32') {
+    candidates.push(path.join(process.env.LOCALAPPDATA || path.join(home, 'AppData', 'Local'),
+      'dsh-whalesong'));
+  } else {
+    candidates.push(path.join(process.env.XDG_STATE_HOME || path.join(home, '.local', 'state'),
+      'dsh-whalesong'));
+  }
+  candidates.push(path.join(os.tmpdir(), 'dsh-whalesong'));
+  for (const dir of candidates) {
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      const probe = path.join(dir, '.writable');
+      fs.writeFileSync(probe, '1');
+      fs.unlinkSync(probe);
+      return dir;
+    } catch (error) { /* 试下一个 */ }
+  }
+  return candidates[candidates.length - 1];
+}
+
+const DEFAULT_LOG_ROOT = userStateRoot();
 const CALL_TIMEOUT_MS = 25000;
 
 /** 结构化错误的 kind → 给模型的一句话行动建议（与 kind 一一对应，不含设备语义）。 */
@@ -74,13 +99,19 @@ export function apply(ctx, config = {}) {
   const pythonCandidates = [];
   const bundledPython = process.env.DSH_HOME
     ? path.join(process.env.DSH_HOME, 'dsh-runtimes', 'dsh-primary-runtime',
-      'dependencies', 'python', 'python.exe')
+      'dependencies', 'python', process.platform === 'win32' ? 'python.exe' : 'python3')
     : '';
   const explicitlyConfigured =
     typeof config.pythonPath === 'string' && config.pythonPath.trim() !== '';
   if (explicitlyConfigured) pythonCandidates.push({ file: configuredPython, args: [] });
   if (bundledPython) pythonCandidates.push({ file: bundledPython, args: [] });
-  pythonCandidates.push({ file: 'py', args: ['-3'] }, { file: 'python', args: [] });
+  // F：平台自适应的候选顺序（POSIX 上 python3 才是常用名，Windows 有 py 启动器）
+  if (process.platform === 'win32') {
+    pythonCandidates.push({ file: 'python3', args: [] }, { file: 'python', args: [] },
+      { file: 'py', args: ['-3'] });
+  } else {
+    pythonCandidates.push({ file: 'python3', args: [] }, { file: 'python', args: [] });
+  }
   if (!explicitlyConfigured && !bundledPython) {
     // 配置和内置都没有时才把 `python` 放最前（总得有一个能跑的）
     pythonCandidates.unshift({ file: 'python', args: [] });
@@ -143,7 +174,8 @@ export function apply(ctx, config = {}) {
     } catch { /* 第一次运行没有缓存，正常 */ }
 
     const failures = [];
-    for (const candidate of pythonCandidates) {
+    // F：选中后把"用哪个解释器 + 版本"记进日志，用户排错时一眼能看到
+  for (const candidate of pythonCandidates) {
       if (/[\\/]WindowsApps[\\/]/i.test(String(candidate.file))) {
         failures.push(`${candidate.file}: 跳过（Windows 商店别名，会弹空控制台窗口）`);
         continue;
@@ -156,6 +188,14 @@ export function apply(ctx, config = {}) {
           { env, encoding: 'utf8', timeout: 10000, windowsHide: true, maxBuffer: 1 << 20 },
         );
         state.python = { ...candidate, version: String(stdout).trim() };
+        try {
+          const logger = (ctx && ctx.logger) || console;
+          const ver = String(stdout).trim();
+          if (logger && typeof logger.info === 'function') {
+            logger.info('[whalesong] python = ' + candidate.file + ' '
+              + (candidate.args || []).join(' ') + ' (' + ver + ')');
+          }
+        } catch { /* 日志失败不影响启动 */ }
         try {
           await fsp.mkdir(runtimeRoot, { recursive: true });
           await fsp.writeFile(cachePath,

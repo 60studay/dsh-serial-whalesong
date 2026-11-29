@@ -3,11 +3,15 @@
 
 polls 已经在看 state/send.busy；listener 看 listen.pause。
 这里统一：transact 期间写 send.busy + 请求 listener 让口，结束后都撤掉。
+
+A（2026-11-29）：读方向改用**单一互斥** state/serial-read.lock ——
+补采每拍也在抢同一把，谁抢到谁读，别再用两个标记互相等。
 """
 import contextlib
 import io
 import os
 
+from .serial_read import held as _read_held
 from .swallow import swallow
 
 
@@ -26,19 +30,16 @@ def busy(cfg):
             handle.write(str(os.getpid()))
     except OSError:
         marker = None
-    # B30：等补采把"正在读"的那一拍做完再发，否则手动命令的回包会被补采读走
-    try:
-        import time as _time
-        idle = os.path.join(str((cfg or {}).get("runtime_root") or "."),
-                            "state", "polls-sampling")
-        deadline = _time.time() + 2.2
-        while os.path.isfile(idle) and _time.time() < deadline:
-            _time.sleep(0.02)
-    except Exception as exc:
-        swallow("send_marker.py:idle-wait", exc)
+    paths = {"runtime_root": str((cfg or {}).get("runtime_root") or ".")}
+    holder = _read_held(paths, wait_s=2.0)
+    holder.__enter__()
     try:
         yield
     finally:
+        try:
+            holder.__exit__(None, None, None)
+        except Exception as exc:
+            swallow("send_marker.py:release-read", exc)
         if marker:
             try:
                 os.unlink(marker)

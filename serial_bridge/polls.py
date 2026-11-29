@@ -206,6 +206,12 @@ def start(paths, cfg, device, scene=""):
                     _wait_owner += 0.05
                 _tx_start = time.time()
                 info = {}
+                # A：单一互斥 —— 抢不到读锁就跳过这一拍（手动发送优先）
+                from . import serial_read as _sr
+                _fd = _sr.try_acquire(paths)
+                if _fd is None:
+                    time.sleep(max(0.02, poll["every_ms"] / 1000.0))
+                    continue
                 _sampling = os.path.join(str(paths.get("runtime_root") or "."),
                                          "state", "polls-sampling")
                 try:
@@ -222,6 +228,7 @@ def start(paths, cfg, device, scene=""):
                             os.unlink(_sampling)
                         except OSError:
                             pass
+                    _sr.release(paths, _fd)
                 _tx_ms = (time.time() - _tx_start) * 1000.0
                 if event.is_set():      # B19：切换已被要求停 -> 这一拍结果直接丢掉
                     break

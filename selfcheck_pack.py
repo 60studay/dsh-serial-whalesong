@@ -63,6 +63,11 @@ def selected_files():
 def main():
     files = selected_files()
     check("① 选中的文件数 > 20", len(files) > 20, len(files))
+    check("①b 包里带 serial_selfcheck.py（用户装完能自证）",
+          "serial_selfcheck.py" in files, files[:5])
+    for need in ("vendor/", "web/", "tools/", "locale/"):
+        check("①c 包里含 %s" % need,
+              any(name.startswith(need) for name in files), need)
 
     bad_dirs = [rel for rel in files
                 if any(rel.startswith(prefix) for prefix in FORBIDDEN_DIRS)

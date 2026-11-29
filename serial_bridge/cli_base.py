@@ -20,6 +20,7 @@
 """
 
 import json
+import io
 import os
 import sys
 
@@ -36,17 +37,45 @@ try:
 except Exception as exc:  swallow("cli_base.py:35", exc)
 
 
+def _user_state_root():
+    """用户可写的默认根（与 index.js 的 DEFAULT_LOG_ROOT 同一规则）。
+
+    B（2026-11-29）：装在 Program Files / npm 全局（只读）时写不进插件目录，
+    页面直接起不来。改成用户状态目录，环境变量仍然优先。
+    """
+    env = os.environ.get("SERIAL_BRIDGE_LOG_DIR")
+    if env:
+        return env
+    home = os.path.expanduser("~")
+    candidates = []
+    if os.name == "nt":
+        appdata = os.environ.get("LOCALAPPDATA") or os.path.join(home, "AppData", "Local")
+        candidates.append(os.path.join(appdata, "dsh-whalesong"))
+    else:
+        xdg = os.environ.get("XDG_STATE_HOME") or os.path.join(home, ".local", "state")
+        candidates.append(os.path.join(xdg, "dsh-whalesong"))
+    import tempfile
+    candidates.append(os.path.join(tempfile.gettempdir(), "dsh-whalesong"))
+    for path in candidates:
+        try:
+            os.makedirs(path, exist_ok=True)
+            probe = os.path.join(path, ".writable")
+            with io.open(probe, "w", encoding="utf-8") as handle:
+                handle.write("1")
+            os.unlink(probe)
+            return path
+        except OSError:
+            continue
+    return candidates[-1]
+
+
 def default_log_root():
     """默认日志/状态目录。
 
     **必须和 index.js 的 DEFAULT_LOG_ROOT 是同一个值**，否则会出现
     "两份 state、控制权不同步"（Bug 3：网页点了[交给AI]，工具却还报 human）。
-
-    当前约定：跟着插件走，`<插件目录>/logs`。
-    index.js 那边是 `path.join(HERE, 'logs')`，这里对应 `BASE/logs`。
-    改一边必须同时改另一边。
     """
-    return os.path.join(BASE, "logs")
+    return _user_state_root()
 
 
 def _paths():
@@ -70,13 +99,16 @@ def _paths():
     _roots = []
     env_roots = os.environ.get("SERIAL_BRIDGE_PROTOCOL_ROOTS", "")
     if env_roots.strip():
-        _roots = [r for r in env_roots.split(";") if r.strip()]
+        # G：POSIX 的 pathsep 是 ":"，但用户可能仍写 ";"（Windows 习惯），两种都认
+        _roots = []
+        for _chunk in env_roots.split(os.pathsep):
+            _roots.extend(part for part in _chunk.split(";") if part.strip())
     else:
         _roots = [_primary_root]
         _dev = os.path.join(BASE, "_dev", "protocols")
         if os.path.isdir(_dev):
             _roots.append(_dev)      # 本地开发用的私有场景；打包已排除，别人机器上没有
-    protocol_root = ";".join(_roots)
+    protocol_root = os.pathsep.join(_roots)
     log_root = (os.environ.get("SERIAL_BRIDGE_LOG_DIR")
                 or common.get("log_root")
                 or default_log_root())

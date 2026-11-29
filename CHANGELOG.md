@@ -35,6 +35,12 @@
 - S2 描述瘦身：29 条总字符 6649 → 4004，单条 ≤200（`880e469`）
 - contract 数量断言改成动态（core 存在性 + node 实测注册数），正反双向验过（`79b933c`）
 
+### 平台支持
+
+- **Windows 10+ 已实测**（本版全部验收都在 Windows 上做）
+- macOS / Linux：理论支持（判活走 platform_probe、路径用 os.pathsep、解释器会找 python3），**未实测**
+- 日志/运行期默认在用户目录（Windows `%LOCALAPPDATA%\dsh-whalesong`，POSIX `~/.local/state/dsh-whalesong`），可用 `SERIAL_BRIDGE_LOG_DIR` 覆盖
+
 ### 已知未验（等硬件）
 - V1 值守复验、V2 两块 JDY-41 互测、V3 车底盘端到端回归、V4 hex 二进制帧真机
 - 这些收完再改版本号 / 打 tag
