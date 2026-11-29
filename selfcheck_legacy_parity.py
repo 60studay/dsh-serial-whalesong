@@ -90,8 +90,8 @@ def main():
     paths = {"runtime_root": root}
     try:
         # ① 默认就是 legacy（不该被别的自检残留污染）
-        check("默认模式 = legacy", pipeline.get_mode(paths) == "legacy",
-              pipeline.get_mode(paths))
+        check("默认模式 = processed（B40：默认给用户处理后视图）",
+              pipeline.get_mode(paths) == "processed", pipeline.get_mode(paths))
 
         # ② 三种模式都能写、能读回
         for mode in pipeline.MODES:

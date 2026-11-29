@@ -22,6 +22,7 @@ def main():
     paths = {"runtime_root": root, "protocol_root": os.path.join(root, "protocols"),
              "protocol_roots": [os.path.join(root, "protocols")]}
     try:
+        # B41：用临时 runtime，别改用户全局偏好（paths 已经是临时根，只需写偏好）
         uiprefs.write_prefs(paths, {"pipeline_mode": "processed"})
         folder = os.path.join(paths["protocol_root"], "幂等场")
         os.makedirs(folder, exist_ok=True)

@@ -23,7 +23,7 @@ MODES = ("legacy", "processed")   # 2026-11-17 19:45：shadow 取消运行时模
 # 有人还去切 shadow 时，必须明确告诉他"改用离线对拍"，别静默忽略
 SHADOW_GONE = ("shadow 已取消（改成离线对拍）：用 python bench/replay.py --channel COM7 回放，"
                "线上只保留 legacy（回退开关）与 processed（正常模式）")
-DEFAULT_MODE = "legacy"
+DEFAULT_MODE = "processed"
 KEY = "pipeline_mode"
 
 
@@ -87,7 +87,7 @@ def decorate(payload, paths, scene=""):
     要看当前模式走 `bridge.py pipeline --action get`。
     """
     mode = get_mode(paths, scene)
-    if mode == DEFAULT_MODE:
+    if mode == "legacy":       # B40：只有显式 legacy 才原样返回（默认已改成 processed）
         return payload
 
     # 21:10（对面实证：processed 被套了两遍）—— decorate 必须**幂等**。
@@ -282,16 +282,18 @@ def _to_processed(payload, paths, scene):
                                       scene).cfg or {})
                 pattern = str(cfg.get("ack_pattern") or pattern)
         except Exception as exc:  swallow("pipeline.py:283", exc)
-        need = [line.strip() for line in str(text).splitlines()
+        # B42：从**原始回包**里挑确认句（text 可能已经带了【原始】前缀，行首就不再是 OK）
+        _ack_source = str(locals().get("raw") or text)
+        need = [line.strip() for line in _ack_source.splitlines()
                 if _re.match(pattern, line.strip())]
         shown = str(view.get("text") or "")
-        if need and shown and "〔响应〕" not in shown:
+        if need and "〔响应〕" not in shown:      # B42：视图为空（只有 OK 行）时也要给尾巴
             tail = "〔响应〕" + "；".join(need[:3])
             room = max(120, 3000 - len(tail) - 1)     # 先给尾巴留位
             if len(shown) > room:
                 cut = shown[:room].rfind("\n")
                 shown = shown[:cut] if cut > 0 else shown[:room]
-            view["text"] = (shown + "\n" + tail)[:3000]
+            view["text"] = ((shown + "\n" + tail) if shown else tail)[:3000]
     except Exception as exc:  swallow("pipeline.py:295", exc)
     if str(fields_view.get("parse")) == "failed":
         try:
@@ -401,7 +403,7 @@ def preview(text, paths, scene="", budget=600):
     """
     if not text:
         return ""
-    if get_mode(paths, scene) == DEFAULT_MODE:
+    if get_mode(paths, scene) == "legacy":      # B40：同上的口径统一
         return ""
     try:
         from . import fieldview, profile as profile_mod

@@ -26,11 +26,44 @@ def _scripts():
                   if name.startswith("selfcheck_") and name.endswith(".py"))
 
 
+def _write_hygiene_baseline():
+    """B41：run_all 前把全局偏好存一份，供 selfcheck_state_hygiene 事后比对。"""
+    try:
+        import json
+        import tempfile
+        from serial_bridge import cli_base
+        paths = cli_base._paths()
+        root = paths["runtime_root"]
+        state_dir = os.path.join(root, "state")
+        os.makedirs(state_dir, exist_ok=True)
+        baseline = {}
+        prefs_path = os.path.join(state_dir, "uiprefs.json")
+        if os.path.isfile(prefs_path):
+            with open(prefs_path, encoding="utf-8-sig") as handle:
+                baseline["uiprefs"] = json.load(handle)
+        gate_path = os.path.join(state_dir, "scene-gate.json")
+        if os.path.isfile(gate_path):
+            with open(gate_path, encoding="utf-8-sig") as handle:
+                baseline["gate"] = json.load(handle)
+        target = os.path.join(state_dir, "run-all-baseline.json")
+        with open(target, "w", encoding="utf-8", newline="\n") as handle:
+            json.dump(baseline, handle, ensure_ascii=False)
+        os.environ["SB_HYGIENE_BASELINE"] = target
+    except Exception:
+        pass
+
+
 def main(argv):
     quiet = "--quiet" in argv
     results = []
     started = time.time()
-    for name in _scripts():
+    _write_hygiene_baseline()   # B41：先存一份全局偏好基线
+    scripts = list(_scripts())
+    # hygiene 必须最后跑：它比的是“跑完之后有没有被改”
+    if "selfcheck_state_hygiene.py" in scripts:
+        scripts.remove("selfcheck_state_hygiene.py")
+        scripts.append("selfcheck_state_hygiene.py")
+    for name in scripts:
         began = time.time()
         run = subprocess.run([sys.executable, name], cwd=HERE, capture_output=True,
                              text=True, encoding="utf-8", errors="replace")
