@@ -90,13 +90,20 @@ def _migrate(runtime_root):
 
 
 def _scene_exists(runtime_root, name):
-    """这个场景在 protocols/ 或 _dev/protocols/ 下真的存在吗（B4：清幽灵 enabled）。"""
+    """这个场景在协议根下真的存在吗（B33：不要从 runtime_root 推场景根）。
+
+    B 之后默认 runtime_root 在用户目录（LOCALAPPDATA/dsh-whalesong/.runtime），
+    再按 dirname(dirname()) 推就得到用户目录 —— 那里没有 protocols/，会把真场景全判"不存在"。
+    """
     try:
-        root = os.path.dirname(os.path.dirname(os.path.abspath(str(runtime_root))))
-        for base in ("protocols", os.path.join("_dev", "protocols")):
-            if os.path.isfile(os.path.join(root, base, name, "config.json")):
+        from .cli_base import _paths
+        roots = str(_paths().get("protocol_root") or "").split(os.pathsep)
+        for root in roots:
+            if not root.strip():
+                continue
+            if os.path.isfile(os.path.join(root, name, "config.json")):
                 return True
-            if os.path.isdir(os.path.join(root, base, name)):
+            if os.path.isdir(os.path.join(root, name)):
                 return True
     except Exception:
         return True          # 判断不了就当存在（宁可不删）
@@ -162,7 +169,8 @@ def require(runtime_root, scene):
         "scene_not_enabled",
         "场景「%s」本轮没开放。" % name,
         hint=[
-            "要用它：说一句「用 %s 场景」（或 serial_send(scene=\"%s\") 前先 scene-enable）" % (name, name),
+            "一条命令就能开：python bridge.py scene-enable --scene \"%s\"" % name,
+            "或者在网页侧栏「场景配置」里勾上它",
             "不想用场景也可以直连：serial_send(com=\"COM7\", baud=115200, command=\"AT\")",
         ],
     )

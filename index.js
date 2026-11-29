@@ -12,6 +12,7 @@
 import { execFile } from 'node:child_process';
 import { promises as fsp, readFileSync } from 'node:fs';
 import * as fsModule from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -72,10 +73,10 @@ function userStateRoot() {
   candidates.push(path.join(os.tmpdir(), 'dsh-whalesong'));
   for (const dir of candidates) {
     try {
-      fs.mkdirSync(dir, { recursive: true });
+      fsModule.mkdirSync(dir, { recursive: true });
       const probe = path.join(dir, '.writable');
-      fs.writeFileSync(probe, '1');
-      fs.unlinkSync(probe);
+      fsModule.writeFileSync(probe, '1');
+      fsModule.unlinkSync(probe);
       return dir;
     } catch (error) { /* 试下一个 */ }
   }
