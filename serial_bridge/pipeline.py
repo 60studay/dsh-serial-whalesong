@@ -281,6 +281,13 @@ def _to_processed(payload, paths, scene):
                 cfg = dict(load_scene(paths["common_config"], paths["protocol_root"],
                                       scene).cfg or {})
                 pattern = str(cfg.get("ack_pattern") or pattern)
+                # B48：命令级期望优先（S 只认 OK CH1，A 只认 RUNNING/ERR STATE）
+                _acks = cfg.get("command_acks") or {}
+                _cmd = str((payload or {}).get("command") or "").strip()
+                if isinstance(_acks, dict) and _cmd:
+                    _expected = str(_acks.get(_cmd.split(" ")[0]) or _acks.get(_cmd) or "")
+                    if _expected:
+                        pattern = _expected
         except Exception as exc:  swallow("pipeline.py:283", exc)
         # B42：从**原始回包**里挑确认句（text 可能已经带了【原始】前缀，行首就不再是 OK）
         _ack_source = str(locals().get("raw") or text)
@@ -294,6 +301,9 @@ def _to_processed(payload, paths, scene):
                 cut = shown[:room].rfind("\n")
                 shown = shown[:cut] if cut > 0 else shown[:room]
             view["text"] = ((shown + "\n" + tail) if shown else tail)[:3000]
+        elif not need and _acks if isinstance(_acks, dict) else False:
+            # 有命令级期望却一条都没匹配上 -> 如实说，不拿别人的确认句顶上
+            view["note"] = "这条命令没有拿到确认句（设备可能没回/回得慢）"
     except Exception as exc:  swallow("pipeline.py:295", exc)
     if str(fields_view.get("parse")) == "failed":
         try:
