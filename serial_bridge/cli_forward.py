@@ -244,6 +244,7 @@ def send_with_retry_once(cfg, device, command, retry_once=False, dangerous=False
     危险命令一律不重发，并且在返回里说明为什么不重发。
     """
     result = serial_io.transact(cfg, device, command)
+    _prof_f("after_send_before_return=%.0fms" % 0)
     if not retry_once:
         return result
 
@@ -272,6 +273,14 @@ def send_with_retry_once(cfg, device, command, retry_once=False, dangerous=False
 SEND_BUDGET_S = 3.0
 
 
+def _prof_f(line):
+    """SERIAL_BRIDGE_PROFILE=1 时把耗时打到 stderr。"""
+    import os
+    import sys
+    if os.environ.get("SERIAL_BRIDGE_PROFILE"):
+        sys.stderr.write("[profile-fwd] %s\n" % line)
+
+
 def send_with_budget(cfg, device, command, budget_s=None, retry_once=False,
                      dangerous=False, retry_busy=False):
     """一次发送的**总预算**（14:25 ③）：默认 3 秒，超了立刻报 `deadline_exceeded`。
@@ -289,14 +298,19 @@ def send_with_budget(cfg, device, command, budget_s=None, retry_once=False,
             # 注意：用**解析后的 device**，不是 cfg["com"] —— 场景靠 match_location 时
             # cfg 里根本没有 com，之前就是这里拿到空串，复用永远不命中。
             _paths = (cfg or {}).get("_paths") or {"runtime_root": _root}
+            import time as _ptf
+            _t_sess = _ptf.time()
             _url = reuse_session(_paths, str(device or ""),
                                  int((cfg or {}).get("baud") or 0))
+            _prof_f("reuse_session=%.0fms" % ((_ptf.time() - _t_sess) * 1000.0))
             # 没会话且开了 keep -> 先起一个（发完保持 keep_ms，下次直接复用）
             if not _url:
                 # 口上可能有个**波特率对不上**的旧会话：先请它让开，
                 # 否则下面 _ensure_session 会连回那个旧会话、按错的速率发命令。
                 try:
+                    _t_y = _ptf.time()
                     _gone, _waited = yield_session(_paths, str(device or ""))
+                    _prof_f("yield_session=%.0fms" % ((_ptf.time() - _t_y) * 1000.0))
                     if _gone:
                         cfg["_yielded_ms"] = _waited
                 except Exception as exc:  swallow("cli_forward.py:302", exc)
@@ -305,17 +319,21 @@ def send_with_budget(cfg, device, command, budget_s=None, retry_once=False,
                     try:
                         # 留 200ms 余量：idle 到点后还要关句柄+删状态文件，
                         # 不留余量的话 keep=3000 实测 3.1 秒才"放口"，判据 2（3 秒内）会卡线。
+                        _t_e = _ptf.time()
                         _url = _ensure_session(_paths, device,
                                                int((cfg or {}).get("baud") or 115200),
                                                idle=max(0.5, _keep / 1000.0 - 0.2))
+                        _prof_f("ensure_session=%.0fms" % ((_ptf.time() - _t_e) * 1000.0))
                     except Exception:
                         _url = None
             if _url:
                 _t0 = time.time()
+                _t_h = _ptf.time()
                 _got = _session_http(_url, "/send",
                                  {"text": command, "wait": True,
                                   "ack_pattern": (cfg or {}).get("ack_pattern")},
                                  timeout=15)
+                _prof_f("session_http=%.0fms" % ((_ptf.time() - _t_h) * 1000.0))
                 if _got.get("ok"):
                     _got = adapt_session_result(_got, command, _t0)
                     # 会话这条路也要认"期望回包"：无线链路丢包时回包里只有 10Hz 上报、
@@ -351,8 +369,11 @@ def send_with_budget(cfg, device, command, budget_s=None, retry_once=False,
         )
 
     try:
+        import time as _ptd
+        _t_direct = _ptd.time()
         result = send_with_release_wait(local_cfg, device, command,
                                        retry_busy=retry_busy)
+        _prof_f("direct_send=%.0fms" % ((_ptd.time() - _t_direct) * 1000.0))
     except Exception as exc:
         kind = getattr(exc, "kind", "")
         if time.time() >= deadline and kind != "port_busy":

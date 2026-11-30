@@ -335,6 +335,16 @@ class SerialMixin(object):
             _listener, _root, _paused = None, "", False
         try:
             try:
+                try:
+                    _acks = (self.scene.cfg or {}).get("command_acks") or {}
+                    if isinstance(_acks, dict) and _acks:
+                        _head = str(command).split(" ")[0]
+                        _expect = str(_acks.get(_head) or _acks.get(command) or "")
+                        if _expect:
+                            cfg = dict(cfg)
+                            cfg["ack_pattern"] = _expect      # B55：页面发送也按命令级确认句收
+                except Exception as exc:
+                    swallow("serial.py:b55-ack", exc)
                 result = serial_io.transact(
                     cfg, resolved["device"], command,
                     raw_bytes=payload_bytes if mode == "hex" else None)
