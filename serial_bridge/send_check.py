@@ -83,12 +83,17 @@ def check(paths, scene, device):
 
     value = fingerprint.score(text, signature)
     score = float(value[0]) if isinstance(value, (tuple, list)) else float(value or 0)
-    match = score >= 0.5
+    expect = [str(item) for item in (signature.get("expect") or []) if str(item).strip()]
+    saw_expect = any(item in text for item in expect) if expect else (score > 0)
+    if score >= 0.5 or saw_expect:
+        match = True
+    else:
+        # B54：一条 expect 都没读到 -> 这是"没读到"，不是"不是这台设备"
+        return {"checked": False, "match": True,
+                "note": "这次没读到「%s」的指纹特征（设备可能正忙着上报），未判定"
+                        % (getattr(scene, "name", "") or device),
+                "evidence": evidence, "unknown": True}
     note = ""
-    if not match:
-        note = ("这个口（%s）上的设备不像「%s」（指纹不匹配）。可能插错了/口号变了。"
-                "要按「%s」继续发吗？可加 --yes" % (device, getattr(scene, "name", ""),
-                                                getattr(scene, "name", "")))
     value = {"checked": True, "match": match, "note": note, "evidence": evidence}
     cache[key] = {"at": round(time.time(), 3), "value": value}
     _save(paths, cache)

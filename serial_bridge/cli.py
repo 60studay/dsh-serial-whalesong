@@ -455,6 +455,30 @@ def _cmd_send_inner(paths, args):
         except Exception as exc:
             swallow("cli.py:b50-note", exc)
     state.update(port=resolved["device"], baud=int(cfg.get("baud") or 0), scene=scene.name)
+    _cmd_acks = cfg.get("command_acks") or {}
+    _cmd_head = str(getattr(args, "command", "") or "").strip().split(" ")[0]
+    _expect = ""
+    if isinstance(_cmd_acks, dict):
+        _expect = str(_cmd_acks.get(_cmd_head) or _cmd_acks.get(args.command) or "")
+    ack_missing = False
+    retried_no_ack = False
+    if _expect:
+        import re as _re_ack
+        _seen = any(_re_ack.search(_expect, line.strip())
+                    for line in str(result.get("rx_text") or "").splitlines())
+        if not _seen:
+            ack_missing = True
+            if bool(cfg.get("retry_on_no_ack")):
+                try:
+                    again = serial_io.transact(cfg, resolved["device"], args.command)
+                    retried_no_ack = True
+                    if again:
+                        result = again
+                        _seen2 = any(_re_ack.search(_expect, line.strip())
+                                     for line in str(again.get("rx_text") or "").splitlines())
+                        ack_missing = not _seen2
+                except Exception as exc:
+                    swallow("cli.py:b54-retry", exc)
     garbage_hint = diag.explain_garbage(result.get("rx_text") or "", resolved, cfg, scene.name)
     wait_s = float(result.get("release_wait_s") or 0.0) if isinstance(result, dict) else 0.0
     data = {
@@ -473,6 +497,8 @@ def _cmd_send_inner(paths, args):
            else {}),
         **({"note": "等了 %.1f 秒（页面刚关闭，串口句柄在释放）" % wait_s} if wait_s else {}),
         **({"hints": garbage_hint} if garbage_hint else {}),
+        **({"ack_missing": True} if ack_missing else {}),
+        **({"retried": True} if retried_no_ack else {}),
         "elapsed_ms": result["elapsed_ms"],
         "empty": result["empty"],
         **({"reused_session": True} if result.get("reused_session") else {}),
@@ -489,7 +515,6 @@ def cmd_daemon(paths, args):
     port = int(args.port or daemon_mod.DEFAULT_PORT)
     idle = int(args.idle or daemon_mod.DEFAULT_IDLE_S)
     action = args.action
-
     if action == "start":
         status = daemon_mod.ensure_started(paths, scene.name, port=port, idle_s=idle)
         current = status.get("status") if isinstance(status, dict) else None
@@ -504,51 +529,40 @@ def cmd_daemon(paths, args):
                        (current or status).get("idle_timeout_s") or idle),
             "transport": (current or status).get("transport"),
         })
-
     if action == "stop":
         return _ok(daemon_mod.stop(paths, scene.name))
-
     status = daemon_mod.running(paths, scene.name)
     if not status:
         return _ok({"running": False, "scene": scene.name})
     return _ok(status)
-
 def build_parser():
     parser = argparse.ArgumentParser(description="DSH Whalesong（鲸歌）v2")
     sub = parser.add_subparsers(dest="action_name")
-
     cli_query.add_parsers(sub)
-
     loop = sub.add_parser("loopback")
     loop.add_argument("--from", dest="from_com", required=True, help="写入的口，例如 COM10"); loop.add_argument("--to", dest="to_com", required=True, help="读取的口，例如 COM7")
     loop.add_argument("--data", required=True, help="要写出去的文本"); loop.add_argument("--expect", default="", help="期望从 --to 读到什么（可选，用于判定）")
     loop.add_argument("--baud", type=int, default=115200); loop.add_argument("--timeout-ms", type=int, default=1500)
     loop.add_argument("--newline", default="\\r\\n", help="写入时追加的换行（默认 CRLF）"); loop.add_argument("--scene", default="", help="只用于日志目录与页面归属（可选）")
-
     close = sub.add_parser("close")
     close.add_argument("--by", default="", help="值守期间：human = 人自己点/自己敲，放行"); close.add_argument("--com", default="", help="要释放哪个口的会话；省略=全部")
-
     probe_cmd = sub.add_parser("probe-novel", help="陌生设备探测（默认只静听）")
     probe_cmd.add_argument("--com", required=True); probe_cmd.add_argument("--seconds", type=float, default=3.0)
     probe_cmd.add_argument("--i-know-the-risk", dest="i_know_the_risk",
                            action="store_true",
                            help="允许发只读探针（AT/V/ABCD/AA55）；不发config类命令")
     probe_cmd.set_defaults(func=cli_misc.cmd_probe_novel)
-
     update = sub.add_parser("scene-update", help="改场景：命令表增删改 / 追加说明")
     update.add_argument("--scene", required=True); update.add_argument("--command-set", dest="command_set", default="")
     update.add_argument("--command-upsert", dest="command_upsert", default=""); update.add_argument("--command-delete", dest="command_delete", default="")
     update.add_argument("--protocol-append", dest="protocol_append", default=""); update.add_argument("--note", default="")
     update.set_defaults(func=cli_misc.cmd_scene_update)
-
     delete = sub.add_parser("scene-delete", help="删场景（示例要 --force；user 进 .trash）")
     delete.add_argument("--scene", required=True); delete.add_argument("--force", action="store_true")
     delete.set_defaults(func=cli_misc.cmd_scene_delete)
-
     pname = sub.add_parser("port-name", help="给 USB 位置起名（别名），或列出已有别名")
     pname.add_argument("--location", default=""); pname.add_argument("--name", default="")
     pname.set_defaults(func=cli_misc.cmd_port_name)
-
     create = sub.add_parser("scene-create", help="新建一个场景（AI/用户都能用）")
     create.add_argument("--scene", required=True); create.add_argument("--baud", type=int, required=True)
     create.add_argument("--com", default=""); create.add_argument("--match", default=""); create.add_argument("--match-location", dest="match_location", default="")
@@ -557,16 +571,13 @@ def build_parser():
                         help="主动补采配置（JSON 数组）")
     create.add_argument("--newline", default="\r\n"); create.add_argument("--actor", default="human"); create.add_argument("--overwrite", action="store_true"); create.add_argument("--force-sample", dest="force_sample", action="store_true")
     create.set_defaults(func=cli_misc.cmd_scene_create)
-
     sug = sub.add_parser("scene-suggest", help="S3：问不问建场景 / 记住'别建'")
     sug.add_argument("--name", required=True); sug.add_argument("--decline", action="store_true")
     sug.set_defaults(func=cmd_scene_suggest)
-
     gate = sub.add_parser("scene-enable", help="开放/关闭一个场景（默认不开放）")
     gate.add_argument("--scene", required=True)
     gate.add_argument("--off", action="store_true")
     gate.set_defaults(func=cmd_scene_enable)
-
     say = sub.add_parser("say", help="AI 对人说一句（绝不走串口）")
     say.add_argument("--scene", required=True)
     say.add_argument("--text", required=True)
@@ -574,7 +585,6 @@ def build_parser():
                      choices=["info", "action"],
                      help='action = 需要人动手（页面会响、高亮、等「已完成」）')
     say.set_defaults(func=cli_misc.cmd_say)
-
     notes_cmd = sub.add_parser("notes", help="读人说的话（1.100）")
     notes_cmd.add_argument("--scene", required=True)
     notes_cmd.add_argument("--since", type=int, default=0)
@@ -583,7 +593,6 @@ def build_parser():
     notes_cmd.add_argument("--all", action="store_true",
                            help="读全部历史（默认只回未读；每条正文截到 200 字）")
     notes_cmd.set_defaults(func=cli_notes.cmd_notes)
-
     send = sub.add_parser("send")
     send.add_argument("--scene", default="",
                       help="场景名；**可省** —— 只给 --com 也能发（1.35）")
@@ -613,7 +622,6 @@ def build_parser():
                       help="保持串口打开，供后续调用复用（会话）；空闲 60 秒自动释放")
     send.add_argument("--idle", type=float, default=60.0, help="会话空闲多少秒释放（默认 60）")
     send.add_argument("--no-wait", action="store_true", help="发完立刻返回，不等回显（批量下命令用）")
-
     wait = sub.add_parser("wait"); wait.add_argument("--scene", default="")
     wait.add_argument("--timeout-ms", type=int, default=30000)
     guard = sub.add_parser("guard")
@@ -627,17 +635,13 @@ def build_parser():
     watch.add_argument("--scene", required=True)
     watch.add_argument("--action", default="status", choices=["start", "stop", "status"])
     watch.add_argument("--set", action="append", metavar="KEY=VALUE")
-
     daemon = sub.add_parser("daemon")
     daemon.add_argument("--scene", required=True)
     daemon.add_argument("--action", default="status", choices=["start", "stop", "status"])
     daemon.add_argument("--port", type=int, default=0)
     daemon.add_argument("--idle", type=int, default=0, help="空闲多少秒自动退出")
-
     cli_web.add_parsers(sub)
-
     return parser
-
 def main(argv=None):
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -690,7 +694,6 @@ def main(argv=None):
             hint=["report this message together with the detail below"],
             detail="%s: %s" % (type(exc).__name__, exc),
         ))
-
 if __name__ == "__main__":
     import sys
     sys.exit(main())
