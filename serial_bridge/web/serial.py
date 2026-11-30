@@ -120,12 +120,12 @@ class SerialMixin(object):
                 rows = []
                 if _os.path.isfile(path):
                     try:
-                        with io.open(path, encoding="utf-8-sig") as handle:
+                        with open(path, encoding="utf-8-sig") as handle:
                             rows = _json.load(handle) or []
                     except (OSError, ValueError):
                         rows = []
                 rows.append(dict(_marks, command=command))
-                with io.open(path, "w", encoding="utf-8", newline="\n") as handle:
+                with open(path, "w", encoding="utf-8", newline="\n") as handle:
                     handle.write(_json.dumps(rows[-20:], ensure_ascii=False))
             except Exception:
                 pass
