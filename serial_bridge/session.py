@@ -148,7 +148,7 @@ class Session(object):
         except Exception as exc:  swallow("session.py:150", exc)
 
     # ── 收发 ────────────────────────────────────────────────────────────
-    def send(self, text, wait=True):
+    def send(self, text, wait=True, ack_pattern=None):
         command = str(text or "")
         with self.lock:
             self.last_use = time.time()
