@@ -43,7 +43,17 @@ def main():
     now_gate = _load(os.path.join(state_dir, "scene-gate.json"))
     before_gate = baseline.get("gate")
     if before_gate is not None and now_gate is not None:
-        if list(before_gate.get("enabled") or []) != list(now_gate.get("enabled") or []):
+        def _alive(names):
+            # 忽略"目录已经不在"的幽灵项（自检里可能建/删过临时场景）
+            from serial_bridge.cli_base import _paths as _p
+            roots = str(_p().get("protocol_root") or "").split(os.pathsep)
+            out_names = []
+            for name in names or []:
+                if any(os.path.isdir(os.path.join(root, name)) for root in roots if root):
+                    out_names.append(name)
+            return out_names
+
+        if _alive(before_gate.get("enabled")) != _alive(now_gate.get("enabled")):
             failures.append("enabled 被改：%s -> %s"
                             % (before_gate.get("enabled"), now_gate.get("enabled")))
 

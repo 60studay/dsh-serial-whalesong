@@ -547,6 +547,13 @@ def cmd_scene_create(paths, args):
         cfg["match_location"] = str(args.match_location)
     if getattr(args, "match", ""):
         cfg["match"] = str(args.match)
+    # B59：三个"只存不读"的字段（给 B57/B58 留口子，这一版行为不变）
+    if getattr(args, "purpose", ""):
+        cfg["purpose"] = str(args.purpose)
+    if getattr(args, "fast_lane", False):
+        cfg["fast_lane"] = True
+    if getattr(args, "trim", ""):
+        cfg["trim"] = str(args.trim)
     with io.open(_os.path.join(target, "config.json"), "w", encoding="utf-8", newline="\n") as handle:
         handle.write(_json.dumps(cfg, ensure_ascii=False, indent=2) + "\n")
 

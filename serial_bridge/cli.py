@@ -98,7 +98,8 @@ def _cmd_send_inner(paths, args):
                 payload["scene_source"] = "inferred(only_usb_port+only_scene)"
                 payload["note"] = note
         except Exception as exc:  swallow("cli.py:98", exc)
-        return _ok(_pm.decorate_safe(payload, paths, str(getattr(args, "scene", "") or "")))
+        _out = _pm.decorate_safe(payload, paths, str(getattr(args, "scene", "") or ""))
+        return _ok(_out)
     _where_location = cli_forward.resolve_where(paths, getattr(args, "where", ""))
     adhoc_com = str(getattr(args, "com", "") or "").strip()
     adhoc_baud = int(getattr(args, "baud", 0) or 0)
@@ -567,9 +568,9 @@ def build_parser():
     create.add_argument("--scene", required=True); create.add_argument("--baud", type=int, required=True)
     create.add_argument("--com", default=""); create.add_argument("--match", default=""); create.add_argument("--match-location", dest="match_location", default="")
     create.add_argument("--protocol", default=""); create.add_argument("--source", default=""); create.add_argument("--prompt", default="")
-    create.add_argument("--extra-polls", dest="extra_polls", default="",
-                        help="主动补采配置（JSON 数组）")
+    create.add_argument("--extra-polls", dest="extra_polls", default="", help="主动补采配置（JSON 数组）")
     create.add_argument("--newline", default="\r\n"); create.add_argument("--actor", default="human"); create.add_argument("--overwrite", action="store_true"); create.add_argument("--force-sample", dest="force_sample", action="store_true")
+    create.add_argument("--purpose", default="", help="用途（只记录）"); create.add_argument("--trim", default="", help="压缩（只存）"); create.add_argument("--fast-lane", dest="fast_lane", action="store_true")
     create.set_defaults(func=cli_misc.cmd_scene_create)
     sug = sub.add_parser("scene-suggest", help="S3：问不问建场景 / 记住'别建'")
     sug.add_argument("--name", required=True); sug.add_argument("--decline", action="store_true")
