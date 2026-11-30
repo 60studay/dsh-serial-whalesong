@@ -63,9 +63,19 @@ def check(paths, scene, device):
            "newline": "\r\n", "wait_first_byte_ms": 300, "read_timeout_ms": 300}
     text = ""
     try:
-        result = serial_io.transact(cfg, device, signature.get("probe") or fingerprint.DEFAULT_PROBE)
-        text = str(result.get("rx_text") or result.get("response") or "")
+        import time as _time
+        os.environ["SB_READ_LOCK_WAIT"] = "0.3"      # B49：探测不跟补采长时间抢锁
+        try:
+            result = serial_io.transact(cfg, device,
+                                        signature.get("probe") or fingerprint.DEFAULT_PROBE)
+            text = str(result.get("rx_text") or result.get("response") or "")
+        finally:
+            os.environ.pop("SB_READ_LOCK_WAIT", None)
     except Exception as exc:
+        from .errors import BridgeError as _BE
+        if isinstance(exc, _BE) and getattr(exc, "code", "") == "port_busy":
+            return {"checked": False, "match": True,
+                    "note": "补采正占用串口，本次跳过用前核对", "evidence": ""}
         text = ""
         evidence = "探测失败：%r" % (exc,)
     else:

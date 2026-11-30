@@ -26,9 +26,20 @@ def guard(paths, wait_s=0.6):
     except Exception:
         requested = False
     # 让 polls 看到标记后结束当前那一拍、把句柄放掉，再往下走
+    # B49：不再固定 sleep，改成等 polls-sampling 消失（没有补采在采样就立刻走）
     if wait_s:
         import time as _t
-        _t.sleep(float(wait_s))
+        marker_dir = os.path.join(root, "state")
+        sampling = os.path.join(marker_dir, "polls-sampling")
+        deadline = _t.time() + min(float(wait_s), 0.35)
+        while os.path.isfile(sampling) and _t.time() < deadline:
+            # 陈旧标记（>2 秒没更新）当它不存在
+            try:
+                if _t.time() - os.path.getmtime(sampling) > 2.0:
+                    break
+            except OSError:
+                break
+            _t.sleep(0.02)
     try:
         yield
     finally:

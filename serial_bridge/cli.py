@@ -1,10 +1,8 @@
 """命令行入口：index.js 只跟这一层说话。
-
 约定：
 - stdout 永远是一行 JSON（``{"ok": true, "data": ...}`` 或 ``{"ok": false, "error": {...}}``）
 - 失败时 **不打印 Python 堆栈**，退出码 1
 - 所有设备知识来自场景config，这里只有通用逻辑
-
 子命令（与 index.js 的工具一一对应）：
     scan                         列出串口 + 场景          → cli_query
     info   --scene S             场景参数 + 协议档案       → cli_query
@@ -17,7 +15,6 @@
     web    --scene S [--port P] [--mode light|watch]     → cli_web
     webctl --action open|status|close|reap               → cli_web
     prefs  [--set KEY=VALUE]                             → cli_web
-
 1.19 拆分说明：这个文件原来 751 行，塞了"输出格式 + 路径解析 + 11 个子命令 +
 argparse 定义"四层。现在：
     cli_base.py   → 输出约定 / 路径规则 / 小工具（谁都要用，放这里避免循环 import）
@@ -25,11 +22,9 @@ argparse 定义"四层。现在：
     cli_web.py    → 网页那组命令（web / webctl / prefs）
 本文件只留**发送**与**入口**：`send` 的三级降级链（管家 → 网页 → 直接开串口）
 是整个 CLI 里最容易出事的一段，留在入口旁边，改的时候一眼能看全。
-
 对外引用不变：`from serial_bridge.cli import _paths / _default_scene / build_parser`
 这类调用（bridge.py、daemon.py、selfcheck_*.py）照旧能用 —— 下面把名字 re-export 了。
 """
-
 import argparse
 import json
 import io
@@ -38,7 +33,6 @@ import sys
 import time
 import urllib.error
 import urllib.request
-
 from . import cli_query, cli_web
 from . import cli_ask, cli_identify, cli_infer, cli_notes, cli_profile, cli_shadow
 from . import io as serial_io
@@ -61,16 +55,12 @@ from .cli_forward import (_ensure_session, _forward_to_web, _session_alive,
 from .ports import resolve_port, same_model_ports
 from .rules import RuleEngine
 from .state import SharedState, _safe_name
-
 __all__ = ["BASE", "Logger", "build_parser", "main", "default_log_root",
            "cmd_daemon", "cmd_send", "cmd_watch", "_coerce", "_emit", "_fail",
            "_ok", "_paths", "_scene"]
-
 def cmd_scene_suggest(paths, args):
     from . import scene_suggest
     return scene_suggest.main(paths, args)
-
-
 def cmd_scene_enable(paths, args):
     """开放/关闭一个场景（A4）。默认不开放，用到才开放。"""
     from . import scene_gate
@@ -79,13 +69,24 @@ def cmd_scene_enable(paths, args):
     return _ok({"scene": args.scene, "enabled": bool(ok and on),
                 "all": scene_gate.enabled(paths["runtime_root"]),
                 "note": ("已开放，可以用它发命令了" if on else "已关闭")})
-
+def _prof(line):
+    """SERIAL_BRIDGE_PROFILE=1 时把分段耗时打到 stderr（B49 用）。"""
+    import os
+    import sys
+    if os.environ.get("SERIAL_BRIDGE_PROFILE"):
+        sys.stderr.write("[profile-cli] %s\n" % line)
 def cmd_send(paths, args):
     from .port_yield import guard
+    import time as _pt
+    _t0 = _pt.time()
     with guard(paths):      # 发送期间让补采跳拍，别抢口
-        return _cmd_send_inner(paths, args)
-
-
+        _guard_ms = (_pt.time() - _t0) * 1000.0
+        _t1 = _pt.time()
+        result = _cmd_send_inner(paths, args)
+        _inner_ms = (_pt.time() - _t1) * 1000.0
+        _prof("guard_wait=%.0fms inner=%.0fms total=%.0fms"
+              % (_guard_ms, _inner_ms, (_pt.time() - _t0) * 1000.0))
+        return result
 def _cmd_send_inner(paths, args):
     from . import pipeline as _pm
     def _ok_send(payload):
@@ -98,7 +99,6 @@ def _cmd_send_inner(paths, args):
                 payload["note"] = note
         except Exception as exc:  swallow("cli.py:98", exc)
         return _ok(_pm.decorate_safe(payload, paths, str(getattr(args, "scene", "") or "")))
-
     _where_location = cli_forward.resolve_where(paths, getattr(args, "where", ""))
     adhoc_com = str(getattr(args, "com", "") or "").strip()
     adhoc_baud = int(getattr(args, "baud", 0) or 0)
@@ -157,16 +157,20 @@ def _cmd_send_inner(paths, args):
                 hint=["run serial_list to see which ports are plugged in",
                       "e.g. serial_send(com=\"COM10\", text=\"AT\")"],
             )
+    import time as _pt2
+    _t_ir = _pt2.time()
     from . import identity_resolve as _ir   # S5：身份优先决定口/速率
     _ir.apply(paths, scene, args)
+    _ir_ms = (_pt2.time() - _t_ir) * 1000.0
+    _t_sc = _pt2.time()
     from . import send_check as _sc   # S4：用前核对（不匹配只警告）
     _sc.maybe_check(paths, scene, args)
-
+    _sc_ms = (_pt2.time() - _t_sc) * 1000.0
+    _prof("identity=%.0fms send_check=%.0fms" % (_ir_ms, _sc_ms))
     from . import binary_send as _bin
     _binary = _bin.maybe_send_binary(paths, scene, args, adhoc_com, adhoc_baud)
     if _binary is not None:
         return _ok_send(_binary)
-
     cli_forward.refuse_if_user_waiting(paths)
     if args.scene:
         from . import scene_gate
@@ -376,17 +380,22 @@ def _cmd_send_inner(paths, args):
 
     try:
         stale_page = False
+        import time as _pt3
+        _t_web = _pt3.time()
         try:
             from . import web_service
             _info, _cleaned = web_service.live_instance(paths, scene.name)
             stale_page = bool(_cleaned)
         except Exception:
             stale_page = False
+        _prof("web_live=%.0fms" % ((_pt3.time() - _t_web) * 1000.0))
+        _t_send = _pt3.time()
         result = cli_forward.send_with_budget(
             cfg, resolved["device"], args.command,
             budget_s=float(getattr(args, "send_budget", 0) or 0) or None,
             retry_once=bool(getattr(args, "retry_once", False)),
             dangerous=(_danger is not None), retry_busy=stale_page)
+        _prof("send_call=%.0fms" % ((_pt3.time() - _t_send) * 1000.0))
         if getattr(args, "retry_once", False) is False and isinstance(result, dict):
             result.pop("retry_note", None)
         try:

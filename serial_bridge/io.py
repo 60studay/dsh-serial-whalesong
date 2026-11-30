@@ -252,7 +252,6 @@ def _expect_markers(cfg):
         raw = [raw]
     return [str(item) for item in (raw or []) if str(item).strip()]
 
-
 def _read_window(ser, first_byte_ms, quiet_ms, total_budget_ms):
     """读一个窗口：等首字节 → 等线路安静。两者都有总预算，刷数据的设备也不会卡死。"""
     out = b""
@@ -277,7 +276,6 @@ def _read_window(ser, first_byte_ms, quiet_ms, total_budget_ms):
             break
         time.sleep(0.01)
     return out
-
 
 def _open_with_retry(cfg, device, baud=None, attempts=3, gap_s=0.25,
                      may_yield=False):
@@ -329,7 +327,6 @@ def _open_with_retry(cfg, device, baud=None, attempts=3, gap_s=0.25,
                 time.sleep(min(gap_s, max(0.0, (deadline - time.time())) if deadline else gap_s))
     raise last
 
-
 def _encode_text(cfg, payload):
     """发送时按所选编码出字节（1.89 判据 5：发送要跟随编码）。
 
@@ -339,13 +336,15 @@ def _encode_text(cfg, payload):
     from . import codec
     return codec.encode(str(payload), cfg.get("encoding", "auto"))
 
-
 def _transact_impl(cfg, device, payload, baud=None, raw_bytes=None):
     """N11 补：发送期间写 send.busy 并请 listener 让口，任何退出路径都撤掉。"""
     from . import send_marker
+    import time as _t
+    _t0 = _t.time()
     with send_marker.busy(cfg):
+        _lock_ms = (_t.time() - _t0) * 1000.0
+        cfg["_prof_lock_ms"] = _lock_ms
         return _transact_inner(cfg, device, payload, baud, raw_bytes)
-
 
 def _transact_inner(cfg, device, payload, baud=None, raw_bytes=None):
     """发一条命令并读回显。
@@ -373,13 +372,15 @@ def _transact_inner(cfg, device, payload, baud=None, raw_bytes=None):
     total_budget_ms = first_byte_ms + gap_ms
 
     started = time.time()
+    _prof = {}
+    _t_open = time.time()
     ser = _keep_take(cfg, device, baud)
     if ser is None:
         ser = _open_with_retry(cfg, device, baud, may_yield=True)
+    _prof["open_ms"] = round((time.time() - _t_open) * 1000.0, 1)
     keep_ok = False
     out = b""          # 失败路径也要落盘（对面 23:05 ③）：先占位，finally 里统一写
     try:
-        # B46：先"排干"上一轮可能还在路上的回包（最多 150ms 静默），再清缓冲再写
         try:
             deadline = time.time() + 0.15
             while time.time() < deadline:
@@ -388,6 +389,8 @@ def _transact_inner(cfg, device, payload, baud=None, raw_bytes=None):
                     break
         except Exception as exc:
             swallow("io.py:b46-drain", exc)
+        _prof["drain_ms"] = round((time.time() - _t_open) * 1000.0 - _prof["open_ms"], 1)
+        _t_write = time.time()
         ser.reset_input_buffer()
         if raw_bytes is not None:
             ser.write(raw_bytes)
@@ -395,6 +398,8 @@ def _transact_inner(cfg, device, payload, baud=None, raw_bytes=None):
         else:
             ser.write(_encode_text(cfg, payload) + newline)
             _flush_tx(ser)
+        _prof["write_ms"] = round((time.time() - _t_write) * 1000.0, 1)
+        _t_read = time.time()
         if cfg.get("match_regex") and raw_bytes is None:
             from . import line_read
             out = line_read.read(ser, cfg, first_byte_ms, quiet_ms, total_budget_ms)
@@ -428,8 +433,8 @@ def _transact_inner(cfg, device, payload, baud=None, raw_bytes=None):
                     if again:
                         again_text = _decode_rx(cfg, again)
                         out = again if any(m in again_text for m in markers) else out + again
-        # B46：读完再读一小段尾巴（最多 120ms 静默）——**追加**到 out，
-        # 迟到的确认句就在这里；只有确认静默了才停，别把残留留给下一条命令
+        _prof["read_ms"] = round((time.time() - _t_read) * 1000.0, 1)
+        _t_tail = time.time()
         try:
             tail_deadline = time.time() + 0.12
             extra = b""
@@ -442,6 +447,13 @@ def _transact_inner(cfg, device, payload, baud=None, raw_bytes=None):
                 out = (out or b"") + extra
         except Exception as exc:
             swallow("io.py:b46-tail", exc)
+        _prof["tail_ms"] = round((time.time() - _t_tail) * 1000.0, 1)
+        _prof["total_ms"] = round((time.time() - started) * 1000.0, 1)
+        _prof["lock_ms"] = round(float(cfg.get("_prof_lock_ms") or 0), 1)
+        cfg["_prof"] = _prof
+        if os.environ.get("SERIAL_BRIDGE_PROFILE"):
+            import sys as _sys
+            _sys.stderr.write("[profile] %s\n" % _prof)
         keep_ok = True          # 这一条收发正常，句柄值得保活
         return {
             "tx": str(payload),
@@ -473,7 +485,6 @@ def _transact_inner(cfg, device, payload, baud=None, raw_bytes=None):
             except Exception as exc:
                 swallow("io.py:470", exc)
 
-
 def _send_only_impl(cfg, device, payload, baud=None, raw_bytes=None):
     """只发不收：写出去就关。
 
@@ -503,7 +514,6 @@ def _send_only_impl(cfg, device, payload, baud=None, raw_bytes=None):
             except Exception as exc:
                 swallow("io.py:501", exc)
     return {"submit_ms": submit_ms, "bytes": 0, "empty": True, "submitted": True}
-
 
 def _drain_impl(cfg, device, duration_ms=400, baud=None):
     """只读不发：短暂开一次口，尽可能收干净。
@@ -558,14 +568,12 @@ def _drain_impl(cfg, device, duration_ms=400, baud=None):
             except Exception as exc:
                 swallow("io.py:556", exc)
 
-
 def open_and_check(cfg, baud=None):
     """只验证"能不能打开"，立刻关掉。用于状态显示与占用检测。"""
     resolved = resolve_port(cfg)
     ser = open_port(cfg, resolved["device"], baud)
     ser.close()
     return resolved
-
 
 def describe_no_response(resolved, cfg, baud=None):
     """打开了但没回显 → 生成 3.2 要求的"no response from the device"提示。
@@ -580,7 +588,6 @@ def describe_no_response(resolved, cfg, baud=None):
         "TX/RX 是否接反",
         "命令是否需要换行结尾（当前 newline=%r）" % cfg.get("newline", "\\r\\n"),
     ]
-    # 只提示波特率/接线会让人白拆线。
     try:
         from .ports import same_model_ports
         for item in same_model_ports(resolved.get("device")):
@@ -606,10 +613,8 @@ def describe_no_response(resolved, cfg, baud=None):
         hint=hints,
     )
 
-
 #
 #
-
 
 def transact(cfg, device, payload, baud=None, raw_bytes=None):
     """发一条命令并读回显（实现见 _transact_impl，这里只加跨进程锁）。
@@ -623,7 +628,6 @@ def transact(cfg, device, payload, baud=None, raw_bytes=None):
     capture_result(cfg, device, result)
     return result
 
-
 def send_only(cfg, device, payload, baud=None, raw_bytes=None):
     """只发不收（实现见 _send_only_impl，这里只加跨进程锁）。"""
     from .registry import for_cfg
@@ -632,7 +636,6 @@ def send_only(cfg, device, payload, baud=None, raw_bytes=None):
         result = _send_only_impl(cfg, device, payload, baud, raw_bytes)
     capture_result(cfg, device, result)
     return result
-
 
 def drain(cfg, device, duration_ms=400, baud=None):
     """只读不发（实现见 _drain_impl，这里只加跨进程锁）。
@@ -644,7 +647,6 @@ def drain(cfg, device, duration_ms=400, baud=None):
         result = _drain_impl(cfg, device, duration_ms, baud)
     capture_result(cfg, device, result)
     return result
-
 
 def _flush_tx(ser):
     """等 TX 真的发完（pyserial 的 flush **就是等发送完成**，不是清缓冲）。
@@ -666,7 +668,6 @@ def _flush_tx(ser):
     except Exception as exc:
         swallow("io.py:667", exc)
 
-
 def _decode_rx(cfg, raw):
     """把收到的字节解成文字（1.89）。
 
@@ -678,7 +679,6 @@ def _decode_rx(cfg, raw):
     from . import codec
     text, used = codec.decode_all(raw, cfg.get("encoding", "auto"))
     return text
-
 
 def parse_hex_text(text):
     """把 "AA 55 01" 这种十六进制写法解析成字节；不合法返回 None。

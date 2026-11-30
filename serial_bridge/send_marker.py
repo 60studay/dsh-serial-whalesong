@@ -31,7 +31,8 @@ def busy(cfg):
     except OSError:
         marker = None
     paths = {"runtime_root": str((cfg or {}).get("runtime_root") or ".")}
-    holder = _read_held(paths, wait_s=2.0)
+    _wait = float(os.environ.get("SB_READ_LOCK_WAIT") or 2.0)
+    holder = _read_held(paths, wait_s=_wait)
     got = holder.__enter__()
     if got is False:
         # B30：没抢到读锁就不许发（以前"宁可发"= 没有互斥，会导致 ERR ARG）

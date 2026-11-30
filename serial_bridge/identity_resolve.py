@@ -10,6 +10,8 @@ apply(paths, scene, args)：
 整段上限 ~3 秒；缓存命中 ~0 开销。
 """
 import io
+
+from .swallow import swallow
 import json
 import os
 import time
@@ -176,6 +178,21 @@ def apply(paths, scene, args):
     try:
         if str(getattr(args, "com", "") or "") or int(getattr(args, "baud", 0) or 0):
             return None
+        # B49：场景写死的口如果就在场，别探活（探活一次 1.4s×多档波特率，实测 6~12 秒）
+        try:
+            from .ports import scan_ports, real_ports
+            want = str((getattr(scene, "cfg", {}) or {}).get("com") or "")
+            present = [row["device"] for row in real_ports(scan_ports())]
+            if want and want in present:
+                note = "按场景配置 %s @ %s（端口在场，未探活）" % (
+                    want, (getattr(scene, "cfg", {}) or {}).get("baud") or 115200)
+                scene.cfg["_port_source"] = "config"
+                print(note)
+                return {"device": want, "baud": int((getattr(scene, "cfg", {}) or {})
+                                                    .get("baud") or 115200),
+                        "source": "config", "note": note, "tried": []}
+        except Exception as exc:
+            swallow("identity_resolve.py:b49-fastpath", exc)
         info = resolve(paths, scene)
         if info.get("device") and info.get("source") in ("identity", "ident-cache"):
             scene.cfg["com"] = info["device"]

@@ -104,6 +104,14 @@ def status(runtime_root):
 # ── 让口协议（跨进程）────────────────────────────────────────────
 def request_pause(runtime_root, timeout=2.0):
     """写让口标记，并等监听真的把口放开（最多 timeout 秒）。"""
+    # B49：没有监听在跑时立刻返回（原来会白等约 600ms）
+    try:
+        state = _read_state(runtime_root)
+        alive = state.get("active") and state.get("pid") and _pid_alive(int(state["pid"]))
+        if not alive:
+            return True
+    except Exception as exc:
+        swallow("listener.py:b49-fast", exc)
     path = _pause_path(runtime_root)
     try:
         os.makedirs(os.path.dirname(path), exist_ok=True)
