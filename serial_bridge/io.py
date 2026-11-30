@@ -188,7 +188,6 @@ def decode_newline(value, default="\\r\\n"):
     except (UnicodeDecodeError, UnicodeEncodeError):
         return b"\r\n"
 
-
 def open_port(cfg, device, baud=None):
     """打开连接并返回 Transport 对象。
 
@@ -197,7 +196,6 @@ def open_port(cfg, device, baud=None):
     具体用哪种传输方式由 cfg["transport"] 决定，默认串口。
     """
     return create_transport(cfg, device, baud).open()
-
 
 def _yield_session_once(cfg, device):
     """碰到 `port_busy` 时先问一句：**是不是我们自家会话占着**？
@@ -221,15 +219,12 @@ def _yield_session_once(cfg, device):
     except Exception:
         return 0
 
-
 _FAIL_WORDS = ("ERR", "FAIL", "ERROR")
-
 
 def _looks_failed(text):
     """回包里出现明确的失败词 -> 当失败（对面 11:05：ERR ARG 这种"有字但答错"要算失败）。"""
     upper = str(text or "").upper()
     return any(word in upper for word in _FAIL_WORDS)
-
 
 def _is_idempotent(cfg, payload):
     """这条命令重发是否安全（场景 config.json 的 idempotent_commands，逗号分隔或数组）。"""
@@ -241,7 +236,6 @@ def _is_idempotent(cfg, payload):
         return False
     command = str(payload or "").strip().upper()
     return any(command == head or command.startswith(head + " ") for head in heads)
-
 
 def _expect_markers(cfg):
     """场景config里的"期望回包"标记（`expect`）。
@@ -434,12 +428,18 @@ def _transact_inner(cfg, device, payload, baud=None, raw_bytes=None):
                     if again:
                         again_text = _decode_rx(cfg, again)
                         out = again if any(m in again_text for m in markers) else out + again
-        # B46：读完再排干一次尾巴（最多 120ms 静默），别把残留留给下一条命令
+        # B46：读完再读一小段尾巴（最多 120ms 静默）——**追加**到 out，
+        # 迟到的确认句就在这里；只有确认静默了才停，别把残留留给下一条命令
         try:
             tail_deadline = time.time() + 0.12
+            extra = b""
             while time.time() < tail_deadline:
-                if not ser.read(256):
+                chunk = ser.read(256)
+                if not chunk:
                     break
+                extra += chunk
+            if extra:
+                out = (out or b"") + extra
         except Exception as exc:
             swallow("io.py:b46-tail", exc)
         keep_ok = True          # 这一条收发正常，句柄值得保活
