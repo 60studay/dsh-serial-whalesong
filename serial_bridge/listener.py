@@ -104,12 +104,16 @@ def status(runtime_root):
 # ── 让口协议（跨进程）────────────────────────────────────────────
 def request_pause(runtime_root, timeout=2.0):
     """写让口标记，并等监听真的把口放开（最多 timeout 秒）。"""
-    # B49：没有监听在跑时立刻返回（原来会白等约 600ms）
+    # B49：明确没有监听时不阻塞等待 —— 但**标记仍要写**（状态文案/别的读者靠它）
+    listener_alive = True
     try:
         state = _read_state(runtime_root)
-        alive = state.get("active") and state.get("pid") and _pid_alive(int(state["pid"]))
-        if not alive:
-            return True
+        if not state.get("active"):
+            listener_alive = False
+        else:
+            pid = state.get("pid")
+            if pid and not _pid_alive(int(pid)):
+                listener_alive = False
     except Exception as exc:
         swallow("listener.py:b49-fast", exc)
     path = _pause_path(runtime_root)
@@ -118,6 +122,8 @@ def request_pause(runtime_root, timeout=2.0):
         io.open(path, "w", encoding="utf-8").write(str(time.time()))
     except OSError:
         return False
+    if not listener_alive:
+        return True
     deadline = time.time() + max(0.2, float(timeout))
     while time.time() < deadline:
         if not _read_state(runtime_root).get("active"):
