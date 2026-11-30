@@ -206,7 +206,6 @@ def _cmd_send_inner(paths, args):
             cfg["_last_location"] = saved_loc
     except Exception as exc:  swallow("cli.py:206", exc)
     logger = Logger(paths["log_root"], scene.name)
-
     actor = (args.actor or "human").lower()
     if actor == "ai":
         allowed, current = state.check_ai_allowed()
@@ -234,7 +233,6 @@ def _cmd_send_inner(paths, args):
         except Exception:
             hold = 3.0
         state.note_human_command(hold_s=hold)
-
     if args.auto:
         engine = RuleEngine(scene.watch_cfg())
         if not engine._is_allowed(args.command):
@@ -244,7 +242,6 @@ def _cmd_send_inner(paths, args):
                 hint=["add it to watch.allowed_auto_commands in the scene config.json",
                       "an empty allowlist blocks every auto command"],
             )
-
     _danger = danger_match(scene.cfg, args.command)
     _danger_warning = ""
     if _danger is not None:
@@ -255,18 +252,15 @@ def _cmd_send_inner(paths, args):
             raise BridgeError("dangerous_command", danger_explain(_danger),
                               hint=["to send anyway add --yes (confirm: true in the tool)",
                                     "there is usually a safer alternative; see the note above and protocol.md"])
-
     try:
         cfg["_last_port"] = str(state.read().get("last_port") or "")
     except Exception as exc:  swallow("cli.py:262", exc)
-
     if bool(getattr(args, "auto_baud", False)):
         try:
             _auto_device = resolve_port(cfg)["device"]
         except BridgeError:
             raise
         return cli_forward.auto_baud_send(paths, scene, cfg, args, actor, _auto_device)
-
     if bool(getattr(args, "hold", False)):
         resolved_com = ""
         try:
@@ -301,12 +295,10 @@ def _cmd_send_inner(paths, args):
         if getattr(args, "no_wait", False): data["submitted"] = True
         from . import pipeline as pipeline_mod
         return _ok_send(pipeline_mod.decorate_safe(data, paths, scene.name))
-
     via_daemon = cli_forward._forward_to_daemon(paths, scene.name, args.command, actor,
                                     no_wait=bool(getattr(args, "no_wait", False)))
     if via_daemon is not None:
         return _ok_send(cli_forward._require_reply(via_daemon, cfg))
-
     forwarded = _forward_to_web(paths, scene.name, args.command, actor,
                                 com=str(getattr(args, "com", "") or ""),
                                 baud=int(getattr(args, "baud", 0) or 0))
@@ -351,7 +343,6 @@ def _cmd_send_inner(paths, args):
                 state.remember_port(data["port"])
         except Exception as exc:  swallow("cli.py:354", exc)
         return _ok_send(cli_forward._require_reply(data, cfg))
-
     import os as _os_ack
     _os_ack.environ["SERIAL_BRIDGE_ACK_PATTERN"] = str(cfg.get("ack_pattern") or "")
     resolved = cli_forward.resolve_or_ask(paths, scene.name, cfg)
@@ -451,8 +442,14 @@ def _cmd_send_inner(paths, args):
                         result.get("rx_text") or "",
                         push_mod.push_source(actor), resolved.get("device", ""))
     logger.append("TX", args.command, resolved.get("device", ""))
-    if result["rx_text"]:
-        logger.append("RX", result["rx_text"])
+    _rx = result.get("rx_text")
+    if _rx:
+        logger.append("RX", _rx)
+    elif isinstance(result, dict) and "rx_text" not in result:
+        try:
+            logger.append("WARN", "这一路没有回显字段（rx_text 缺失）")
+        except Exception as exc:
+            swallow("cli.py:b50-note", exc)
     state.update(port=resolved["device"], baud=int(cfg.get("baud") or 0), scene=scene.name)
 
     garbage_hint = diag.explain_garbage(result.get("rx_text") or "", resolved, cfg, scene.name)
@@ -466,9 +463,10 @@ def _cmd_send_inner(paths, args):
         "port": resolved["device"],
         "port_source": resolved["source"],
         "note": resolved["note"],
-        "response": result["rx_text"],
-        "response_hex": result["rx_hex"],
-        "bytes": result["bytes"],
+        "response": (result.get("rx_text") or result.get("text")
+                     or result.get("response") or ""),
+        "response_hex": result.get("rx_hex") or "",
+        "bytes": result.get("bytes") or 0,
         **({"retry_note": result["retry_note"]} if result.get("retry_note") else {}),
         **({"release_wait_s": wait_s} if wait_s
            else {}),

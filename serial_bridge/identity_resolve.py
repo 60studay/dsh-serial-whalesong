@@ -178,6 +178,11 @@ def apply(paths, scene, args):
     try:
         if str(getattr(args, "com", "") or "") or int(getattr(args, "baud", 0) or 0):
             return None
+        try:
+            from . import stale as _stale2
+            _stale2.cleanup(paths)     # B51：先清陈旧标记，别把死进程当"占用"
+        except Exception as exc:
+            swallow("identity_resolve.py:b51", exc)
         # B49：场景写死的口如果就在场，别探活（探活一次 1.4s×多档波特率，实测 6~12 秒）
         try:
             from .ports import scan_ports, real_ports

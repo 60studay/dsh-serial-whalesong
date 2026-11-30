@@ -10,6 +10,11 @@ import os
 def guard(paths, wait_s=0.6):
     marker = None
     try:
+        from . import stale as _stale
+        _stale.cleanup(paths)      # B51：先清掉死进程留下的标记
+    except Exception as exc:
+        swallow("port_yield.py:b51", exc)
+    try:
         root = str((paths or {}).get("runtime_root") or ".")
         marker = os.path.join(root, "state", "send.busy")
         os.makedirs(os.path.dirname(marker), exist_ok=True)
