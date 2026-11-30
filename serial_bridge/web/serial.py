@@ -184,6 +184,7 @@ class SerialMixin(object):
 
     def _send_inner(self, command, mode, actor, source, from_page,
                     com, baud, encoding, danger_warning, _mark_failed):
+        _t_in = time.time()          # B55：打点用的起点（只在这个函数内用）
         if actor == "ai":
             allowed, current = self.state.check_ai_allowed()
             if not allowed:
@@ -345,9 +346,21 @@ class SerialMixin(object):
                             cfg["ack_pattern"] = _expect      # B55：页面发送也按命令级确认句收
                 except Exception as exc:
                     swallow("serial.py:b55-ack", exc)
+                try:
+                    self.logger.append("TIMING", "transact 前 %.0fms"
+                                       % ((time.time() - _t_in) * 1000.0))
+                except Exception:
+                    pass
+                _t_tx = time.time()
                 result = serial_io.transact(
                     cfg, resolved["device"], command,
                     raw_bytes=payload_bytes if mode == "hex" else None)
+                try:
+                    self.logger.append("TIMING", "transact %.0fms（进入至今 %.0fms）"
+                                       % ((time.time() - _t_tx) * 1000.0,
+                                          (time.time() - _t_in) * 1000.0))
+                except Exception:
+                    pass
             finally:
                 try:
                     if _paused and _listener is not None:

@@ -194,9 +194,15 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
         if not url:
             return None
         from . import daemon as daemon_mod
+        _acks = (self.scene.cfg or {}).get("command_acks") or {}
+        _expect = ""
+        if isinstance(_acks, dict) and _acks:
+            _head = str(command).split(" ")[0]
+            _expect = str(_acks.get(_head) or _acks.get(command) or "")
         result = daemon_mod.request(url, "/send",
                                     {"text": command, "mode": mode,
-                                     "actor": actor, "source": source},
+                                     "actor": actor, "source": source,
+                                     "ack_pattern": _expect},
                                     timeout=10.0)
         if result is None:
             self._daemon_cache = (0, None)      # 连不上：下次重新探测

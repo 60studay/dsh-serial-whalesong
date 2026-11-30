@@ -194,7 +194,7 @@ class Daemon(object):
             self._maybe_check(text, "watch")
 
     # ── 发 ──────────────────────────────────────────────────────────────────
-    def send(self, text, mode="text", actor="human", wait_ms=None):
+    def send(self, text, mode="text", actor="human", wait_ms=None, ack_pattern=None):
         self.touch()
         # 1.50：先结算"人接管到期"，否则管家看到的还是过期前的 human
         try:
@@ -273,9 +273,25 @@ class Daemon(object):
         # 等首字节 + 短安静；预算内收多少算多少，绝不拖到 1 秒
         deadline = time.time() + wait_ms / 1000.0
         quiet_until = 0.0
+        _ack_re = None
+        if ack_pattern:
+            try:
+                import re as _re_ack
+                _ack_re = _re_ack.compile(str(ack_pattern))
+            except Exception:
+                _ack_re = None
+        _ack_hit_at = 0.0
         while time.time() < deadline:
             with self.lock:
                 size = len(self.buffer) - base
+            if _ack_re is not None and size > 0:
+                with self.lock:
+                    _text = bytes(self.buffer[base:base + size]).decode("utf-8", "replace")
+                if any(_ack_re.match(line.strip()) for line in _text.splitlines() if line.strip()):
+                    if not _ack_hit_at:
+                        _ack_hit_at = time.time()
+                    elif time.time() - _ack_hit_at >= 0.04:
+                        break          # B55：收到确认句 + 40ms 尾巴 -> 立即返回
             if size > 0:
                 if quiet_until == 0.0:
                     quiet_until = time.time() + SEND_QUIET_MS / 1000.0
@@ -435,7 +451,8 @@ class _Handler(BaseHTTPRequestHandler):
                     str(body.get("text") or ""),
                     str(body.get("mode") or "text"),
                     str(body.get("actor") or "human"),
-                    wait_ms=body.get("wait_ms"))
+                    wait_ms=body.get("wait_ms"),
+                    ack_pattern=body.get("ack_pattern"))
                 return self._json({"ok": True, "data": result})
             if path == "/shutdown":
                 self._json({"ok": True})
