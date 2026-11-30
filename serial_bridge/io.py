@@ -66,7 +66,6 @@ def _keep_marker_write(cfg, device, baud, until):
     except OSError:
         pass
 
-
 def _keep_marker_clear(cfg, device):
     path = _keep_marker_path(cfg, device)
     if not path:
@@ -75,7 +74,6 @@ def _keep_marker_clear(cfg, device):
         os.unlink(path)
     except OSError:
         pass
-
 
 def wait_kept_port(cfg, device, max_s=3.5):
     """别人要口、撞到 port_busy 时：若是**自家网页的保活**在占着，就等它放。
@@ -109,7 +107,6 @@ def wait_kept_port(cfg, device, max_s=3.5):
         waited += 0.1
     return not os.path.exists(path)
 
-
 def _keep_drop_locked():
     ser = _KEEP["ser"]
     device = _KEEP["device"]
@@ -122,7 +119,6 @@ def _keep_drop_locked():
             swallow("io.py:124", exc)
     if device:
         _keep_marker_clear(None, device)
-
 
 def _keep_take(cfg, device, baud):
     """有同口同波特率的保活句柄就拿去用；否则返回 None（照常新开）。"""
@@ -141,7 +137,6 @@ def _keep_take(cfg, device, baud):
         _KEEP["until"] = 0.0
         _keep_marker_clear(cfg, _KEEP["device"])
         return ser
-
 
 def _keep_put(cfg, device, baud, ser):
     """用完别关，交给看门狗保活 keep 秒。返回 True 表示"接管了，别关"。"""
@@ -166,7 +161,6 @@ def _keep_put(cfg, device, baud, ser):
             thread.start()
     return True
 
-
 def _keep_watchdog():
     """到点就关句柄（不续命一定放）。句柄被拿走用的时候自己退出，下轮再起。"""
     while True:
@@ -181,12 +175,10 @@ def _keep_watchdog():
             _KEEP["thread"] = None
             return
 
-
 def release_kept_port():
     """把本进程里保活着的口立刻放掉（页面切模式/关闭时用）。"""
     with _keep_lock:
         _keep_drop_locked()
-
 
 def decode_newline(value, default="\\r\\n"):
     """把config里的 "\\r\\n" 这类转义串变成真正的字节。"""
@@ -442,6 +434,14 @@ def _transact_inner(cfg, device, payload, baud=None, raw_bytes=None):
                     if again:
                         again_text = _decode_rx(cfg, again)
                         out = again if any(m in again_text for m in markers) else out + again
+        # B46：读完再排干一次尾巴（最多 120ms 静默），别把残留留给下一条命令
+        try:
+            tail_deadline = time.time() + 0.12
+            while time.time() < tail_deadline:
+                if not ser.read(256):
+                    break
+        except Exception as exc:
+            swallow("io.py:b46-tail", exc)
         keep_ok = True          # 这一条收发正常，句柄值得保活
         return {
             "tx": str(payload),

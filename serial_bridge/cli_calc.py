@@ -41,8 +41,24 @@ def cmd_calc(paths, args):
 
     got = series.summarize(paths, tag=tag, field=field, from_ms=from_ms, to_ms=to_ms,
                            scene=scene)
-    if got["channels"]:
-        return cli_base._ok({"source": "series", **got})
+
+    def _thin(result):
+        """样本太少/跨度太短（说明补采还没把这段采完）。"""
+        channels = result.get("channels") or []
+        if not channels:
+            return True
+        few = any(int(ch.get("samples") or 0) < 3 for ch in channels)
+        try:
+            spans = [int(ch.get("to") or 0) - int(ch.get("from") or 0) for ch in channels]
+            narrow = min(spans) < 1000 if spans else True
+        except (TypeError, ValueError):
+            narrow = False
+        return few or narrow
+
+    if got["channels"] and not _thin(got):
+        return cli_base._ok({"source": "series",
+                             "window": {"from": from_ms, "to": to_ms},
+                             **got})
 
     # B47：刚转完就问时，补采可能还没把这段落进 series —— 窗口自动往前扩 3 个周期再算
     if from_ms:
@@ -50,14 +66,17 @@ def cmd_calc(paths, args):
             _cfg = _scene_cfg(paths, scene)
             _polls = _cfg.get("extra_polls") or []
             _every = int((_polls[0].get("every_ms") if _polls else 1000) or 1000)
-            _extend = max(3000, _every * 3)
+            _extend = max(5000, _every * 5)
             widened = series.summarize(paths, tag=tag, field=field,
                                        from_ms=max(0, from_ms - _extend), to_ms=to_ms,
                                        scene=scene)
             if widened["channels"]:
-                widened["note"] = ("刚才的窗口内补采还没落盘，已自动前移 %dms 再算"
+                widened["note"] = ("窗口内样本太少（补采还没采完这段），已自动前移 %dms 再算"
                                    % _extend)
-                return cli_base._ok({"source": "series", **widened})
+                return cli_base._ok({"source": "series",
+                                     "window": {"from": max(0, from_ms - _extend),
+                                                "to": to_ms},
+                                     **widened})
         except Exception as exc:
             swallow("cli_calc.py:b47-widen", exc)
 
