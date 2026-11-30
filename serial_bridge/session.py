@@ -188,35 +188,56 @@ class Session(object):
                     raw += chunk
                 else:
                     time.sleep(0.01)
-            # B48：配置了确认句就"读到匹配行就收"，不等静默（流式设备永远等不到）
+            # B48/B53：有确认句就"读到匹配或到预算"，不等静默（流式设备永远不静默）
             if raw and ack_pattern:
                 try:
                     import re as _re
                     regex = _re.compile(str(ack_pattern))
-                    tail = time.time() + 0.12
-                    while time.time() < tail:
+
+                    def _matched(buffer):
+                        text_now = buffer.decode("utf-8", "replace")
+                        return any(regex.match(line.strip())
+                                   for line in text_now.splitlines() if line.strip())
+
+                    while not _matched(raw) and time.time() < total:
+                        if self._releasing.is_set():
+                            break
+                        self.last_use = time.time()
                         try:
-                            more = self.ser.read(256)
+                            chunk = self.ser.read(256)
                         except Exception:
                             break
-                        if not more:
-                            break
-                        raw += more
-                    matched = any(regex.match(line.strip())
-                                  for line in raw.decode("utf-8", "replace").splitlines()
-                                  if line.strip())
-                    if matched:
-                        text_out = raw.decode("utf-8", "replace")
-                        if raw:
+                        if chunk:
+                            raw += chunk
+                        else:
+                            time.sleep(0.01)
+                    if _matched(raw):
+                        tail = time.time() + 0.12
+                        while time.time() < tail:
                             try:
-                                from . import capture as capture_mod
-                                capture_mod.set_root(self.paths.get("runtime_root"))
-                                capture_mod.record(None, self.com, raw)
-                            except Exception as exc:
-                                swallow("session.py:b48-capture", exc)
+                                more = self.ser.read(256)
+                            except Exception:
+                                break
+                            if not more:
+                                break
+                            raw += more
+                        text_out = raw.decode("utf-8", "replace")
+                        try:
+                            from . import capture as capture_mod
+                            capture_mod.set_root(self.paths.get("runtime_root"))
+                            capture_mod.record(None, self.com, raw)
+                        except Exception as exc:
+                            swallow("session.py:b48-capture", exc)
                         _post_frame(self.com, command, text_out)
                         self.last_use = time.time()
-                        return {"ok": True, "text": text_out, "bytes": len(raw)}
+                        return {
+                            "ok": True, "seq": n,
+                            "rx_text": text_out,
+                            "rx_hex": " ".join("%02X" % b for b in raw),
+                            "bytes": len(raw),
+                            "yielded": self._releasing.is_set(),
+                            "early": "ack",
+                        }
                 except Exception as exc:
                     swallow("session.py:b48-ack", exc)
             if raw:
