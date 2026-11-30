@@ -344,11 +344,16 @@ def _cmd_send_inner(paths, args):
         except Exception as exc:  swallow("cli.py:354", exc)
         return _ok_send(cli_forward._require_reply(data, cfg))
     import os as _os_ack
-    _os_ack.environ["SERIAL_BRIDGE_ACK_PATTERN"] = str(cfg.get("ack_pattern") or "")
+    _cmd_key = str(getattr(args, "command", "") or "").strip().split(" ")[0]
+    _acks = cfg.get("command_acks") or {}
+    _expected = ""
+    if isinstance(_acks, dict):
+        _expected = str(_acks.get(_cmd_key) or _acks.get(args.command) or "")
+    cfg["ack_pattern"] = _expected or str(cfg.get("ack_pattern") or "")
+    _os_ack.environ["SERIAL_BRIDGE_ACK_PATTERN"] = str(cfg["ack_pattern"] or "")
     resolved = cli_forward.resolve_or_ask(paths, scene.name, cfg)
     from . import listener as _listener   # P1：发命令前让监听让口
     _paused = _listener.request_pause(paths["runtime_root"])
-
     if getattr(args, "no_wait", False):
         sent = serial_io.send_only(cfg, resolved["device"], args.command)
         push_mod.push_frame(paths, scene.name, args.command, "",
@@ -370,7 +375,6 @@ def _cmd_send_inner(paths, args):
             "empty": True,
             "submitted": True,
         })
-
     try:
         stale_page = False
         import time as _pt3
@@ -451,11 +455,8 @@ def _cmd_send_inner(paths, args):
         except Exception as exc:
             swallow("cli.py:b50-note", exc)
     state.update(port=resolved["device"], baud=int(cfg.get("baud") or 0), scene=scene.name)
-
     garbage_hint = diag.explain_garbage(result.get("rx_text") or "", resolved, cfg, scene.name)
-
     wait_s = float(result.get("release_wait_s") or 0.0) if isinstance(result, dict) else 0.0
-
     data = {
         "scene": scene.name,
         "command": args.command,
@@ -478,11 +479,9 @@ def _cmd_send_inner(paths, args):
         **({"new_session": True} if result.get("new_session") else {}),
     }
     return _ok_send(cli_forward._require_reply(data, cfg))
-
 def cmd_daemon(paths, args):
     _guard_stop(paths, args, "stop the daemon")   # 值守期间不许收尾
     """管家：常驻持有连接的独立进程（start / stop / status）。
-
     start 是幂等的：已经在跑就返回现有 pid，不会起第二个。
     """
     from . import daemon as daemon_mod

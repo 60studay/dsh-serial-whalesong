@@ -1,26 +1,39 @@
 {
+  "com": "COM10",
   "baud": 38400,
   "newline": "\r\n",
   "origin": "user",
-  "match_location": "1-9",
-  "expect": [
-    "OK",
-    "STATE"
+  "ack_pattern": "^(OK|ERR|VER|\\+)",
+  "extra_polls": [
+    {
+      "command": "E",
+      "every_ms": 300,
+      "parse": {
+        "type": "regex",
+        "pattern": "^E(\\d) raw=(-?\\d+) total=(-?\\d+) spd=(-?\\d+)$",
+        "fields": [
+          "ch",
+          "raw",
+          "total",
+          "spd"
+        ]
+      }
+    }
   ],
-  "expect_note": "无线链路会丢包：回包里既没有 OK 也没有 STATE 就当没收到，自动重发一次",
-  "expect_ok": true,
-  "idempotent_commands": [
-    "P"
+  "note": "测试机：两块 JDY-41 都能通到车；车底盘默认走 COM10（COM7 也是同一批模块，可互换）",
+  "on_connect": [
+    "F1"
   ],
-  "wait_first_byte_ms": 500,
-  "quiet_ms": 120,
-  "timeout_read_ms": 200,
   "protocol_fingerprint": {
     "baud": 38400,
+    "probe": "U",
     "expect": [
-      "$P,",
-      "$M,",
-      "$S,"
+      "VER v1.0"
     ]
+  },
+  "command_acks": {
+    "A": "^(OK RUNNING|ERR STATE)$",
+    "S": "^OK CH1",
+    "X": "^OK IDLE"
   }
 }
