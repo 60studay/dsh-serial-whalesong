@@ -29,10 +29,8 @@ def _keep_seconds(cfg):
         return float((cfg or {}).get("keep_port_s") or 0.0)
     except (TypeError, ValueError):
         return 0.0
-
 def _keep_marker_path(cfg, device):
     """保活标记文件：让**别的进程**知道"这个口是我家网页保活着的，几秒后自己放"。
-
     没有它的话，别人撞到 port_busy 会把自家网页当成"外部程序占用"（1.47 那类误报），
     而且只能硬失败。有了它就能"等一下再开"。
     """
@@ -45,7 +43,6 @@ def _keep_marker_path(cfg, device):
             return ""
     safe = "".join(ch if (ch.isalnum() or ch in "-_.") else "_" for ch in str(device or ""))
     return os.path.join(root, "locks", "%s.keep.json" % (safe or "unknown"))
-
 def _keep_marker_write(cfg, device, baud, until):
     path = _keep_marker_path(cfg, device)
     if not path:
@@ -57,7 +54,6 @@ def _keep_marker_write(cfg, device, baud, until):
                        "until": until}, handle, ensure_ascii=False)
     except OSError:
         pass
-
 def _keep_marker_clear(cfg, device):
     path = _keep_marker_path(cfg, device)
     if not path:
@@ -66,10 +62,8 @@ def _keep_marker_clear(cfg, device):
         os.unlink(path)
     except OSError:
         pass
-
 def wait_kept_port(cfg, device, max_s=3.5):
     """别人要口、撞到 port_busy 时：若是**自家网页的保活**在占着，就等它放。
-
     返回 True 表示"等它放开了，可以重试打开"。没有标记/标记是死的 → False（照常报错）。
     """
     path = _keep_marker_path(cfg, device)
@@ -98,7 +92,6 @@ def wait_kept_port(cfg, device, max_s=3.5):
         time.sleep(0.1)
         waited += 0.1
     return not os.path.exists(path)
-
 def _keep_drop_locked():
     ser = _KEEP["ser"]
     device = _KEEP["device"]
@@ -111,7 +104,6 @@ def _keep_drop_locked():
             swallow("io.py:124", exc)
     if device:
         _keep_marker_clear(None, device)
-
 def _keep_take(cfg, device, baud):
     """有同口同波特率的保活句柄就拿去用；否则返回 None（照常新开）。"""
     if _keep_seconds(cfg) <= 0:
@@ -129,7 +121,6 @@ def _keep_take(cfg, device, baud):
         _KEEP["until"] = 0.0
         _keep_marker_clear(cfg, _KEEP["device"])
         return ser
-
 def _keep_put(cfg, device, baud, ser):
     """用完别关，交给看门狗保活 keep 秒。返回 True 表示"接管了，别关"。"""
     seconds = _keep_seconds(cfg)
@@ -244,7 +235,7 @@ def _expect_markers(cfg):
         raw = [raw]
     return [str(item) for item in (raw or []) if str(item).strip()]
 
-def _read_window(ser, first_byte_ms, quiet_ms, total_budget_ms):
+def _read_window(ser, first_byte_ms, quiet_ms, total_budget_ms, stop_file=None):
     """读一个窗口：等首字节 → 等线路安静。两者都有总预算，刷数据的设备也不会卡死。"""
     out = b""
     t0 = time.time()
@@ -253,6 +244,13 @@ def _read_window(ser, first_byte_ms, quiet_ms, total_budget_ms):
         now = time.time()
         if (now - t0) * 1000 >= total_budget_ms:
             break
+        if stop_file:
+            try:
+                import os as _os_stop
+                if _os_stop.path.isfile(stop_file):
+                    break
+            except OSError:
+                pass
         chunk = ser.read(256)
         now = time.time()
         if chunk:
@@ -404,7 +402,8 @@ def _transact_inner(cfg, device, payload, baud=None, raw_bytes=None):
                                                        total_budget_ms, _ack)
                 cfg["_ack_matched"] = _matched
             else:
-                out = _read_window(ser, first_byte_ms, quiet_ms, total_budget_ms)
+                out = _read_window(ser, first_byte_ms, quiet_ms, total_budget_ms,
+                                   stop_file=cfg.get("_stop_file"))
         markers = _expect_markers(cfg)
         retried = False
         expect_ok = bool(cfg.get("expect_ok"))

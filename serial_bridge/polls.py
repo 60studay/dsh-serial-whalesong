@@ -110,17 +110,32 @@ def sample_once(cfg, device, poll, timeout_s=1.0, detail=None, tries=0):
     if not tries:
         tries = 1 if (poll.get("parse") or {}).get("pattern") else 3
     last_text = ""
+    _busy_marker = ""
+    try:
+        _root = str((cfg or {}).get("_runtime_root") or "")
+        if _root:
+            _busy_marker = os.path.join(_root, "state", "send.busy")
+    except Exception:
+        _busy_marker = ""
     for _attempt in range(max(1, int(tries))):
+        # B55：手动命令优先 —— 有 send.busy 就放弃这一拍，别让用户等补采
+        if _busy_marker and os.path.isfile(_busy_marker):
+            info["error"] = "yielded"
+            info["reply"] = "让给手动命令"
+            return []
         try:
             # N13：只按"匹配行断流"收（不写死通道数）；遥测行不影响判断
             _fast = dict(cfg)
-            _fast["wait_first_byte_ms"] = min(int(_fast.get("wait_first_byte_ms") or 500), 500)
-            _fast["quiet_ms"] = min(int(_fast.get("quiet_ms") or 120), 150)
+            if _busy_marker:
+                _fast["_stop_file"] = _busy_marker
+            # B55：单次采样窗口压到 300ms 内 —— 手动命令最多等这么久
+            _fast["wait_first_byte_ms"] = min(int(_fast.get("wait_first_byte_ms") or 500), 300)
+            _fast["quiet_ms"] = min(int(_fast.get("quiet_ms") or 120), 120)
             _parse = (poll.get("parse") or {})
             if _parse.get("pattern"):
                 _fast["match_regex"] = _parse["pattern"]
                 _fast["line_quiet_ms"] = int(_parse.get("line_quiet_ms") or 120)
-                _fast["match_timeout_ms"] = int(_parse.get("match_timeout_ms") or 800)
+                _fast["match_timeout_ms"] = min(int(_parse.get("match_timeout_ms") or 800), 300)
             result = serial_io.transact(_fast, device, poll["command"])
         except Exception as exc:
             info["error"] = type(exc).__name__
@@ -227,7 +242,7 @@ def start(paths, cfg, device, scene=""):
                 except Exception:
                     _hb = None
                 try:
-                    rows = sample_once(cfg, device, poll, detail=info)
+                    rows = sample_once(dict(cfg, _runtime_root=str(paths.get("runtime_root") or "")), device, poll, detail=info)
                 finally:
                     if _hb is not None:
                         try:
