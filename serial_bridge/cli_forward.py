@@ -312,7 +312,10 @@ def send_with_budget(cfg, device, command, budget_s=None, retry_once=False,
                         _url = None
             if _url:
                 _t0 = time.time()
-                _got = _session_http(_url, "/send", {"text": command, "wait": True}, timeout=15)
+                _got = _session_http(_url, "/send",
+                                 {"text": command, "wait": True,
+                                  "ack_pattern": (cfg or {}).get("ack_pattern")},
+                                 timeout=15)
                 if _got.get("ok"):
                     _got = adapt_session_result(_got, command, _t0)
                     # 会话这条路也要认"期望回包"：无线链路丢包时回包里只有 10Hz 上报、

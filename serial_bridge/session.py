@@ -188,6 +188,37 @@ class Session(object):
                     raw += chunk
                 else:
                     time.sleep(0.01)
+            # B48：配置了确认句就"读到匹配行就收"，不等静默（流式设备永远等不到）
+            if raw and ack_pattern:
+                try:
+                    import re as _re
+                    regex = _re.compile(str(ack_pattern))
+                    tail = time.time() + 0.12
+                    while time.time() < tail:
+                        try:
+                            more = self.ser.read(256)
+                        except Exception:
+                            break
+                        if not more:
+                            break
+                        raw += more
+                    matched = any(regex.match(line.strip())
+                                  for line in raw.decode("utf-8", "replace").splitlines()
+                                  if line.strip())
+                    if matched:
+                        text_out = raw.decode("utf-8", "replace")
+                        if raw:
+                            try:
+                                from . import capture as capture_mod
+                                capture_mod.set_root(self.paths.get("runtime_root"))
+                                capture_mod.record(None, self.com, raw)
+                            except Exception as exc:
+                                swallow("session.py:b48-capture", exc)
+                        _post_frame(self.com, command, text_out)
+                        self.last_use = time.time()
+                        return {"ok": True, "text": text_out, "bytes": len(raw)}
+                except Exception as exc:
+                    swallow("session.py:b48-ack", exc)
             if raw:
                 quiet = time.time() + 0.25
                 while time.time() < quiet and time.time() < total:
@@ -351,7 +382,8 @@ class Session(object):
                     return
                 if self.path.startswith("/send"):
                     try:
-                        result = session.send(body.get("text") or "", body.get("wait", True))
+                        result = session.send(body.get("text") or "", body.get("wait", True),
+                                          body.get("ack_pattern"))
                     except BridgeError as exc:
                         self._json(400, {"ok": False, "error": exc.to_dict()})
                         return

@@ -409,7 +409,6 @@ def _transact_inner(cfg, device, payload, baud=None, raw_bytes=None):
         retried = False
         expect_ok = bool(cfg.get("expect_ok"))
         if (expect_ok and raw_bytes is None and not retried
-                and not cfg.get("match_regex")
                 and _looks_failed(_decode_rx(cfg, out)) and _is_idempotent(cfg, payload)):
             first_text = _decode_rx(cfg, out)
             ser.write(_encode_text(cfg, payload) + newline)
@@ -450,7 +449,6 @@ def _transact_inner(cfg, device, payload, baud=None, raw_bytes=None):
         _prof["tail_ms"] = round((time.time() - _t_tail) * 1000.0, 1)
         _prof["total_ms"] = round((time.time() - started) * 1000.0, 1)
         _prof["lock_ms"] = round(float(cfg.get("_prof_lock_ms") or 0), 1)
-        _prof["has_ack"] = bool(cfg.get("ack_pattern"))
         cfg["_prof"] = _prof
         if os.environ.get("SERIAL_BRIDGE_PROFILE"):
             import sys as _sys
