@@ -352,6 +352,8 @@ def _cmd_send_inner(paths, args):
         except Exception as exc:  swallow("cli.py:354", exc)
         return _ok_send(cli_forward._require_reply(data, cfg))
 
+    import os as _os_ack
+    _os_ack.environ["SERIAL_BRIDGE_ACK_PATTERN"] = str(cfg.get("ack_pattern") or "")
     resolved = cli_forward.resolve_or_ask(paths, scene.name, cfg)
     from . import listener as _listener   # P1：发命令前让监听让口
     _paused = _listener.request_pause(paths["runtime_root"])

@@ -1,37 +1,29 @@
 """串口收发核心。
-
 保持 v1 的两个好设计：
 - **不常驻、不占口**：每次调用临时开连接 → 收发 → 关闭
 - **回包节奏**：先等首字节（设备可能要想一会儿才回）→ 再等线路安静
-
 v2 新增：
 - 三类故障分开报（未连接 / 被占用 / 无响应），见 errors.py
 - 收发统一返回原始 bytes，hex 由上层渲染（3.4 要求"不要后端先解码再转，会丢数据"）
-
 v3 起底层改成 Transport：这里只保留"业务级收发"（发一条、按节奏收一段），
 具体是串口还是 TCP 由 transport.py 决定，本文件不 import pyserial。
 """
-
 import json
 import os
 import threading
 import time
-
 from .swallow import swallow
 from .errors import BridgeError
 from .hooks import after_result as capture_result
 from .locking import port_lock
 from .ports import resolve_port
 from .transport import create_transport
-
 MAX_RX_BYTES = 256 * 1024
-
 #
 #
 _KEEP = {"ser": None, "device": "", "baud": 0, "until": 0.0, "thread": None}
 _keep_lock = threading.Lock()
 KEEP_DEFAULT_S = 3.0
-
 def _keep_seconds(cfg):
     try:
         return float((cfg or {}).get("keep_port_s") or 0.0)
@@ -404,7 +396,15 @@ def _transact_inner(cfg, device, payload, baud=None, raw_bytes=None):
             from . import line_read
             out = line_read.read(ser, cfg, first_byte_ms, quiet_ms, total_budget_ms)
         else:
-            out = _read_window(ser, first_byte_ms, quiet_ms, total_budget_ms)
+            _ack = (cfg.get("ack_pattern") or cfg.get("_ack_pattern")
+                    or os.environ.get("SERIAL_BRIDGE_ACK_PATTERN"))
+            if _ack and raw_bytes is None:
+                from . import ackread
+                out, _matched = ackread.read_until_ack(ser, cfg, first_byte_ms, quiet_ms,
+                                                       total_budget_ms, _ack)
+                cfg["_ack_matched"] = _matched
+            else:
+                out = _read_window(ser, first_byte_ms, quiet_ms, total_budget_ms)
         markers = _expect_markers(cfg)
         retried = False
         expect_ok = bool(cfg.get("expect_ok"))
@@ -450,6 +450,7 @@ def _transact_inner(cfg, device, payload, baud=None, raw_bytes=None):
         _prof["tail_ms"] = round((time.time() - _t_tail) * 1000.0, 1)
         _prof["total_ms"] = round((time.time() - started) * 1000.0, 1)
         _prof["lock_ms"] = round(float(cfg.get("_prof_lock_ms") or 0), 1)
+        _prof["has_ack"] = bool(cfg.get("ack_pattern"))
         cfg["_prof"] = _prof
         if os.environ.get("SERIAL_BRIDGE_PROFILE"):
             import sys as _sys
