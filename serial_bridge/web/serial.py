@@ -65,15 +65,42 @@ def _brief_error(exc):
     return msg[:20]
 
 
+def _timing(line):
+    """把一条打点追加到 runtime/state/send-timing.jsonl（页面各条路径都能用）。"""
+    try:
+        import json
+        import os
+        import time
+        root = os.environ.get("SERIAL_BRIDGE_LOG_DIR") or ""
+        if not root:
+            return
+        path = os.path.join(root, ".runtime", "state", "send-timing.jsonl")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "a", encoding="utf-8") as handle:
+            handle.write(json.dumps({"t": round(time.time(), 3), "line": line},
+                                    ensure_ascii=False) + "\n")
+    except Exception:
+        pass
+
+
 class SerialMixin(object):
 
     # ── 动作 ────────────────────────────────────────────────────────────────
-    def _wait_echo(self, timeout_s, silence_s):
-        """从读线程的缓冲里凑一条回显：先等首字节，再等到静默。
+    def _wait_echo(self, timeout_s, silence_s, ack_pattern=None):
+        """从读线程的缓冲里凑一条回显：先等首字节，再等到静默/收到确认句。
 
         为什么不用 `transact()`：那个会 open/close 一次，而此刻口正被自家握着。
         这里只读缓冲（`loop.take()`），不动句柄。
+        B55：给了 ack_pattern 时"匹配到确认句 + 40ms 尾巴"就返回，
+             不再等永远等不到的静默（车持续上报 -> 原来固定吃满 ~1 秒）。
         """
+        regex = None
+        if ack_pattern:
+            try:
+                import re as _re_echo
+                regex = _re_echo.compile(str(ack_pattern))
+            except Exception:
+                regex = None
         out = b""
         deadline = time.time() + timeout_s
         while time.time() < deadline and not out:
@@ -83,11 +110,23 @@ class SerialMixin(object):
         if not out:
             return b""
         quiet_at = time.time() + silence_s
+        hit_at = 0.0
         while time.time() < quiet_at:
             chunk = self.loop.take()
             if chunk:
                 out += chunk
                 quiet_at = time.time() + silence_s
+                if regex is not None:
+                    try:
+                        _text = out.decode("utf-8", "replace")
+                    except Exception:
+                        _text = ""
+                    if any(regex.match(line.strip())
+                           for line in _text.splitlines() if line.strip()):
+                        if not hit_at:
+                            hit_at = time.time()
+                        elif time.time() - hit_at >= 0.04:
+                            return out          # 确认句 + 40ms 尾巴
             else:
                 time.sleep(0.01)
         return out
@@ -212,7 +251,10 @@ class SerialMixin(object):
             # 1.44：这是"临时接管"（带倒计时），不是永久 —— 时长可在偏好里改。
             self.state.note_human_command(hold_s=self._human_hold_seconds())
 
+        _timing("before_proxy %.0fms" % ((time.time() - _t_in) * 1000.0))
         proxied = self._proxy_send_to_daemon(command, mode, actor, source)
+        _timing("after_proxy %.0fms（proxied=%s）"
+                % ((time.time() - _t_in) * 1000.0, proxied is not None))
         if proxied is not None:
             return proxied
 
@@ -256,9 +298,20 @@ class SerialMixin(object):
                 # 轻模式（定时占口）也要**同步拿回显**：只回 accepted 会让调用方按
                 # no_response 判失败 —— 等于换个姿势失败。
                 cfg = self.effective_cfg()
+                _acks = (self.scene.cfg or {}).get("command_acks") or {}
+                _expect = ""
+                try:
+                    if isinstance(_acks, dict) and _acks:
+                        _head = str(command).split(" ")[0]
+                        _expect = str(_acks.get(_head) or _acks.get(command) or "")
+                except Exception:
+                    _expect = ""
+                _timing("before_echo %.0fms" % ((time.time() - _t_in) * 1000.0))
                 raw = self._wait_echo(
                     max(0.8, int(cfg.get("wait_first_byte_ms") or 1500) / 1000.0),
-                    max(0.02, int(cfg.get("timeout_read_ms") or 200) / 1000.0))
+                    max(0.02, int(cfg.get("timeout_read_ms") or 200) / 1000.0),
+                    ack_pattern=_expect)
+                _timing("after_echo %.0fms" % ((time.time() - _t_in) * 1000.0))
             text = raw.decode("utf-8", errors="replace")
             if text:
                 self.logger.append("RX", text)
@@ -352,9 +405,13 @@ class SerialMixin(object):
                 except Exception:
                     pass
                 _t_tx = time.time()
-                result = serial_io.transact(
-                    cfg, resolved["device"], command,
-                    raw_bytes=payload_bytes if mode == "hex" else None)
+                _timing("before_transact %.0fms" % ((time.time() - _t_in) * 1000.0))
+                from .. import port_yield as _yield
+                with _yield.guard(self.paths, wait_s=0.6):
+                    result = serial_io.transact(
+                        cfg, resolved["device"], command,
+                        raw_bytes=payload_bytes if mode == "hex" else None)
+                _timing("after_transact %.0fms" % ((time.time() - _t_in) * 1000.0))
                 try:
                     self.logger.append("TIMING", "transact %.0fms（进入至今 %.0fms）"
                                        % ((time.time() - _t_tx) * 1000.0,

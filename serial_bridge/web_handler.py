@@ -285,7 +285,9 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     body.get("options"),
                     str(body.get("source") or "page-user")))
             if path == "/send":
-                return self._json(self.ctx["send"](
+                import time as _t_h
+                _t_begin = _t_h.time()
+                _result = self.ctx["send"](
                     str(body.get("text") or ""),
                     str(body.get("mode") or "text"),
                     str(body.get("actor") or "human"),
@@ -298,7 +300,28 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     baud=int(body.get("baud") or 0),
                     # 1.89：本次这条用什么编码（auto / utf-8 / gbk），hex 模式会被忽略
                     encoding=str(body.get("encoding") or ""),
-                ))
+                )
+                try:
+                    import json as _json_h
+                    import os as _os_h
+                    _root = str((self.ctx.get("paths") or {}).get("runtime_root") or "")
+                    if _root:
+                        _p = _os_h.path.join(_root, "state", "send-timing.json")
+                        _os_h.makedirs(_os_h.path.dirname(_p), exist_ok=True)
+                        _rows = []
+                        if _os_h.path.isfile(_p):
+                            try:
+                                with open(_p, encoding="utf-8-sig") as _h:
+                                    _rows = _json_h.load(_h) or []
+                            except (OSError, ValueError):
+                                _rows = []
+                        _rows.append({"ms": round((_t_h.time() - _t_begin) * 1000.0, 1),
+                                      "command": str(body.get("text") or "")})
+                        with open(_p, "w", encoding="utf-8", newline="\n") as _h:
+                            _h.write(_json_h.dumps(_rows[-20:], ensure_ascii=False))
+                except Exception:
+                    pass
+                return self._json(_result)
             if path == "/frames":
                 # 1.52：**页面之外**的发送者（会话进程 / CLI 直发）把帧投进来，
                 # 否则用户开了窗口却什么都看不到（"我们说他干了，但什么也没给你看"）。
