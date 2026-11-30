@@ -32,13 +32,11 @@ _KEEP = {"ser": None, "device": "", "baud": 0, "until": 0.0, "thread": None}
 _keep_lock = threading.Lock()
 KEEP_DEFAULT_S = 3.0
 
-
 def _keep_seconds(cfg):
     try:
         return float((cfg or {}).get("keep_port_s") or 0.0)
     except (TypeError, ValueError):
         return 0.0
-
 
 def _keep_marker_path(cfg, device):
     """保活标记文件：让**别的进程**知道"这个口是我家网页保活着的，几秒后自己放"。
@@ -55,7 +53,6 @@ def _keep_marker_path(cfg, device):
             return ""
     safe = "".join(ch if (ch.isalnum() or ch in "-_.") else "_" for ch in str(device or ""))
     return os.path.join(root, "locks", "%s.keep.json" % (safe or "unknown"))
-
 
 def _keep_marker_write(cfg, device, baud, until):
     path = _keep_marker_path(cfg, device)
@@ -396,6 +393,15 @@ def _transact_inner(cfg, device, payload, baud=None, raw_bytes=None):
     keep_ok = False
     out = b""          # 失败路径也要落盘（对面 23:05 ③）：先占位，finally 里统一写
     try:
+        # B46：先"排干"上一轮可能还在路上的回包（最多 150ms 静默），再清缓冲再写
+        try:
+            deadline = time.time() + 0.15
+            while time.time() < deadline:
+                chunk = ser.read(256)
+                if not chunk:
+                    break
+        except Exception as exc:
+            swallow("io.py:b46-drain", exc)
         ser.reset_input_buffer()
         if raw_bytes is not None:
             ser.write(raw_bytes)
@@ -574,7 +580,6 @@ def describe_no_response(resolved, cfg, baud=None):
         "TX/RX 是否接反",
         "命令是否需要换行结尾（当前 newline=%r）" % cfg.get("newline", "\\r\\n"),
     ]
-    # 两条 CH340 同时插着时，"场景落到 A、设备其实在 B"是最常见的坑；
     # 只提示波特率/接线会让人白拆线。
     try:
         from .ports import same_model_ports
@@ -602,13 +607,8 @@ def describe_no_response(resolved, cfg, baud=None):
     )
 
 
-# ── 对外入口：全部套上「按物理端口」的跨进程锁 ──────────────────────────────
 #
-# 为什么锁加在这一层：serial_send / 网页发送 / 定时发送 / 管家，
-# **四条路径最终都走这里**，加在 supervisor 或 cli 都会漏掉别的入口。
 #
-# 为什么要锁：两个 AI 同时用一个串口时会**串包**（A 拿到 B 的回包），
-# 不是"慢一点"的问题。实测 6 个并发、8 个请求，回包正确 0/8。
 
 
 def transact(cfg, device, payload, baud=None, raw_bytes=None):
@@ -657,7 +657,6 @@ def _flush_tx(ser):
         if target is not None and hasattr(target, "flush"):
             target.flush()
         else:
-            # 明确记一笔"这个对象没有 flush"（不再伪装成"等过了"）
             swallow("io.py:655:no-flush", None)
     except Exception as exc:
         swallow("io.py:655", exc)

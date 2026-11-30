@@ -30,6 +30,7 @@ def _scene_cfg(paths, name):
 
 def cmd_calc(paths, args):
     from . import cli_base, series
+    from .swallow import swallow
 
     channel = str(getattr(args, "channel", "") or "").strip()
     scene = str(getattr(args, "scene", "") or "").strip()
@@ -42,6 +43,23 @@ def cmd_calc(paths, args):
                            scene=scene)
     if got["channels"]:
         return cli_base._ok({"source": "series", **got})
+
+    # B47：刚转完就问时，补采可能还没把这段落进 series —— 窗口自动往前扩 3 个周期再算
+    if from_ms:
+        try:
+            _cfg = _scene_cfg(paths, scene)
+            _polls = _cfg.get("extra_polls") or []
+            _every = int((_polls[0].get("every_ms") if _polls else 1000) or 1000)
+            _extend = max(3000, _every * 3)
+            widened = series.summarize(paths, tag=tag, field=field,
+                                       from_ms=max(0, from_ms - _extend), to_ms=to_ms,
+                                       scene=scene)
+            if widened["channels"]:
+                widened["note"] = ("刚才的窗口内补采还没落盘，已自动前移 %dms 再算"
+                                   % _extend)
+                return cli_base._ok({"source": "series", **widened})
+        except Exception as exc:
+            swallow("cli_calc.py:b47-widen", exc)
 
     cfg = _scene_cfg(paths, scene)
     if not channel:
