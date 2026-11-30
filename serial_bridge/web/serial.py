@@ -105,6 +105,30 @@ class SerialMixin(object):
         command = str(text or "").strip()
         if not command:
             raise BridgeError("config", "command cannot be empty")
+        import time as _t_send
+        _marks = {"started": _t_send.time()}
+
+        def _mark(name):
+            _marks[name] = round((_t_send.time() - _marks["started"]) * 1000.0, 1)
+
+        def _flush_marks():
+            try:
+                import json as _json
+                import os as _os
+                path = _os.path.join(self.paths["runtime_root"], "state", "send-timing.json")
+                _os.makedirs(_os.path.dirname(path), exist_ok=True)
+                rows = []
+                if _os.path.isfile(path):
+                    try:
+                        with io.open(path, encoding="utf-8-sig") as handle:
+                            rows = _json.load(handle) or []
+                    except (OSError, ValueError):
+                        rows = []
+                rows.append(dict(_marks, command=command))
+                with io.open(path, "w", encoding="utf-8", newline="\n") as handle:
+                    handle.write(_json.dumps(rows[-20:], ensure_ascii=False))
+            except Exception:
+                pass
 
         # 1.77：**页面这条路径也要过一遍危险命令闸门**。
         # 以前只有 CLI / 工具会拦，人从页面点发送就绕过去了（而且页面是"人按的"，
@@ -328,9 +352,11 @@ class SerialMixin(object):
             cfg["encoding"] = normalize_mode(encoding)
         # P1：常驻监听握着口时，发命令前先让它让开，发完（finally）再放回去
         try:
+            _mark("before_pause")
             from .. import listener as _listener
             _root = self.paths["runtime_root"]
             _paused = _listener.request_pause(_root)
+            _mark("after_pause")
         except Exception:
             _listener, _root, _paused = None, "", False
         try:
@@ -345,9 +371,11 @@ class SerialMixin(object):
                             cfg["ack_pattern"] = _expect      # B55：页面发送也按命令级确认句收
                 except Exception as exc:
                     swallow("serial.py:b55-ack", exc)
+                _mark("before_transact")
                 result = serial_io.transact(
                     cfg, resolved["device"], command,
                     raw_bytes=payload_bytes if mode == "hex" else None)
+                _mark("after_transact")
             finally:
                 try:
                     if _paused and _listener is not None:
