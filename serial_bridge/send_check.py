@@ -12,7 +12,7 @@ import time
 
 from . import fingerprint
 
-CACHE_S = 30.0
+CACHE_S = 300.0   # B48②：同一口+同一场景 5 分钟内不重复探（原来 30 秒，10 轮里会反复吃 1 秒）
 
 
 def _cache_path(paths):

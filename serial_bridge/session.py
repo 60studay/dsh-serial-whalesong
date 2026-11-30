@@ -157,6 +157,16 @@ class Session(object):
             if self.ser is None:
                 raise BridgeError("port_busy", "session released; start a new hold call.")
             try:
+                # B48：写之前先把"上一条命令残留/流式上报"的旧字节排干再清缓冲，
+                # 否则旧字节会被当成本次回包（A 拿到 OK IDLE 就是这么来的）
+                try:
+                    drain_deadline = time.time() + 0.12
+                    while time.time() < drain_deadline:
+                        if not self.ser.read(256):
+                            break
+                    self.ser.reset_input_buffer()
+                except Exception as exc:
+                    swallow("session.py:b48-drain", exc)
                 # 让位例外：write 已经开始就把这一条写完再放手（半条命令更糟）
                 with self._write_lock:
                     self.ser.write((command + "\r\n").encode("utf-8"))
@@ -291,6 +301,7 @@ class Session(object):
             return {
                 "ok": True,
                 "seq": n,
+                "no_new_response": not raw,
                 "rx_text": text_out,
                 "rx_hex": " ".join("%02X" % b for b in raw),
                 "bytes": len(raw),
