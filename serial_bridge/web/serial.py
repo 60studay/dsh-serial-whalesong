@@ -384,12 +384,14 @@ class SerialMixin(object):
             try:
                 try:
                     _acks = (self.scene.cfg or {}).get("command_acks") or {}
+                    _expect = ""
                     if isinstance(_acks, dict) and _acks:
                         _head = str(command).split(" ")[0]
                         _expect = str(_acks.get(_head) or _acks.get(command) or "")
-                        cfg = dict(cfg)
-                        # 收口 1：没有 command_acks 时用通用兜底（只做早停）
-                        cfg["ack_pattern"] = _expect or r"^(OK|ERR|\+)"
+                    cfg = dict(cfg)
+                    # 收口 1：没有 command_acks 时用通用兜底（只做早停，不改〔响应〕）
+                    cfg["ack_pattern"] = _expect or r"^(OK|ERR|\+)"
+                    _timing("path=fallback ack=%s" % cfg["ack_pattern"][:24])
                 except Exception as exc:
                     swallow("serial.py:b55-ack", exc)
                 try:
@@ -404,6 +406,7 @@ class SerialMixin(object):
                     result = serial_io.transact(
                         cfg, resolved["device"], command,
                         raw_bytes=payload_bytes if mode == "hex" else None)
+                _timing("ack_matched=%s" % bool(cfg.get("_ack_matched")))
                 _timing("after_transact %.0fms" % ((time.time() - _t_in) * 1000.0))
                 try:
                     self.logger.append("TIMING", "transact %.0fms（进入至今 %.0fms）"
