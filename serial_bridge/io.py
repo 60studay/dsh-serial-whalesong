@@ -18,6 +18,7 @@ from .hooks import after_result as capture_result
 from .locking import port_lock
 from .ports import resolve_port
 from .transport import create_transport
+from . import txlog as _txlog
 MAX_RX_BYTES = 256 * 1024
 #
 #
@@ -292,7 +293,6 @@ def _open_with_retry(cfg, device, baud=None, attempts=3, gap_s=0.25,
                       detail="step=open")
         try:
             return (_keep_take(cfg, device, baud) or open_port(cfg, device, baud))
-            return open_port(cfg, device, baud)
         except BridgeError as exc:
             if exc.kind != "port_busy":
                 raise
