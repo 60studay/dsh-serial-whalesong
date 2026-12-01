@@ -14,17 +14,7 @@ def once(paths, scene_name, device):
         out["events"] = "failed: %r" % (exc,)
     try:
         from . import polls
-        import threading
-
-        def _start_polls():
-            try:
-                polls.boot(paths, scene_name, device)
-            except Exception:
-                pass
-
-        # 放到独立线程：boot 的调用方（页面 heartbeat）只做登记，不做串口操作
-        threading.Thread(target=_start_polls, name="polls-warmup", daemon=True).start()
-        out["polls"] = "started(async)"
+        out["polls"] = polls.boot(paths, scene_name, device)
     except Exception as exc:
         out["polls"] = "failed: %r" % (exc,)
     return out
