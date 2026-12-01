@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """把"发给网页/会话"这几条转发路径从 cli.py 拆出来（2026-11-10）。
 
 为什么拆：`cli.py` 长到 710 行，破了 700 行硬上限（结构体检会红）。
@@ -26,7 +25,6 @@ from .errors import BridgeError
 from . import session as session_mod
 from .state import _safe_name
 
-
 def _forward_to_web(paths, scene_name, command, actor, com="", baud=0):
     """网页在跑时，把命令交给它发（Bug 8）。
 
@@ -47,11 +45,7 @@ def _forward_to_web(paths, scene_name, command, actor, com="", baud=0):
         "text": command,
         "mode": "text",
         "actor": actor,
-        # 21:10（对面：CLI 发的必须是 cli，不是 human/web）——
-        # 页面据此决定这条 note 的 source：cli / agent / page-script。
         "source": "cli" if actor != "ai" else "agent",
-        # 1.45：`--com/--baud` 是**这一次调用**的覆盖，转发给页面时也必须带过去，
-        # 否则实例拿着场景重新解析 → 双 CH340 时歧义 → 命令明明有口却发不出去。
         "com": com or "",
         "baud": int(baud or 0),
     }, ensure_ascii=False).encode("utf-8")
@@ -62,14 +56,12 @@ def _forward_to_web(paths, scene_name, command, actor, com="", baud=0):
         with urllib.request.urlopen(request, timeout=30) as resp:
             return json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
-        # 4xx 也带 JSON 错误体（比如 control_blocked），要原样传出去
         try:
             return json.loads(exc.read().decode("utf-8"))
         except Exception:
             return None
     except Exception:
         return None
-
 
 def _warn_page_not_seeing(paths, scene_name):
     """网页记录在、但连不上时，明确告诉调用方"这条不会出现在页面上"。"""
@@ -89,7 +81,6 @@ def _warn_page_not_seeing(paths, scene_name):
           "python bridge.py webctl --action open --scene %s"
           % (scene_name, url, scene_name), file=sys.stderr)
 
-
 def _session_http(url, path, payload=None, timeout=20):
     import urllib.request
     data = None
@@ -100,13 +91,11 @@ def _session_http(url, path, payload=None, timeout=20):
     with urllib.request.urlopen(request, timeout=timeout) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
-
 def _session_alive(url):
     try:
         return bool(_session_http(url, "/ping", None, timeout=3).get("ok"))
     except Exception:
         return False
-
 
 def _ensure_session(paths, com, baud, idle=60.0, scene_name=""):
     """拿到（必要时拉起）这个口上的会话进程，返回它的 url。"""
@@ -121,7 +110,6 @@ def _ensure_session(paths, com, baud, idle=60.0, scene_name=""):
     env["SERIAL_BRIDGE_RUNTIME_DIR"] = paths["runtime_root"]
     env["SERIAL_BRIDGE_LOG_DIR"] = paths["log_root"]
     env["SERIAL_BRIDGE_PROTO_DIR"] = paths["protocol_root"]
-    # 1.52：让会话知道自己该把帧投给哪个网页（没有网页就不设，会话不打扰任何人）
     try:
         inst = os.path.join(paths["runtime_root"], "state",
                             "%s.web.json" % session_mod._safe(scene_name))
@@ -131,7 +119,6 @@ def _ensure_session(paths, com, baud, idle=60.0, scene_name=""):
     except Exception as exc:  swallow("cli_forward.py:130", exc)
     flags = 0
     if os.name == "nt":
-        # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP + CREATE_NO_WINDOW（1.51）
         flags = 0x00000008 | 0x00000200 | 0x08000000
     subprocess.Popen(
         [sys.executable, "-m", "serial_bridge.session",
@@ -145,15 +132,12 @@ def _ensure_session(paths, com, baud, idle=60.0, scene_name=""):
         if url and _session_alive(url):
             return url
         time.sleep(0.15)
-    # 20:35（测试方）：起会话超时别再报"鲸歌内部错误/port_busy"，
-    # 给它一个能看懂的 kind + 三条下一步。
     raise BridgeError(
         "session_timeout",
         "会话没起来（等了 10 秒）：%s 可能被占，或设备在复位。" % com,
         hint=["run serial_status to see who holds it",
               "try a single send without --hold first",
               "check the device is powered and the cable is snug"])
-
 
 def send_with_release_wait(cfg, device, command, retry_busy=False):
     """页面刚关掉时，Windows 要 1~2 秒才释放句柄 —— 这里**短重试**并如实报等待（22:20）。
@@ -171,13 +155,10 @@ def send_with_release_wait(cfg, device, command, retry_busy=False):
                 result["release_wait_s"] = round(waited, 1)
             return result
         except BridgeError as exc:
-            # 只在"调用方确认过这个口刚被一个已退出的页面实例占着"时才重试；
-            # 否则一次 port_busy 会被反复重试 + 反复探测，实测能拖到 60 秒以上。
             if exc.kind != "port_busy" or not retry_busy or waited >= 2.0:
                 raise
             time.sleep(step)
             waited += step
-
 
 def auto_baud_send(paths, scene, cfg, args, actor, resolved_device):
     """自动波特率：**只调用 `probe_novel` 的实现**（14:25 ⑤），不再自己扫档。
@@ -193,7 +174,6 @@ def auto_baud_send(paths, scene, cfg, args, actor, resolved_device):
     from . import push as push_mod
     from .errors import BridgeError
 
-    # 13:10 的硬规矩：同一个口最多自动识别 2 次，用完了停下来问人（实现见 probe_novel）
     _root = str((cfg or {}).get("_runtime_root") or "")
     if _root:
         probe_novel.require_attempts_left(_root, resolved_device)
@@ -236,6 +216,26 @@ def auto_baud_send(paths, scene, cfg, args, actor, resolved_device):
         "note": "自动波特率：%d 有回应（来自 probe_novel 的可读性选档）" % baud,
     })
 
+def _attach_identity(cfg, device, result):
+    """B56：在统一发送入口补一次指纹核对（session/直连两条路都覆盖）。"""
+    try:
+        if not isinstance(result, dict) or result.get("identity_check"):
+            return result
+        scene_name = str((cfg or {}).get("_scene") or "")
+        paths = (cfg or {}).get("_paths") or {}
+        if not scene_name or not paths.get("protocol_root"):
+            return result
+        from . import send_check
+        from .config import load_scene
+        scene = load_scene(paths["common_config"], paths["protocol_root"], scene_name)
+        info = send_check.check(paths, scene, device)
+        if info:
+            result = dict(result)
+            result["identity_check"] = info
+    except Exception as exc:
+        swallow("cli_forward.py:attach-identity", exc)
+    return result
+
 def send_with_retry_once(cfg, device, command, retry_once=False, dangerous=False,
                          retry_busy=False):
     """发一条；`retry_once=true` 且回包为空/是噪声时**只重发一次**（10:30 第 5 件）。
@@ -246,7 +246,7 @@ def send_with_retry_once(cfg, device, command, retry_once=False, dangerous=False
     result = serial_io.transact(cfg, device, command)
     _prof_f("after_send_before_return=%.0fms" % 0)
     if not retry_once:
-        return result
+        return _attach_identity(cfg, device, result)
 
     text = (result.get("rx_text") or "").strip()
     retry_needed = not text
@@ -269,9 +269,7 @@ def send_with_retry_once(cfg, device, command, retry_once=False, dangerous=False
     retry["retry_first"] = {"bytes": result.get("bytes") or 0, "hex": (result.get("rx_hex") or "")[:80]}
     return retry
 
-
 SEND_BUDGET_S = 3.0
-
 
 def _prof_f(line):
     """SERIAL_BRIDGE_PROFILE=1 时把耗时打到 stderr。"""

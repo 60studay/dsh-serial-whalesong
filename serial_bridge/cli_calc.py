@@ -130,6 +130,10 @@ def cmd_calc(paths, args):
                   "samples": [line[:60] for line in lines[:3]]}
         if not rows:
             return cli_base._ok({"source": "capture", "channels": [], "detail": detail,
+                                 "window": {"from": from_ms, "to": to_ms, "samples": 0},
+                                 "auto_widen_ms": 0,
+                                 "note": "窗口内没有匹配样本（扫到 %d 行），这段数据可能还没采完"
+                                         % len(lines),
                                  "text": "窗口内扫到 %d 行、匹配 0 行（正则 %s）—— 是没数据还是规则不对，看 detail"
                                          % (len(lines), detail["regex"])})
         table = {}
