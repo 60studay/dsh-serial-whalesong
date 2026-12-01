@@ -60,23 +60,41 @@ def cmd_calc(paths, args):
                              "window": {"from": from_ms, "to": to_ms},
                              **got})
 
-    # B47：刚转完就问时，补采可能还没把这段落进 series —— 窗口自动往前扩 3 个周期再算
+    # B47：刚转完就问时，补采可能还没把这段落进 series —— 窗口自动往前扩（最多 3 个周期）
     if from_ms:
         try:
             _cfg = _scene_cfg(paths, scene)
             _polls = _cfg.get("extra_polls") or []
             _every = int((_polls[0].get("every_ms") if _polls else 1000) or 1000)
-            _extend = max(5000, _every * 5)
-            widened = series.summarize(paths, tag=tag, field=field,
-                                       from_ms=max(0, from_ms - _extend), to_ms=to_ms,
-                                       scene=scene)
-            if widened["channels"]:
-                widened["note"] = ("窗口内样本太少（补采还没采完这段），已自动前移 %dms 再算"
-                                   % _extend)
+            _period = max(500, _every)
+            _best = None
+            _moved = 0
+            for _step in range(1, 4):
+                _moved = _period * _step
+                widened = series.summarize(paths, tag=tag, field=field,
+                                           from_ms=max(0, from_ms - _moved), to_ms=to_ms,
+                                           scene=scene)
+                _best = widened
+                if widened["channels"] and not _thin(widened):
+                    widened["note"] = ("窗口内样本太少（补采还没采完这段），已自动前移 %dms 再算"
+                                       % _moved)
+                    _samples = sum(int(ch.get("samples") or 0)
+                                   for ch in widened.get("channels") or [])
+                    return cli_base._ok({"source": "series",
+                                         "window": {"from": max(0, from_ms - _moved),
+                                                    "to": to_ms, "samples": _samples},
+                                         "auto_widen_ms": _moved,
+                                         **widened})
+            if _best is not None and _best.get("channels"):
+                _samples = sum(int(ch.get("samples") or 0)
+                               for ch in _best.get("channels") or [])
+                _best["note"] = ("这段数据还没采完（样本 %d，已前移 %dms）"
+                                 % (_samples, _moved))
                 return cli_base._ok({"source": "series",
-                                     "window": {"from": max(0, from_ms - _extend),
-                                                "to": to_ms},
-                                     **widened})
+                                     "window": {"from": max(0, from_ms - _moved),
+                                                "to": to_ms, "samples": _samples},
+                                     "auto_widen_ms": _moved,
+                                     **_best})
         except Exception as exc:
             swallow("cli_calc.py:b47-widen", exc)
 

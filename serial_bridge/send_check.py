@@ -51,11 +51,15 @@ def check(paths, scene, device):
     if not signature or not (signature.get("expect") or signature.get("probe")):
         return {"checked": False, "match": True, "note": "", "evidence": ""}
 
-    key = "%s|%s" % (getattr(scene, "name", ""), device)
+    _baud = int(signature.get("baud") or (getattr(scene, "cfg", {}) or {}).get("baud") or 0)
+    key = "%s|%s|%s" % (getattr(scene, "name", ""), device, _baud)
     cache = _load(paths)
     hit = cache.get(key)
     if hit and (time.time() - float(hit.get("at") or 0)) < CACHE_S:
-        return hit.get("value") or {"checked": True, "match": True, "note": "", "evidence": ""}
+        value = dict(hit.get("value") or {})
+        value.update({"probed_at": hit.get("at"), "source": "cache",
+                      "age_ms": int((time.time() - float(hit.get("at") or 0)) * 1000)})
+        return value
 
     from . import io as serial_io
     cfg = {"baud": int(signature.get("baud") or (getattr(scene, "cfg", {}) or {}).get("baud")
@@ -94,7 +98,8 @@ def check(paths, scene, device):
                         % (getattr(scene, "name", "") or device),
                 "evidence": evidence, "unknown": True}
     note = ""
-    value = {"checked": True, "match": match, "note": note, "evidence": evidence}
+    value = {"checked": True, "match": match, "note": note, "evidence": evidence,
+             "probed_at": round(time.time(), 3), "source": "probe", "age_ms": 0}
     cache[key] = {"at": round(time.time(), 3), "value": value}
     _save(paths, cache)
     return value
@@ -117,3 +122,30 @@ def maybe_check(paths, scene, args):
         return info
     except Exception:
         return None
+
+
+def miss(paths, scene_name, device):
+    """B56②：连续 2 次 ack_missing -> 清掉该 scene|device 的指纹缓存（下次强制重探）。"""
+    import json as _json
+    root = str((paths or {}).get("runtime_root") or ".")
+    path = os.path.join(root, "state", "identity-miss.json")
+    try:
+        rows = {}
+        if os.path.isfile(path):
+            with io.open(path, encoding="utf-8-sig") as handle:
+                rows = _json.load(handle) or {}
+        key = "%s|%s" % (scene_name, device)
+        rows[key] = int(rows.get(key) or 0) + 1
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with io.open(path, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(_json.dumps(rows, ensure_ascii=False))
+        if rows[key] >= 2:
+            cache = _load(paths)
+            for name in [item for item in cache if str(item).startswith("%s|%s|" % (scene_name, device))]:
+                cache.pop(name, None)
+            _save(paths, cache)
+            rows[key] = 0
+            with io.open(path, "w", encoding="utf-8", newline="\n") as handle:
+                handle.write(_json.dumps(rows, ensure_ascii=False))
+    except Exception as exc:
+        swallow("send_check.py:miss", exc)

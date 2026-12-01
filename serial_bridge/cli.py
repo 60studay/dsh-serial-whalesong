@@ -162,9 +162,8 @@ def _cmd_send_inner(paths, args):
     _t_ir = _pt2.time()
     from . import identity_resolve as _ir   # S5：身份优先决定口/速率
     _ir.apply(paths, scene, args)
-    _ir_ms = (_pt2.time() - _t_ir) * 1000.0
-    _t_sc = _pt2.time()
-    from . import send_check as _sc   # S4：用前核对（不匹配只警告）
+    _ir_ms = (_pt2.time() - _t_ir) * 1000.0; _t_sc = _pt2.time()
+    from . import send_check as _sc
     _sc.maybe_check(paths, scene, args)
     _sc_ms = (_pt2.time() - _t_sc) * 1000.0
     _prof("identity=%.0fms send_check=%.0fms" % (_ir_ms, _sc_ms))
@@ -469,6 +468,7 @@ def _cmd_send_inner(paths, args):
                     for line in str(result.get("rx_text") or "").splitlines())
         if not _seen:
             ack_missing = True
+            _sc.miss(paths, scene.name, resolved["device"])
             if bool(cfg.get("retry_on_no_ack")):
                 try:
                     again = serial_io.transact(cfg, resolved["device"], args.command)
