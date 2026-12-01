@@ -112,19 +112,31 @@ def cmd_calc(paths, args):
         from . import capture, polls as polls_mod
         from_ms = from_ms or 0
         to_ms = to_ms or int(__import__("time").time() * 1000)
-        data = capture.read_any(paths, channel, from_ms, to_ms, 0)
-        chunks = data.get("chunks") or []
-        text = b"".join(chunk.get("bytes") or b"" for chunk in chunks)
-        lines = text.decode("utf-8", "replace").splitlines()
-        rule = polls_mod.polls_of(cfg)[0]
-        pattern = (rule.get("parse") or {}).get("regex")
-        matched = 0
+        _poll_cfg = cfg.get("extra_polls") or []
+        _period = max(500, int((_poll_cfg[0].get("every_ms") if _poll_cfg else 1000) or 1000))
+        _auto_widen = 0
         rows = []
-        for line in lines:
-            fields = polls_mod.parse_line(line, rule.get("parse"))
-            if fields:
-                rows.append(fields)
-                matched += 1
+        detail = {}
+        for _step in range(0, 4):
+            _shift = _period * _step
+            _from = max(0, from_ms - _shift) if _step else from_ms
+            data = capture.read_any(paths, channel, _from, to_ms, 0)
+            chunks = data.get("chunks") or []
+            text = b"".join(chunk.get("bytes") or b"" for chunk in chunks)
+            lines = text.decode("utf-8", "replace").splitlines()
+            rule = polls_mod.polls_of(cfg)[0]
+            pattern = (rule.get("parse") or {}).get("regex")
+            matched = 0
+            rows = []
+            for line in lines:
+                fields = polls_mod.parse_line(line, rule.get("parse"))
+                if fields:
+                    rows.append(fields)
+                    matched += 1
+            if rows:
+                from_ms = _from
+                _auto_widen = _shift
+                break
         detail = {"channel": channel, "scanned": len(lines), "matched": matched,
                   "regex": pattern.pattern if pattern else "(没配 parse.pattern)",
                   "samples": [line[:60] for line in lines[:3]]}
