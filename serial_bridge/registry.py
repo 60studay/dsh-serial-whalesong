@@ -28,6 +28,7 @@
 import json
 from .swallow import swallow
 import os
+import sys
 import threading
 import time
 
@@ -36,6 +37,21 @@ from .locking import lock_path, port_lock
 VALID_REASONS = ("manual", "autosend", "watch", "tool", "session", "cli", "other")
 
 _local_lock = threading.Lock()
+def _stack_of_thread(tid, limit=3):
+    """取某个线程的调用栈（文件名:行号 函数名），用于"谁占着口"的诊断。"""
+    try:
+        import traceback
+        frames = sys._current_frames()
+        frame = frames.get(tid)
+        if frame is None:
+            return []
+        rows = traceback.extract_stack(frame)[-limit:]
+        return ["%s:%d %s" % (os.path.basename(item.filename), item.lineno, item.name)
+                for item in rows]
+    except Exception:
+        return []
+
+
 _local_owners = {}          # device -> {scene, reason, since, thread}
 
 
@@ -150,6 +166,9 @@ class _Held(object):
                                          "holder_scene": _holder0.get("scene"),
                                          "holder_reason": _holder0.get("reason"),
                                          "holder_thread": _holder0.get("thread"),
+                                         "holder_thread_name": _holder0.get("thread_name"),
+                                         "holder_stack": _stack_of_thread(
+                                             _holder0.get("thread") or 0),
                                          "holder_since": _holder0.get("since")},
                                         ensure_ascii=False))
                         except Exception:
@@ -181,6 +200,7 @@ class _Held(object):
             _local_owners[self.device] = {"scene": self.scene, "reason": self.reason,
                                           "since": time.time(),
                                           "thread": threading.get_ident(),
+                                          "thread_name": threading.current_thread().name,
                                           "thread_obj": threading.current_thread()}
         self.since = time.time()
         self.ctx = port_lock(self.registry.cfg, self.device)
