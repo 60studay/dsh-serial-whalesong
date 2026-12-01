@@ -387,9 +387,9 @@ class SerialMixin(object):
                     if isinstance(_acks, dict) and _acks:
                         _head = str(command).split(" ")[0]
                         _expect = str(_acks.get(_head) or _acks.get(command) or "")
-                        if _expect:
-                            cfg = dict(cfg)
-                            cfg["ack_pattern"] = _expect      # B55：页面发送也按命令级确认句收
+                        cfg = dict(cfg)
+                        # 收口 1：没有 command_acks 时用通用兜底（只做早停）
+                        cfg["ack_pattern"] = _expect or r"^(OK|ERR|\+)"
                 except Exception as exc:
                     swallow("serial.py:b55-ack", exc)
                 try:
