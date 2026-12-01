@@ -390,7 +390,7 @@ def _transact_inner(cfg, device, payload, baud=None, raw_bytes=None):
             _flush_tx(ser)
         _prof["write_ms"] = round((time.time() - _t_write) * 1000.0, 1)
         _t_read = time.time()
-        if cfg.get("match_regex") and raw_bytes is None:
+        if cfg.get("match_regex") and raw_bytes is None and not cfg.get("_prefer_ack"):
             from . import line_read
             out = line_read.read(ser, cfg, first_byte_ms, quiet_ms, total_budget_ms)
         else:

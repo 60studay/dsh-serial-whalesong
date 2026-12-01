@@ -52,9 +52,10 @@ class priority(object):
         self.timeout = timeout
 
     def __enter__(self):
-        _get().acquire(self.level, self.timeout)
+        self.acquired = bool(_get().acquire(self.level, self.timeout))
         return self
 
     def __exit__(self, *exc):
-        _get().release()
+        if getattr(self, "acquired", False):
+            _get().release()
         return False

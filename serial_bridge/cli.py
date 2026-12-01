@@ -350,8 +350,8 @@ def _cmd_send_inner(paths, args):
     _expected = ""
     if isinstance(_acks, dict):
         _expected = str(_acks.get(_cmd_key) or _acks.get(args.command) or "")
-    _STOP_FALLBACK = r"^(OK|ERR|\+)"
-    cfg["ack_pattern"] = _expected or str(cfg.get("ack_pattern") or "") or _STOP_FALLBACK
+    cfg["ack_pattern"] = _expected or str(cfg.get("ack_pattern") or "") or r"^(OK|ERR|\+)"
+    cfg["_prefer_ack"] = True
     resolved = cli_forward.resolve_or_ask(paths, scene.name, cfg)
     from . import listener as _listener   # P1：发命令前让监听让口
     _paused = _listener.request_pause(paths["runtime_root"])

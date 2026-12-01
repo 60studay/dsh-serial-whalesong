@@ -138,7 +138,6 @@ class SerialMixin(object):
         if not command:
             raise BridgeError("config", "command cannot be empty")
 
-        # 17:45 P0-2：人说出口的话**不许丢**。先落一条 note（仍是 human），
         # 再尝试发设备；发送失败时把原因写进同一条的尾注，不另开一条。
         _said_note = None
         if from_page or source in ("web", "human", "cli", "agent"):
@@ -259,6 +258,7 @@ class SerialMixin(object):
         # 以前这里只判 `mode == "watch"`，而 1.8 尾巴让"轻模式定时期间也握口"，
         # 于是定时一开，AI 工具来发命令就会走 transact → 打开被自家句柄挡住 →
         # 报"被其他程序占用（串口助手）"，其实占它的是我们自己。
+        _timing("branch loop=%s ser=%s" % (bool(self.loop.running), self.loop.ser is not None))
         if self.loop.running and self.loop.ser is not None:
             # 口被**自家**握着就用它写，别再 open 一次（1.31）：1.8 尾巴让"轻模式定时期间也握口"，
             # 而这里原来只判 `mode == "watch"`，于是定时一开，AI 工具来发命令就会去 open →
@@ -391,6 +391,7 @@ class SerialMixin(object):
                     cfg = dict(cfg)
                     # 收口 1：没有 command_acks 时用通用兜底（只做早停，不改〔响应〕）
                     cfg["ack_pattern"] = _expect or r"^(OK|ERR|\+)"
+                    cfg["_prefer_ack"] = True
                     _timing("path=fallback ack=%s" % cfg["ack_pattern"][:24])
                 except Exception as exc:
                     swallow("serial.py:b55-ack", exc)
