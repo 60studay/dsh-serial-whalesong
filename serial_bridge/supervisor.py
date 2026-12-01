@@ -199,6 +199,8 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
         if isinstance(_acks, dict) and _acks:
             _head = str(command).split(" ")[0]
             _expect = str(_acks.get(_head) or _acks.get(command) or "")
+        if not _expect:
+            _expect = r"^(OK|ERR|\+)"      # C：通用兜底（只用于早停）
         result = daemon_mod.request(url, "/send",
                                     {"text": command, "mode": mode,
                                      "actor": actor, "source": source,

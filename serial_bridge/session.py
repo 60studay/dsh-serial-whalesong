@@ -156,6 +156,7 @@ class Session(object):
             n = self.seq
             if self.ser is None:
                 raise BridgeError("port_busy", "session released; start a new hold call.")
+            _t_tx = time.time()
             try:
                 # B48：写之前先把"上一条命令残留/流式上报"的旧字节排干再清缓冲，
                 # 否则旧字节会被当成本次回包（A 拿到 OK IDLE 就是这么来的）
@@ -222,6 +223,12 @@ class Session(object):
                         else:
                             time.sleep(0.01)
                     if _matched(raw):
+                        try:
+                            self.logger.append(
+                                "SESSION", "ack_early at %dms（pattern=%s）"
+                                % ((time.time() - _t_tx) * 1000.0, str(ack_pattern)[:20]))
+                        except Exception:
+                            pass
                         tail = time.time() + 0.12
                         while time.time() < tail:
                             try:

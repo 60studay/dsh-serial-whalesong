@@ -291,9 +291,12 @@ class SerialMixin(object):
                 _acks = (self.scene.cfg or {}).get("command_acks") or {}
                 _expect = ""
                 try:
+                    _STOP_FALLBACK = r"^(OK|ERR|\+)"
                     if isinstance(_acks, dict) and _acks:
                         _head = str(command).split(" ")[0]
                         _expect = str(_acks.get(_head) or _acks.get(command) or "")
+                    if not _expect:
+                        _expect = _STOP_FALLBACK
                 except Exception:
                     _expect = ""
                 _timing("before_echo %.0fms" % ((time.time() - _t_in) * 1000.0))
