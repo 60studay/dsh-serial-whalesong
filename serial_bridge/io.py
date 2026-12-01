@@ -450,6 +450,9 @@ def _transact_inner(cfg, device, payload, baud=None, raw_bytes=None):
         _prof["total_ms"] = round((time.time() - started) * 1000.0, 1)
         _prof["lock_ms"] = round(float(cfg.get("_prof_lock_ms") or 0), 1)
         cfg["_prof"] = _prof
+        if cfg.get("_poll_prof"):
+            from . import txlog as _txlog
+            _txlog.write(cfg, _prof)
         if os.environ.get("SERIAL_BRIDGE_PROFILE"):
             import sys as _sys
             _sys.stderr.write("[profile] %s\n" % _prof)
