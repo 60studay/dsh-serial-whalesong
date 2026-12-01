@@ -81,9 +81,17 @@ def polls_of(cfg):
 
 def parse_line(line, rule):
     """一行 -> {字段名: 值}；不匹配返回 None。字段名全来自配置。"""
-    if not rule or not rule.get("regex"):
+    if not rule:
         return None
-    match = rule["regex"].search(str(line or ""))
+    regex = rule.get("regex")
+    if regex is None and rule.get("pattern"):
+        try:
+            regex = re.compile(str(rule["pattern"]))
+        except re.error:
+            regex = None
+    if regex is None:
+        return None
+    match = regex.search(str(line or "").strip())
     if not match:
         return None
     names = rule.get("fields") or []
@@ -151,15 +159,16 @@ def sample_once(cfg, device, poll, timeout_s=1.0, detail=None, tries=0):
             if _busy_marker:
                 _fast["_stop_file"] = _busy_marker
             # B55：单次采样窗口压到 300ms 内 —— 手动命令最多等这么久
-            _fast["wait_first_byte_ms"] = min(int(_fast.get("wait_first_byte_ms") or 500), 100)
-            _fast["quiet_ms"] = min(int(_fast.get("quiet_ms") or 120), 60)
+            _fast["wait_first_byte_ms"] = min(int(_fast.get("wait_first_byte_ms") or 500), 80)
+            _fast["quiet_ms"] = min(int(_fast.get("quiet_ms") or 120), 40)
             _fast["read_timeout_ms"] = min(int(_fast.get("read_timeout_ms") or 800), 150)
-            _fast["tail_ms"] = min(int(_fast.get("tail_ms") or 100), 20)
+            _fast["tail_ms"] = min(int(_fast.get("tail_ms") or 100), 10)
+            _fast["drain_ms"] = 20
             _parse = (poll.get("parse") or {})
             if _parse.get("pattern"):
                 _fast["match_regex"] = _parse["pattern"]
                 _fast["line_quiet_ms"] = int(_parse.get("line_quiet_ms") or 120)
-                _fast["match_timeout_ms"] = min(int(_parse.get("match_timeout_ms") or 800), 120)
+                _fast["match_timeout_ms"] = min(int(_parse.get("match_timeout_ms") or 800), 80)
             _t_try = time.time()
             from . import gate as _gate
             with _gate.priority(1):

@@ -372,7 +372,7 @@ def _transact_inner(cfg, device, payload, baud=None, raw_bytes=None):
     out = b""          # 失败路径也要落盘（对面 23:05 ③）：先占位，finally 里统一写
     try:
         try:
-            deadline = time.time() + 0.08      # 收口3：排干上限 150ms -> 80ms
+            deadline = time.time() + max(0.0, float(cfg.get("drain_ms") or 80)) / 1000.0      # 收口3：排干上限 150ms -> 80ms
             while time.time() < deadline:
                 chunk = ser.read(256)
                 if not chunk:
