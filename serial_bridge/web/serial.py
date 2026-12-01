@@ -402,10 +402,12 @@ class SerialMixin(object):
                 _t_tx = time.time()
                 _timing("before_transact %.0fms" % ((time.time() - _t_in) * 1000.0))
                 from .. import port_yield as _yield
+                from .. import gate as _gate
                 with _yield.guard(self.paths, wait_s=0.6):
-                    result = serial_io.transact(
-                        cfg, resolved["device"], command,
-                        raw_bytes=payload_bytes if mode == "hex" else None)
+                    with _gate.priority(0):
+                        result = serial_io.transact(
+                            cfg, resolved["device"], command,
+                            raw_bytes=payload_bytes if mode == "hex" else None)
                 _timing("ack_matched=%s" % bool(cfg.get("_ack_matched")))
                 _timing("after_transact %.0fms" % ((time.time() - _t_in) * 1000.0))
                 try:

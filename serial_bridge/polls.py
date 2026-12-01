@@ -117,6 +117,27 @@ def sample_once(cfg, device, poll, timeout_s=1.0, detail=None, tries=0):
             _busy_marker = os.path.join(_root, "state", "send.busy")
     except Exception:
         _busy_marker = ""
+    _t_start = time.time()
+    _prof_rows = []
+    _prof_on = bool(os.environ.get("SERIAL_BRIDGE_POLL_PROFILE"))
+
+    def _prof_flush():
+        if not _prof_on:
+            return
+        try:
+            import json as _json_p
+            root = str((cfg or {}).get("_runtime_root") or "")
+            if not root:
+                return
+            path = os.path.join(root, "state", "poll-timing.jsonl")
+            with open(path, "a", encoding="utf-8") as handle:
+                handle.write(_json_p.dumps({"cmd": str(poll.get("command"))[:20],
+                                            "total_ms": round((time.time() - _t_start) * 1000.0),
+                                            "attempts": _prof_rows},
+                                           ensure_ascii=False) + "\n")
+        except Exception:
+            pass
+
     for _attempt in range(max(1, int(tries))):
         # B55：手动命令优先 —— 有 send.busy 就放弃这一拍，别让用户等补采
         if _busy_marker and os.path.isfile(_busy_marker):
@@ -129,16 +150,23 @@ def sample_once(cfg, device, poll, timeout_s=1.0, detail=None, tries=0):
             if _busy_marker:
                 _fast["_stop_file"] = _busy_marker
             # B55：单次采样窗口压到 300ms 内 —— 手动命令最多等这么久
-            _fast["wait_first_byte_ms"] = min(int(_fast.get("wait_first_byte_ms") or 500), 150)
-            _fast["quiet_ms"] = min(int(_fast.get("quiet_ms") or 120), 80)
-            _fast["read_timeout_ms"] = min(int(_fast.get("read_timeout_ms") or 800), 250)
-            _fast["tail_ms"] = min(int(_fast.get("tail_ms") or 100), 40)
+            _fast["wait_first_byte_ms"] = min(int(_fast.get("wait_first_byte_ms") or 500), 100)
+            _fast["quiet_ms"] = min(int(_fast.get("quiet_ms") or 120), 60)
+            _fast["read_timeout_ms"] = min(int(_fast.get("read_timeout_ms") or 800), 150)
+            _fast["tail_ms"] = min(int(_fast.get("tail_ms") or 100), 20)
             _parse = (poll.get("parse") or {})
             if _parse.get("pattern"):
                 _fast["match_regex"] = _parse["pattern"]
                 _fast["line_quiet_ms"] = int(_parse.get("line_quiet_ms") or 120)
-                _fast["match_timeout_ms"] = min(int(_parse.get("match_timeout_ms") or 800), 250)
-            result = serial_io.transact(_fast, device, poll["command"])
+                _fast["match_timeout_ms"] = min(int(_parse.get("match_timeout_ms") or 800), 120)
+            _t_try = time.time()
+            from . import gate as _gate
+            with _gate.priority(1):
+                result = serial_io.transact(_fast, device, poll["command"])
+            if _prof_on:
+                _prof_rows.append({"ms": round((time.time() - _t_try) * 1000.0),
+                                   "bytes": int(result.get("bytes") or 0),
+                                   "error": str(detail.get("error") or "") if detail else ""})
         except Exception as exc:
             info["error"] = type(exc).__name__
             info["reply"] = str(exc)[:120]
@@ -151,10 +179,12 @@ def sample_once(cfg, device, poll, timeout_s=1.0, detail=None, tries=0):
             if fields:
                 rows.append({"line": line, "fields": fields})
         if rows:
+            _prof_flush()
             info["error"] = ""
             info["reply"] = last_text
             info["tries"] = _attempt + 1
             return rows
+    _prof_flush()
     info["error"] = "no-match" if last_text else "empty"
     info["reply"] = last_text
     return []
