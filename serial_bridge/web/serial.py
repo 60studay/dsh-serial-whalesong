@@ -20,7 +20,6 @@ from ..state import STATE_AI, STATE_HUMAN, STATE_PAUSED
 from .. import io as serial_io
 from .util import parse_hex as _parse_hex
 
-
 def _decorate_for_page(payload, server, raw_text):
     """页面响应的展示层（G2 第二步）：processed 下把 rx_text 换成压缩视图。
 
@@ -31,10 +30,8 @@ def _decorate_for_page(payload, server, raw_text):
         from .. import pipeline
         out = pipeline.decorate_safe(payload, server.paths, server.scene.name)
         if isinstance(out, dict) and out.get("view"):
-            # 21:50：原文留一份（页面「看原始」按钮要它），处理后放 response/rx_text
             if raw_text and not out.get("rx_text_raw"):
                 out["rx_text_raw"] = raw_text
-            # 统一字段：视图同时放 response 与 rx_text（页面/工具读哪个都对）
             out["response"] = out.get("response") or out["rx_text"]
             out["rx_text"] = out.get("response")
             if out.get("response_hex") == "":
@@ -42,7 +39,6 @@ def _decorate_for_page(payload, server, raw_text):
         return out
     except Exception:
         return payload
-
 
 def _brief_error(exc):
     """BridgeError -> one short phrase (<=20 chars). Spec 6: body keeps the user's words."""
@@ -64,7 +60,6 @@ def _brief_error(exc):
     msg = str(getattr(exc, "message", "") or "未知原因").split("。")[0]
     return msg[:20]
 
-
 def _timing(line):
     """把一条打点追加到 runtime/state/send-timing.jsonl（页面各条路径都能用）。"""
     try:
@@ -82,10 +77,8 @@ def _timing(line):
     except Exception:
         pass
 
-
 class SerialMixin(object):
 
-    # ── 动作 ────────────────────────────────────────────────────────────────
     def _wait_echo(self, timeout_s, silence_s, ack_pattern=None):
         """从读线程的缓冲里凑一条回显：先等首字节，再等到静默/收到确认句。
 
@@ -145,9 +138,6 @@ class SerialMixin(object):
         if not command:
             raise BridgeError("config", "command cannot be empty")
 
-        # 1.77：**页面这条路径也要过一遍危险命令闸门**。
-        # 以前只有 CLI / 工具会拦，人从页面点发送就绕过去了（而且页面是"人按的"，
-        # 更该提醒）。这里和 CLI 用同一套规则：block 拦、warn 只带提示。
         # 17:45 P0-2：人说出口的话**不许丢**。先落一条 note（仍是 human），
         # 再尝试发设备；发送失败时把原因写进同一条的尾注，不另开一条。
         _said_note = None

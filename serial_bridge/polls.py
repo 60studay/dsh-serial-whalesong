@@ -129,13 +129,15 @@ def sample_once(cfg, device, poll, timeout_s=1.0, detail=None, tries=0):
             if _busy_marker:
                 _fast["_stop_file"] = _busy_marker
             # B55：单次采样窗口压到 300ms 内 —— 手动命令最多等这么久
-            _fast["wait_first_byte_ms"] = min(int(_fast.get("wait_first_byte_ms") or 500), 300)
-            _fast["quiet_ms"] = min(int(_fast.get("quiet_ms") or 120), 120)
+            _fast["wait_first_byte_ms"] = min(int(_fast.get("wait_first_byte_ms") or 500), 150)
+            _fast["quiet_ms"] = min(int(_fast.get("quiet_ms") or 120), 80)
+            _fast["read_timeout_ms"] = min(int(_fast.get("read_timeout_ms") or 800), 250)
+            _fast["tail_ms"] = min(int(_fast.get("tail_ms") or 100), 40)
             _parse = (poll.get("parse") or {})
             if _parse.get("pattern"):
                 _fast["match_regex"] = _parse["pattern"]
                 _fast["line_quiet_ms"] = int(_parse.get("line_quiet_ms") or 120)
-                _fast["match_timeout_ms"] = min(int(_parse.get("match_timeout_ms") or 800), 300)
+                _fast["match_timeout_ms"] = min(int(_parse.get("match_timeout_ms") or 800), 250)
             result = serial_io.transact(_fast, device, poll["command"])
         except Exception as exc:
             info["error"] = type(exc).__name__
