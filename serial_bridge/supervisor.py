@@ -407,6 +407,7 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
                     from . import guard as guard_mod
                     guard_mod.tick(self.paths["runtime_root"], self.scene.name)
                 except Exception as exc:  swallow("supervisor.py:405", exc)
+            tick_n += 1
             self.shutdown_event.wait(2.0)
 
     def _shutdown_worker(self):
