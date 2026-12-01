@@ -147,6 +147,7 @@ def sample_once(cfg, device, poll, timeout_s=1.0, detail=None, tries=0):
         try:
             # N13：只按"匹配行断流"收（不写死通道数）；遥测行不影响判断
             _fast = dict(cfg)
+            _fast["_prefer_ack"] = False      # 补采仍按场景 parse.pattern 断流
             if _busy_marker:
                 _fast["_stop_file"] = _busy_marker
             # B55：单次采样窗口压到 300ms 内 —— 手动命令最多等这么久

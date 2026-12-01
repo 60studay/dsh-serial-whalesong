@@ -123,6 +123,8 @@ class _Held(object):
                 total_deadline = (self.registry.cfg or {}).get("_deadline")
                 if total_deadline:
                     budget = max(0.0, min(budget, float(total_deadline) - time.time()))
+                _t_wait = time.time()
+                _holder0 = dict(current)
                 deadline = time.time() + budget
                 while time.time() < deadline:
                     _local_lock.release()
@@ -133,6 +135,25 @@ class _Held(object):
                     current = _local_owners.get(self.device)
                     if current is None or current.get("thread") == threading.get_ident():
                         break
+                    _waited = time.time() - _t_wait
+                    if _waited > 0.3:
+                        try:
+                            import json as _json_w
+                            root = str((self.registry.cfg or {}).get("_runtime_root") or "")
+                            if root:
+                                path = os.path.join(root, "state", "wait-owner.json")
+                                os.makedirs(os.path.dirname(path), exist_ok=True)
+                                with open(path, "w", encoding="utf-8") as handle:
+                                    handle.write(_json_w.dumps(
+                                        {"waited_ms": round(_waited * 1000.0),
+                                         "device": self.device,
+                                         "holder_scene": _holder0.get("scene"),
+                                         "holder_reason": _holder0.get("reason"),
+                                         "holder_thread": _holder0.get("thread"),
+                                         "holder_since": _holder0.get("since")},
+                                        ensure_ascii=False))
+                        except Exception:
+                            pass
             if current is not None:
                 # 同一个口被同一进程的第二个写者进来：明确报错，别静默排队到卡死
                 from .errors import BridgeError
