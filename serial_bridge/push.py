@@ -55,7 +55,7 @@ def _live_pages(paths):
     return items
 
 
-def _post(url, tx, rx, source, port="", timeout=2.0, error_kind="", error_message=""):
+def _post(url, tx, rx, source, port="", timeout=0.25, error_kind="", error_message=""):
     body = {"tx": tx, "rx": rx, "source": source, "port": port}
     if error_kind:
         # 组 1（23:20）：被拦的帧要带上原因，页面才能显示"被拦：位置变了"而不是"设备没回话"
@@ -69,6 +69,20 @@ def _post(url, tx, rx, source, port="", timeout=2.0, error_kind="", error_messag
         return json.loads(resp.read().decode("utf-8") or "{}")
 
 
+def _alive(url, timeout=0.05):
+    """页面还在不在监听（50ms TCP 探活）；连不上就别投，别等超时。"""
+    import socket
+    try:
+        from urllib.parse import urlparse
+        parsed = urlparse(url)
+        host = parsed.hostname or "127.0.0.1"
+        port = parsed.port or 80
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except Exception:
+        return False
+
+
 def push_frame(paths, scene_name="", tx="", rx="", source="external", port="",
                error_kind="", error_message=""):
     """把一帧**广播**给所有活着的页面实例，返回投成功的 url 列表。
@@ -80,10 +94,12 @@ def push_frame(paths, scene_name="", tx="", rx="", source="external", port="",
     pages = _live_pages(paths)
     if not pages:
         return []
-    ordered = []
+    ordered = [page for page in pages if _alive(page.get("url") or "")]
+    if not ordered:
+        return []
     if scene_name:
-        ordered += [p for p in pages if p["scene"] == scene_name]
-    ordered += [p for p in pages if not scene_name or p["scene"] != scene_name]
+        ordered = ([p for p in ordered if p["scene"] == scene_name]
+                   + [p for p in ordered if not scene_name or p["scene"] != scene_name])
     delivered = []
     for page in ordered:
         try:
