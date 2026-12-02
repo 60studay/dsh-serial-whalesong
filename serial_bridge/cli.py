@@ -295,13 +295,21 @@ def _cmd_send_inner(paths, args):
         if getattr(args, "no_wait", False): data["submitted"] = True
         from . import pipeline as pipeline_mod
         return _ok_send(pipeline_mod.decorate_safe(data, paths, scene.name))
+    import os as _os_ack
+    _cmd_key = str(getattr(args, "command", "") or "").strip().split(" ")[0]
+    _acks = cfg.get("command_acks") or {}
+    _expected = (str(_acks.get(_cmd_key) or _acks.get(args.command) or "") if isinstance(_acks, dict) else "")
+    cfg["ack_pattern"] = _expected or str(cfg.get("ack_pattern") or "") or r"^(OK|ERR|\+)"
+    cfg["_prefer_ack"] = True; _os_ack.environ["SERIAL_BRIDGE_ACK_PATTERN"] = str(cfg["ack_pattern"])
     via_daemon = cli_forward._forward_to_daemon(paths, scene.name, args.command, actor,
-                                    no_wait=bool(getattr(args, "no_wait", False)))
+                                    no_wait=bool(getattr(args, "no_wait", False)),
+                                    ack_pattern=cfg["ack_pattern"])
     if via_daemon is not None:
         return _ok_send(cli_forward._require_reply(via_daemon, cfg))
     forwarded = _forward_to_web(paths, scene.name, args.command, actor,
                                 com=str(getattr(args, "com", "") or ""),
-                                baud=int(getattr(args, "baud", 0) or 0))
+                                baud=int(getattr(args, "baud", 0) or 0),
+                                ack_pattern=cfg["ack_pattern"])
     if forwarded is None:
         try:
             from . import web_service
@@ -343,14 +351,6 @@ def _cmd_send_inner(paths, args):
                 state.remember_port(data["port"])
         except Exception as exc:  swallow("cli.py:354", exc)
         return _ok_send(cli_forward._require_reply(data, cfg))
-    import os as _os_ack
-    _cmd_key = str(getattr(args, "command", "") or "").strip().split(" ")[0]
-    _acks = cfg.get("command_acks") or {}
-    _expected = ""
-    if isinstance(_acks, dict):
-        _expected = str(_acks.get(_cmd_key) or _acks.get(args.command) or "")
-    cfg["ack_pattern"] = _expected or str(cfg.get("ack_pattern") or "") or r"^(OK|ERR|\+)"
-    cfg["_prefer_ack"] = True
     resolved = cli_forward.resolve_or_ask(paths, scene.name, cfg)
     from . import listener as _listener   # P1：发命令前让监听让口
     _paused = _listener.request_pause(paths["runtime_root"])

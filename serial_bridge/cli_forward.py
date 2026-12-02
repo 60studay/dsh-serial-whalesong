@@ -25,7 +25,7 @@ from .errors import BridgeError
 from . import session as session_mod
 from .state import _safe_name
 
-def _forward_to_web(paths, scene_name, command, actor, com="", baud=0):
+def _forward_to_web(paths, scene_name, command, actor, com="", baud=0, ack_pattern=""):
     """网页在跑时，把命令交给它发（Bug 8）。
 
     返回网页的 JSON 结果；网页没跑/不可达时返回 None，调用方回退到直接开串口。
@@ -440,7 +440,7 @@ def maybe_rename_port(paths, args):
     return True
 
 
-def _forward_to_daemon(paths, scene_name, command, actor, no_wait=False):
+def _forward_to_daemon(paths, scene_name, command, actor, no_wait=False, ack_pattern=""):
     """管家在跑就把命令交给它（三级降级的第一级）。
 
     返回**已经组织好的 data dict**；管家没跑/不可达时返回 None，调用方继续降级。
@@ -453,7 +453,8 @@ def _forward_to_daemon(paths, scene_name, command, actor, no_wait=False):
     result = daemon_mod.request(
         info.get("url") or "", "/send",
         {"text": command, "mode": "text", "actor": actor,
-         "wait_ms": 0 if no_wait else None},
+         "wait_ms": 0 if no_wait else None,
+         "ack_pattern": ack_pattern or ""},
         timeout=5.0)
     if result is None:
         return None                       # 管家死了/端口不通 → 降级
