@@ -40,6 +40,16 @@ def _paths_for_push():
         return {"runtime_root": os.path.join(os.getcwd(), "logs", ".runtime")}
 
 
+def _post_frame_async(com, tx, rx):
+    """投帧不阻塞：后台线程里做，失败也不影响收发（页面没开时不再拖 2 秒）。"""
+    import threading
+    try:
+        threading.Thread(target=_post_frame, args=(com, tx, rx),
+                         name="post-frame", daemon=True).start()
+    except Exception as exc:
+        swallow("session.py:post-frame-async", exc)
+
+
 def _post_frame(com, tx, rx):
     """把这一条投进同场景网页的帧流（1.52）。网页没开就算了，不许影响收发。"""
     # 会话自己的状态文件只有 url/pid，没有"场景网页"的地址；
@@ -245,7 +255,7 @@ class Session(object):
                             capture_mod.record(None, self.com, raw)
                         except Exception as exc:
                             swallow("session.py:b48-capture", exc)
-                        _post_frame(self.com, command, text_out)
+                        _post_frame_async(self.com, command, text_out)
                         self.last_use = time.time()
                         return {
                             "ok": True, "seq": n,
@@ -303,7 +313,7 @@ class Session(object):
                 try:
                     self.logger.append("TREND", "push 失败：%s" % exc)
                 except Exception as exc:  swallow("session.py:240", exc)
-            _post_frame(self.com, command, text_out)
+            _post_frame_async(self.com, command, text_out)
             self.last_use = time.time()
             return {
                 "ok": True,
@@ -420,6 +430,8 @@ class Session(object):
                     threading.Thread(target=session.release, daemon=True).start()
                     return
                 if self.path.startswith("/send"):
+                    import time as _th
+                    _t_h = _th.time()
                     try:
                         result = session.send(body.get("text") or "", body.get("wait", True),
                                           body.get("ack_pattern"))
