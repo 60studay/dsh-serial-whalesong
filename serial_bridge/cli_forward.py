@@ -278,7 +278,6 @@ def _prof_f(line):
     if os.environ.get("SERIAL_BRIDGE_PROFILE"):
         sys.stderr.write("[profile-fwd] %s\n" % line)
 
-
 def send_with_budget(cfg, device, command, budget_s=None, retry_once=False,
                      dangerous=False, retry_busy=False):
     """一次发送的**总预算**（14:25 ③）：默认 3 秒，超了立刻报 `deadline_exceeded`。
@@ -288,23 +287,16 @@ def send_with_budget(cfg, device, command, budget_s=None, retry_once=False,
     现在：一个 deadline 贯穿"等释放/打开/重发"，每一步都看剩余时间；
     超时文案写清卡在哪一步。
     """
-    # 20:45 C：**有活着的会话就直接交给它**，不再开一次口（板子不反复复位）。
-    # 用 cfg 里已有的 _runtime_root 拼一个最小 paths，避免改签名。
     try:
         _root = str((cfg or {}).get("_runtime_root") or "")
         if _root:
-            # 注意：用**解析后的 device**，不是 cfg["com"] —— 场景靠 match_location 时
-            # cfg 里根本没有 com，之前就是这里拿到空串，复用永远不命中。
             _paths = (cfg or {}).get("_paths") or {"runtime_root": _root}
             import time as _ptf
             _t_sess = _ptf.time()
             _url = reuse_session(_paths, str(device or ""),
                                  int((cfg or {}).get("baud") or 0))
             _prof_f("reuse_session=%.0fms" % ((_ptf.time() - _t_sess) * 1000.0))
-            # 没会话且开了 keep -> 先起一个（发完保持 keep_ms，下次直接复用）
             if not _url:
-                # 口上可能有个**波特率对不上**的旧会话：先请它让开，
-                # 否则下面 _ensure_session 会连回那个旧会话、按错的速率发命令。
                 try:
                     _t_y = _ptf.time()
                     _gone, _waited = yield_session(_paths, str(device or ""))
@@ -315,8 +307,6 @@ def send_with_budget(cfg, device, command, budget_s=None, retry_once=False,
                 _keep = int((cfg or {}).get("_keep_ms") or 0)
                 if _keep > 0 and _paths:
                     try:
-                        # 留 200ms 余量：idle 到点后还要关句柄+删状态文件，
-                        # 不留余量的话 keep=3000 实测 3.1 秒才"放口"，判据 2（3 秒内）会卡线。
                         _t_e = _ptf.time()
                         _url = _ensure_session(_paths, device,
                                                int((cfg or {}).get("baud") or 115200),
@@ -334,8 +324,6 @@ def send_with_budget(cfg, device, command, budget_s=None, retry_once=False,
                 _prof_f("session_http=%.0fms" % ((_ptf.time() - _t_h) * 1000.0))
                 if _got.get("ok"):
                     _got = adapt_session_result(_got, command, _t0)
-                    # 会话这条路也要认"期望回包"：无线链路丢包时回包里只有 10Hz 上报、
-                    # 没有 STATE/OK，靠这一层补发一次（会话本身没有这个逻辑）。
                     _markers = [str(m) for m in ((cfg or {}).get("expect") or []) if str(m).strip()]
                     if _markers and not any(m in (_got.get("response") or "") for m in _markers):
                         try:
@@ -609,6 +597,17 @@ def reuse_session(paths, com, baud=0):
         want = has = 0
     if want and has and want != has:
         return None                  # 波特率不对：让调用方先让位再按自己的开
+    # 改了代码就别再复用旧会话（它跑的是旧模块）
+    try:
+        from . import session_fresh
+        if session_fresh.is_stale(info):
+            try:
+                session_mod.request(url, "/shutdown", {}, timeout=0.5)
+            except Exception:
+                pass
+            return None
+    except Exception as exc:
+        swallow("cli_forward.py:stale-session", exc)
     return url
 
 
