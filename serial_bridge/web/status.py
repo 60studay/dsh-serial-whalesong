@@ -170,6 +170,28 @@ def _shared_pages(server, port):
         return []
 
 
+def _ai_activity(paths):
+    """B64：AI 最近一次工具动作（页面显示"正在做：X"）。失败就返回 None。"""
+    try:
+        import json
+        import os
+        import time
+        root = str((paths or {}).get("runtime_root") or ".")
+        path = os.path.join(root, "state", "ai-activity.json")
+        if not os.path.isfile(path):
+            return None
+        with open(path, encoding="utf-8") as handle:
+            data = json.load(handle) or {}
+        at = float(data.get("at") or 0)
+        if not at:
+            return None
+        return {"tool": str(data.get("tool") or ""), "detail": str(data.get("detail") or ""),
+                "done": bool(data.get("done")), "at": at,
+                "age_ms": int(max(0.0, time.time() - at) * 1000)}
+    except Exception:
+        return None
+
+
 class StatusMixin(object):
 
     # ── 状态 ────────────────────────────────────────────────────────────────
@@ -243,6 +265,7 @@ class StatusMixin(object):
             "control": current.get("state"),
             # 11:50 第 8 件：AI 上次读留言的时间（工作区级，不按场景分）
             "notes_last_read_at": _timed(_lap, "notes", _notes_last_read_at, self.paths),
+            "ai_activity": _ai_activity(self.paths),
             # 任务 1（对面 23:50 ③）：capture 状态要能一眼看见 —— 谁在写、今天写了多少
             "capture": _capture_status(self.paths, self.scene.name),   # 下面会用 device 覆盖
             "control_since": current.get("since"),

@@ -299,9 +299,60 @@ export function apply(ctx, config = {}) {
     return parsed.data;
   }
 
+
+  // B64：把"AI 现在在做什么"写到 state/ai-activity.json，页面据此显示"正在做：<工具>"
+  function activityPath() {
+    try {
+      return path.join(userStateRoot(), '.runtime', 'state', 'ai-activity.json');
+    } catch {
+      return '';
+    }
+  }
+
+  function writeActivity(tool, detail, done) {
+    const file = activityPath();
+    if (!file) return;
+    try {
+      fsModule.mkdirSync(path.dirname(file), { recursive: true });
+      const payload = {
+        at: Math.floor(Date.now() / 1000),
+        tool: done ? '' : String(tool || ''),
+        detail: done ? '' : String(detail || '').slice(0, 120),
+        done: Boolean(done),
+      };
+      fsModule.writeFileSync(file, JSON.stringify(payload), 'utf8');
+    } catch {
+      /* 写不进去就算了，绝不能影响工具本身 */
+    }
+  }
+
+  function activityDetail(args) {
+    if (!args || typeof args !== 'object') return '';
+    const parts = [];
+    if (args.scene) parts.push(String(args.scene));
+    if (args.command) parts.push(String(args.command));
+    else if (args.text) parts.push(String(args.text));
+    else if (args.query) parts.push(String(args.query));
+    else if (args.action) parts.push(String(args.action));
+    return parts.join(' ');
+  }
+
   function register(tool) {
+    // B64：包一层 execute —— 开始时写"正在做"，结束时写"完成"
+    const wrapped = { ...tool };
+    const original = tool.execute;
+    if (typeof original === 'function') {
+      wrapped.execute = async (args, execCtx) => {
+        writeActivity(tool.name, activityDetail(args), false);
+        try {
+          return await original(args, execCtx);
+        } finally {
+          writeActivity(tool.name, '', true);
+        }
+      };
+    }
     ctx.effect(() => {
-      const disposer = ctx.tools.register(tool);
+      const disposer = ctx.tools.register(wrapped);
       return typeof disposer === 'function' ? disposer : () => {};
     });
   }

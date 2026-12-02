@@ -55,6 +55,19 @@ export function initNotesRead(deps) {
     } else if (minutes >= 10) {
       mark = '○'; text = 'AI ' + humanAge(minutes) + '看过'; cls = 'stale';
     }
+    // B64：AI 最近 30 秒内有动作 -> "正在做：<工具>（开始于 HH:MM:SS）"
+    const act = data && data.ai_activity;
+    if (act && !act.done && Number(act.age_ms) <= 30000) {
+      const when = new Date(Number(act.at) * 1000);
+      const hh = String(when.getHours()).padStart(2, '0');
+      const mm = String(when.getMinutes()).padStart(2, '0');
+      const ss = String(when.getSeconds()).padStart(2, '0');
+      const tool = String(act.tool || '工作');
+      mark = '◌';
+      text = 'AI 正在做：' + tool + '（开始于 ' + hh + ':' + mm + ':' + ss + '）';
+      cls = 'live';
+      box.title = act.detail ? '这步的参数：' + act.detail : 'AI 正在执行工具';
+    }
     box.textContent = mark + ' ' + text;
     box.className = 'notes-read-hint ' + cls;
     box.title = stamp
