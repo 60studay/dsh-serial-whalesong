@@ -254,7 +254,8 @@ def busy_report(device, runtime_root, holder=None, elapsed=0.0, extra_hints=None
     elif scene:
         who = "「%s」的%s" % (scene, use)
     else:
-        who = "外部程序"
+        # B74-③：认不出 pid 时别一口咬定"外部程序"，也常是自家补采/页面握着的
+        who = "其他程序（也可能是本插件的补采/页面）"
 
     message = "%s 正被%s占用（已 %.1f 秒）" % (device, who, elapsed)
 
