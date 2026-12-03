@@ -163,8 +163,15 @@ def cmd_calc(paths, args):
             values = table[ch]
             nums = [value for _stamp, value in values]
             delta = nums[-1] - nums[0] if len(nums) >= 2 else 0.0
+            gaps = sorted(values[i + 1][0] - values[i][0]
+                          for i in range(len(values) - 1))
+            mid = gaps[len(gaps) // 2] if gaps else 0
+            p95 = gaps[min(len(gaps) - 1, int(len(gaps) * 0.95))] if gaps else 0
             channels.append({"channel": ch, "delta": delta, "samples": len(nums),
-                             "direction": series.direction(values)})
+                             "direction": series.direction(values),
+                             "resolution_ms": round(float(mid), 1),
+                             "uneven_ratio": round(float(p95) / mid, 2) if mid else None,
+                             "coverage_ms": int(values[-1][0] - values[0][0])})
             lines_out.append("%s %+d（%s，%d 个样本）"
                              % (ch, int(round(delta)), series.direction(values), len(nums)))
         return cli_base._ok({"source": "capture", "channels": channels, "detail": detail,

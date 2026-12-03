@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """第三批 ①：extra_polls —— 配置驱动的"主动补采"。
 
 规则（对面 10:10）：
@@ -21,9 +20,7 @@ from . import cadence as _cadence_mod
 MIN_MS, MAX_MS, DEFAULT_MS = 100, 5000, 300
 _loop = {"thread": None, "stop": None}
 
-
 DEBOUNCE_S = 30.0
-
 
 def _rotate_log(path, limit=1024 * 1024, keep=2):
     """polls.log 超过 limit 就轮转，保留 keep 份。"""
@@ -42,7 +39,6 @@ def _rotate_log(path, limit=1024 * 1024, keep=2):
     except OSError:
         pass
 
-
 def _log(paths, message):
     """补采日志（排查"序列到底写没写"用）。"""
     import time as _t
@@ -53,7 +49,6 @@ def _log(paths, message):
             handle.write("%s %s\n" % (_t.strftime("%H:%M:%S"), message))
     except OSError:
         pass
-
 
 def polls_of(cfg):
     """从场景配置里取 extra_polls（做范围夹紧 + 过滤非法项）。"""
@@ -79,7 +74,6 @@ def polls_of(cfg):
         out.append({"command": command, "every_ms": every, "parse": rule})
     return out
 
-
 def parse_line(line, rule):
     """一行 -> {字段名: 值}；不匹配返回 None。字段名全来自配置。"""
     if not rule:
@@ -104,7 +98,6 @@ def parse_line(line, rule):
             break
     return out or None
 
-
 def sample_once(cfg, device, poll, timeout_s=1.0, detail=None, tries=0):
     """发一条补采命令、读回包、按配置解析。返回 [{line, fields}]。
 
@@ -115,7 +108,6 @@ def sample_once(cfg, device, poll, timeout_s=1.0, detail=None, tries=0):
     from . import io as serial_io
 
     info = detail if detail is not None else {}
-    # N13：按匹配行收的时候，一次就够（重试会让节拍翻几倍）
     if not tries:
         tries = 1 if (poll.get("parse") or {}).get("pattern") else 3
     last_text = ""
@@ -148,13 +140,11 @@ def sample_once(cfg, device, poll, timeout_s=1.0, detail=None, tries=0):
             pass
 
     for _attempt in range(max(1, int(tries))):
-        # B55：手动命令优先 —— 有 send.busy 就放弃这一拍，别让用户等补采
         if _busy_marker and os.path.isfile(_busy_marker):
             info["error"] = "yielded"
             info["reply"] = "让给手动命令"
             return []
         try:
-            # N13：只按"匹配行断流"收（不写死通道数）；遥测行不影响判断
             _fast = dict(cfg)
             _fast["_prefer_ack"] = False
             _fast["_reason"] = "polls"
@@ -163,7 +153,6 @@ def sample_once(cfg, device, poll, timeout_s=1.0, detail=None, tries=0):
             _fast["_poll_prof"] = False  # B66：由 run() 统一写一行
             if _busy_marker:
                 _fast["_stop_file"] = _busy_marker
-            # B55：单次采样窗口压到 300ms 内 —— 手动命令最多等这么久
             _fast["wait_first_byte_ms"] = 150
             _fast["quiet_ms"] = min(int(_fast.get("quiet_ms") or 120), 20)
             _fast["read_timeout_ms"] = min(int(_fast.get("read_timeout_ms") or 800), 120)
@@ -211,15 +200,12 @@ def sample_once(cfg, device, poll, timeout_s=1.0, detail=None, tries=0):
     info["reply"] = last_text
     return []
 
-
 _cadence = None
-
 
 def _wake_path(paths):
     import os as _os
     return _os.path.join(str((paths or {}).get("runtime_root") or "."),
                          "state", "poll-wake.json")
-
 
 def wake(paths, scene=""):
     """事件优先：手动/AI 发送前调一次，让补采立刻切 active。"""
@@ -233,7 +219,6 @@ def wake(paths, scene=""):
             _json.dump({"ts": _t.time(), "scene": str(scene or "")}, handle)
     except Exception:
         pass
-
 
 def _tick_cadence(paths, stats, rows, poll):
     """每拍算一次节拍（读 wake 文件、比对字段、返回间隔 ms）。"""
@@ -256,20 +241,16 @@ def _tick_cadence(paths, stats, rows, poll):
                     pass
         changed, snap = _cadence_mod.changed_fields(stats.get("snap"), rows)
         stats["snap"] = snap
-        # 去抖：连续 2 拍都有变化才算"动作"（单拍跳变可能是噪声/丢行）
         streak = int(stats.get("cad_streak") or 0) + 1 if changed else 0
         stats["cad_streak"] = streak
         return _cadence.step(_t.time(), streak >= 2), _cadence
     except Exception:
         return int(poll.get("every_ms") or 300), _cadence
 
-
 def start(paths, cfg, device, scene=""):
     """起常驻补采线程（幂等）。没有 extra_polls 就什么都不做。"""
     polls = polls_of(cfg)
     if not polls:
-        # 场景没有补采：也要把"当前进程在管哪个场景/哪个口"写清楚，
-        # 否则 polls.json 会保留上一个场景的 device（B2 同类：陈旧值）
         try:
             from .ports import resolve_port
             _dev = str(resolve_port(dict(cfg or {})).get("device") or "")
@@ -287,7 +268,6 @@ def start(paths, cfg, device, scene=""):
     if _loop.get("thread") is not None and _loop["thread"].is_alive():
         if _loop.get("sig") == sig:
             return {"active": True, "polls": len(polls), "line": "补采已在跑"}
-        # B9：配置/场景/口变了 —— 必须把旧线程停干净再重建，不能"接着跑旧的"
         try:
             stop(paths, wait_s=3.0)
         except Exception as exc:  swallow("polls.py:162-restart", exc)
@@ -297,7 +277,6 @@ def start(paths, cfg, device, scene=""):
     _loop.setdefault("events", []).append(event)   # B9：停的时候要把"所有"线程都停
     stats = {"samples": 0, "rounds": 0, "since": time.time(), "device": device,
              "scene": scene, "last": {}}
-    # N16 ②：本次启动的计数清零，累计值另存 total_*
     try:
         _old = read_state(paths) or {}
         write_state(paths,
@@ -308,7 +287,6 @@ def start(paths, cfg, device, scene=""):
                     avg_interval_ms=None, samples_n=0,
                     tx_ms=None, wait_ms=None, wait_owner_ms=None,
                     started_at=round(time.time(), 3), stopped_at=None,
-                    # B2：起补采 = 不是只读、也没有同口冲突（把上一次的陈旧值清掉）
                     readonly=False, shared_with=[])
     except Exception as exc:  swallow("polls.py:167", exc)
 
@@ -319,7 +297,6 @@ def start(paths, cfg, device, scene=""):
                 if event.is_set():
                     break
                 _tick_start = time.time()
-                # 让口：页面正在发命令时这一拍跳过（不抢口）
                 busy = os.path.join(str(paths.get("runtime_root") or "."), "state", "send.busy")
                 _wait_owner = 0.0
                 while os.path.isfile(busy) and not event.is_set():
