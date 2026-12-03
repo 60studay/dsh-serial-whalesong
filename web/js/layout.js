@@ -8,11 +8,6 @@ import { $ } from './core.js';
 /** 输入框随内容长高，最多 40vh（CSS 里也有 max-height 兜底）。 */
 export function autoGrow() {
   var box = $('cmd');
-  // B73：用户拖出来的高度优先（否则 autoGrow 每次都会把它覆盖掉）
-  if (layout && layout.inputH) {
-    box.style.height = layout.inputH + 'px';
-    return;
-  }
   box.style.height = 'auto';
   var limit = Math.round(window.innerHeight * 0.4);
   box.style.height = Math.min(box.scrollHeight, limit) + 'px';
@@ -64,7 +59,7 @@ applyTheme(savedTheme);
  */
 var LAYOUT_KEY = 'whale.layout';
 var SIDEW_MIN = 180, SIDEW_MAX = 620;
-var INPUT_MIN = 44, INPUT_MAX = Math.round(window.innerHeight * 0.40);
+var INPUT_MIN = 38, INPUT_MAX = 400;
 
 function readLayout() {
   try { return JSON.parse(localStorage.getItem(LAYOUT_KEY) || '{}') || {}; }
@@ -81,6 +76,14 @@ function applyLayout(layout) {
   else root.style.removeProperty('--sidew');
   if (layout.inputH) root.style.setProperty('--input-h', layout.inputH + 'px');
   else root.style.removeProperty('--input-h');
+  // B73：底部「AI 说话 / 叫醒谁 / 值守」那一栏的可拖高度
+  if (layout.hintH) {
+    root.style.setProperty('--hint-h', layout.hintH + 'px');
+    root.style.setProperty('--hint-overflow', 'auto');
+  } else {
+    root.style.removeProperty('--hint-h');
+    root.style.removeProperty('--hint-overflow');
+  }
   autoGrow();
 }
 
@@ -118,14 +121,13 @@ bindSplitter($('vsplit'), function (e) {
 });
 
 bindSplitter($('hsplit'), function (e) {
-  // B73：鼠标到窗口底部的距离 = 输入区高度（往上拖变高），范围 44px ~ 40vh
-  var maxH = Math.max(INPUT_MIN, Math.round(window.innerHeight * 0.40));
-  var height = Math.round(window.innerHeight - e.clientY);
-  height = Math.max(INPUT_MIN, Math.min(maxH, height));
+  // 往上拖 = 输入框变高
+  var composerTop = $('cmd').getBoundingClientRect().bottom;
+  var height = Math.round(composerTop - e.clientY);
+  height = Math.max(INPUT_MIN, Math.min(INPUT_MAX, height));
   layout.inputH = height;
   applyLayout(layout);
 }, function () {
-  // B73：双击拖拽条 = 恢复默认高度
   layout.inputH = 0;
   applyLayout(layout);
   saveLayout(layout);
@@ -163,4 +165,18 @@ applySidebar();
 window.addEventListener('resize', function () {
   // 只在用户从没手动选过的时候，跟着窗口宽度自动收/放
   if (layout.sideHidden === undefined) applySidebar();
+});
+
+/* B73：底部那一栏的拖拽（44px ~ 40vh；松手记住，双击复位） */
+var HINT_MIN = 44;
+bindSplitter($('hintSplit'), function (e) {
+  var maxH = Math.max(HINT_MIN, Math.round(window.innerHeight * 0.40));
+  var height = Math.round(window.innerHeight - e.clientY);
+  height = Math.max(HINT_MIN, Math.min(maxH, height));
+  layout.hintH = height;
+  applyLayout(layout);
+}, function () {
+  layout.hintH = 0;
+  applyLayout(layout);
+  saveLayout(layout);
 });
