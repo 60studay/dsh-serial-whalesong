@@ -172,10 +172,8 @@ window.addEventListener('resize', function () {
 /* B73：底部那一栏的拖拽（44px ~ 40vh；松手记住，双击复位） */
 var HINT_MIN = 44;
 bindSplitter($('hintSplit'), function (e) {
-  // 最小高度 = 底行（值守/叫醒谁）整行高度 + 一行对话框 —— 底行永远不被裁掉
-  var foot = document.querySelector('.hint-foot');
-  var footH = foot ? Math.round(foot.getBoundingClientRect().height) : 26;
-  var minH = Math.max(HINT_MIN, footH + 62);
+  // 允许往下拖到很矮（把这一行收起来），只保留一个能抓回来的最小高度
+  var minH = 18;
   var maxH = Math.max(minH, Math.round(window.innerHeight * 0.40));
   var height = Math.round(window.innerHeight - e.clientY);
   height = Math.max(minH, Math.min(maxH, height));

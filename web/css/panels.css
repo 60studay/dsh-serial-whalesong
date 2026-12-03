@@ -478,18 +478,20 @@ body.has-bg-img::before { display: none; }
 .hint-rows { height: var(--hint-h, auto); max-height: var(--hint-h, none);
   overflow-y: var(--hint-overflow, visible); }
 
-/* B73：**拖过之后**才生效 —— AI 对话框吃掉拖出来的高度，其余控件贴顶排在下面 */
-body.hint-resized .hint-rows { flex-direction: column; align-items: stretch;
-  height: var(--hint-h, auto); max-height: var(--hint-h, none); overflow: hidden; }
+/* B73：**拖过之后**只改高度 —— 仍是一行：左边 AI 对话框跟着变高，右边值守按键顶部对齐 */
+body.hint-resized .hint-rows {
+  height: var(--hint-h, auto); max-height: var(--hint-h, none);
+  overflow: hidden; align-items: flex-start;
+}
 body.hint-resized .hint-rows #aiChat {
-  flex: 1 1 auto; min-height: 62px; height: auto; max-height: none;
-  overflow-y: auto;
+  flex: 1 1 auto; height: auto; max-height: none; min-height: 18px;
+  overflow-y: auto; align-self: stretch;
 }
 /* 默认：.hint-foot 不参与布局（display:contents），保持和以前完全一样的一行排列 */
 .hint-foot { display: contents; }
 body.hint-resized .hint-foot {
   display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px;
-  flex: 0 0 auto; margin-top: 2px;
+  flex: 0 0 auto; align-self: flex-start;
 }
 body.hint-resized .hint-foot .guard-box { margin-left: auto; }/* 1.100+ 面板类样式（从 app.css 拆出，给主样式表腾行数）：
    场景浮层、传话输入行、「接收方」下拉、字体缩放。 */
