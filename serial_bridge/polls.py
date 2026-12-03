@@ -239,6 +239,10 @@ def _tick_cadence(paths, stats, rows, poll):
                     _os.unlink(wpath)
                 except OSError:
                     pass
+        timing = _os.path.join(str((paths or {}).get("runtime_root") or "."),
+                               "state", "send-timing.jsonl")
+        if _os.path.isfile(timing) and _t.time() - _os.path.getmtime(timing) < 2.5:
+            _cadence.wake(_t.time())
         changed, snap = _cadence_mod.changed_fields(stats.get("snap"), rows)
         stats["snap"] = snap
         streak = int(stats.get("cad_streak") or 0) + 1 if changed else 0
@@ -304,7 +308,6 @@ def start(paths, cfg, device, scene=""):
                     _wait_owner += 0.05
                 _tx_start = time.time()
                 info = {}
-                # A：单一互斥 —— 抢不到读锁就跳过这一拍（手动发送优先）
                 from . import serial_read as _sr
                 _fd = _sr.try_acquire(paths)
                 if _fd is None:
@@ -342,7 +345,6 @@ def start(paths, cfg, device, scene=""):
                 if event.is_set():      # B19：切换已被要求停 -> 这一拍结果直接丢掉
                     break
                 if not rows:
-                    # N16 ①：任何一次采样失败都算"这次没拿到"（判据要求失败后 no_match=true）
                     _no_match = True
                     msg = "采样 0 行%s（命令 %s，设备 %s，原因 %s：%s）" % (
                         "·无匹配行" if _no_match else "",
