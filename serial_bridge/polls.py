@@ -239,10 +239,6 @@ def _tick_cadence(paths, stats, rows, poll):
                     _os.unlink(wpath)
                 except OSError:
                     pass
-        timing = _os.path.join(str((paths or {}).get("runtime_root") or "."),
-                               "state", "send-timing.jsonl")
-        if _os.path.isfile(timing) and _t.time() - _os.path.getmtime(timing) < 2.5:
-            _cadence.wake(_t.time())
         changed, snap = _cadence_mod.changed_fields(stats.get("snap"), rows)
         stats["snap"] = snap
         streak = int(stats.get("cad_streak") or 0) + 1 if changed else 0

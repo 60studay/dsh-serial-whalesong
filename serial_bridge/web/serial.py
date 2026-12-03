@@ -135,6 +135,11 @@ class SerialMixin(object):
         ——否则用户在网页上点一下，AI 的速度就从 0ms 掉回 1 秒（第 4 件核心目标）。
         """
         command = str(text or "").strip()
+        try:  # B66-b：事件优先（页面发送/CLI 转发都走这里）
+            from .. import polls as _polls_wake
+            _polls_wake.wake(self.paths, self.scene.name)
+        except Exception:
+            pass
         if not command:
             raise BridgeError("config", "command cannot be empty")
 
