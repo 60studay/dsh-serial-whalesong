@@ -292,7 +292,15 @@ def _open_with_retry(cfg, device, baud=None, attempts=3, gap_s=0.25,
                       hint=["try another port", "another program may be holding it"],
                       detail="step=open")
         try:
-            return (_keep_take(cfg, device, baud) or open_port(cfg, device, baud))
+            _t_open = time.time()
+            _ser = _keep_take(cfg, device, baud) or open_port(cfg, device, baud)
+            try:  # A-③：打开端口这件事本身也记一行（heartbeat 慢条就看得见了）
+                from . import send_tx as _st_hb
+                _st_hb.heartbeat(cfg, why=str(cfg.get("_reason") or ""),
+                                 ms=(time.time() - _t_open) * 1000.0, ok=True)
+            except Exception:
+                pass
+            return _ser
         except BridgeError as exc:
             if exc.kind != "port_busy":
                 raise

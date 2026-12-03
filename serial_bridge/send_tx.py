@@ -31,3 +31,20 @@ def write(paths, via="", total_ms=None, **segments):
             handle.write(json.dumps(row, ensure_ascii=False) + "\n")
     except Exception:
         pass
+
+
+def heartbeat(cfg, why="", ms=None, ok=True):
+    """记一次"为了发心跳/打开端口"的动作（state/heartbeat-tx.jsonl）。"""
+    try:
+        root = str((cfg or {}).get("_runtime_root") or "")
+        if not root:
+            return
+        path = os.path.join(root, "state", "heartbeat-tx.jsonl")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        row = {"ts": round(time.time(), 3), "why": str(why or ""), "ok": bool(ok)}
+        if ms is not None:
+            row["ms"] = round(float(ms), 1)
+        with open(path, "a", encoding="utf-8") as handle:
+            handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+    except Exception:
+        pass
