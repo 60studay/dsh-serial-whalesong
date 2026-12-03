@@ -617,7 +617,21 @@ class PortMixin(object):
             self.loop.stop()
             self.mode = "light"
             self.ports.hold_released_reason = ""
-        return {"ok": True, "mode": self.mode, "watch_running": self.loop.running}
+        result = {"ok": True, "mode": self.mode, "watch_running": self.loop.running}
+        # B74-②：监视模式没真正跑起来时必须留痕，不能 watch_running=false 还 alerts=[]
+        if self.mode == "watch" and not self.loop.running:
+            try:
+                from ..state import SharedState
+                SharedState(self.paths, self.scene.name).append_alert({
+                    "rule": "监视模式未启动",
+                    "reason": "切到监视模式但 watch loop 没跑起来：%s"
+                              % (self.loop.last_error or "端口可能被其他程序占用"),
+                    "blame": "watch",
+                })
+            except Exception:
+                pass
+            result["watch_error"] = self.loop.last_error or "watch loop 未运行"
+        return result
 
 
     # ── 暂停（网页留着） vs 退出（网页也关）───────────────────────────────
