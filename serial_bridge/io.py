@@ -650,25 +650,7 @@ def drain(cfg, device, duration_ms=400, baud=None):
     capture_result(cfg, device, result)
     return result
 
-def _flush_tx(ser, cfg):
-    """等 TX 真的发完（pyserial 的 flush **就是等发送完成**，不是清缓冲）。
-
-    ⚠️ 别当成没用删掉：`ser.write()` 只是把字节交给驱动， 紧接着 `close()` 会把还没上线的字节一起丢掉 —— 这就是"偶尔少一条/半条"的根。
-    """
-    target = ser if hasattr(ser, "flush") else getattr(ser, "transport", None)
-    try:
-        if target is not None and hasattr(target, "flush"):
-            target.flush()
-        else:
-            swallow("io.py:655:no-flush", None)
-    except Exception as exc:
-        swallow("io.py:655", exc)
-    try:
-        import time as _time
-        if not cfg.get("_skip_flush_wait"):
-            _time.sleep(0.01)      # 给驱动一点时间把最后几个字节推出去
-    except Exception as exc:
-        swallow("io.py:667", exc)
+from .io_port import _flush_tx   # 纯搬运：实现见 io_port.py
 
 def _decode_rx(cfg, raw):
     """把收到的字节解成文字（1.89）。
