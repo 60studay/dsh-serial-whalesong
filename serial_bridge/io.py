@@ -577,15 +577,24 @@ def transact(cfg, device, payload, baud=None, raw_bytes=None):
     """
     from .registry import for_cfg
     _t_tx = time.time()
+    _t_acq = time.time()
     with for_cfg(cfg).acquire(device, scene=cfg.get("_scene") or "",
                               reason=cfg.get("_reason") or "other"):
+        _wait_owner_ms = (time.time() - _t_acq) * 1000.0
         result = _transact_impl(cfg, device, payload, baud, raw_bytes)
     capture_result(cfg, device, result)
     # B66-b A：所有发送路径的公共收口 —— 一行 send-tx（写失败不影响发送）
     try:
         from . import send_tx as _send_tx
-        _send_tx.write({"runtime_root": cfg.get("_runtime_root") or ""}, via=("poll" if cfg.get("_reason") == "polls"
-                                 else (cfg.get("_via") or "direct")),
+        _prof = dict(cfg.get("_prof") or {})
+        _send_tx.write({"runtime_root": cfg.get("_runtime_root") or ""},
+                       via=("poll" if cfg.get("_reason") == "polls"
+                            else (cfg.get("_via") or "direct")),
+                       wait_owner_ms=_wait_owner_ms,
+                       acquire_ms=_wait_owner_ms,
+                       open_ms=_prof.get("open_ms"),
+                       write_ms=_prof.get("write_ms"),
+                       read_ms=_prof.get("read_ms") or _prof.get("total_ms"),
                        total_ms=(time.time() - _t_tx) * 1000.0)
     except Exception:
         pass
