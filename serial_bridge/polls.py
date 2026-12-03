@@ -159,7 +159,7 @@ def sample_once(cfg, device, poll, timeout_s=1.0, detail=None, tries=0):
             _fast["_reason"] = "polls"
             _fast["keep_port_s"] = max(1.0, float(cfg.get("keep_port_s") or 2.0))
             _fast["_runtime_root"] = str((cfg or {}).get("_runtime_root") or "")
-            _fast["_poll_prof"] = True   # B66：每次采样都落一行 poll-tx
+            _fast["_poll_prof"] = False  # B66：由 run() 统一写一行
             if _busy_marker:
                 _fast["_stop_file"] = _busy_marker
             # B55：单次采样窗口压到 300ms 内 —— 手动命令最多等这么久
@@ -177,8 +177,11 @@ def sample_once(cfg, device, poll, timeout_s=1.0, detail=None, tries=0):
             _fast["match_timeout_ms"] = 150
             _t_try = time.time()
             from . import gate as _gate
+            _t_gate = time.time()
             with _gate.priority(1):
+                info["gate_wait_ms"] = round((time.time() - _t_gate) * 1000.0, 1)
                 result = serial_io.transact(_fast, device, poll["command"])
+                info["prof"] = dict(_fast.get("_prof") or {})
             if _prof_on:
                 _prof_rows.append({"ms": round((time.time() - _t_try) * 1000.0),
                                    "bytes": int(result.get("bytes") or 0),
@@ -190,10 +193,12 @@ def sample_once(cfg, device, poll, timeout_s=1.0, detail=None, tries=0):
         text = result.get("rx_text") or result.get("response") or ""
         last_text = last_text or str(text).strip()[:120]
         rows = []
+        _t_parse = time.time()
         for line in str(text).splitlines():
             fields = parse_line(line, poll.get("parse"))
             if fields:
                 rows.append({"line": line, "fields": fields})
+        info["parse_ms"] = round((time.time() - _t_parse) * 1000.0, 1)
         if rows:
             _prof_flush()
             info["error"] = ""
@@ -334,6 +339,7 @@ def start(paths, cfg, device, scene=""):
                     stats["samples"] += len(rows)
                     stats["last"] = rows[-1]["fields"]
                     # N22：解析结果落结构化序列（不再只写原始行）
+                    _t_persist = time.time()
                     try:
                         from . import series
                         batch = []
@@ -356,6 +362,9 @@ def start(paths, cfg, device, scene=""):
                         capture.record(paths, device, raw.encode("utf-8", "replace"),
                                        passive=True)
                     except Exception as exc:  swallow("polls.py:239", exc)
+                    _persist_ms = round((time.time() - _t_persist) * 1000.0, 1)
+                else:
+                    _persist_ms = 0.0
                 # N13：节拍 = "上次完成 + every_ms"（不是固定滴答），并记实测间隔
                 _done = time.time()
                 _prev = stats.get("last_done")
@@ -366,6 +375,18 @@ def start(paths, cfg, device, scene=""):
                         _gap_ms if not _old else _old * 0.8 + _gap_ms * 0.2, 1)
                     stats["samples_n"] = int(stats.get("samples_n") or 0) + 1
                 stats["last_done"] = _done
+                try:
+                    from . import txlog as _txlog
+                    _row = dict(info.get("prof") or {})
+                    _row.update({"gate_wait_ms": info.get("gate_wait_ms"),
+                                 "parse_ms": info.get("parse_ms"),
+                                 "persist_ms": _persist_ms,
+                                 "loop_total_ms": round((time.time() - _tick_start) * 1000.0, 1),
+                                 "tx_ms": round(_tx_ms, 1),
+                                 "ok": bool(rows), "err": str(info.get("error") or "")})
+                    _txlog.write(dict(cfg, _runtime_root=str(paths.get("runtime_root") or "")), _row)
+                except Exception as exc:
+                    swallow("polls.py:b66-row", exc)
                 _wait_ms = max(0.0, poll["every_ms"] - (time.time() - _done) * 1000.0)
                 _avg_tx = float(stats.get("tx_ms") or 0)
                 stats["tx_ms"] = round(_tx_ms if not _avg_tx else _avg_tx * 0.8 + _tx_ms * 0.2, 1)

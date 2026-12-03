@@ -447,3 +447,8 @@ body.has-bg-img::before { display: none; }
   #cmdPalette .palette-list { display: block; }
 
   #cmdPalette .palette-empty { padding: 8px 10px; color: var(--muted); }
+
+/* B73：输入区高度可拖动 —— JS 把 --input-h 写在 :root 上，这里真正用它 */
+.composer { align-items: flex-end; }
+.composer textarea#cmd { height: var(--input-h, 38px); min-height: 44px; resize: none; }
+.composer #hsplit { cursor: row-resize; }

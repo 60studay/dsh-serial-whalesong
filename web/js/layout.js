@@ -59,7 +59,7 @@ applyTheme(savedTheme);
  */
 var LAYOUT_KEY = 'whale.layout';
 var SIDEW_MIN = 180, SIDEW_MAX = 620;
-var INPUT_MIN = 38, INPUT_MAX = 400;
+var INPUT_MIN = 44, INPUT_MAX = Math.round(window.innerHeight * 0.40);
 
 function readLayout() {
   try { return JSON.parse(localStorage.getItem(LAYOUT_KEY) || '{}') || {}; }
@@ -113,13 +113,14 @@ bindSplitter($('vsplit'), function (e) {
 });
 
 bindSplitter($('hsplit'), function (e) {
-  // 往上拖 = 输入框变高
-  var composerTop = $('cmd').getBoundingClientRect().bottom;
-  var height = Math.round(composerTop - e.clientY);
-  height = Math.max(INPUT_MIN, Math.min(INPUT_MAX, height));
+  // B73：鼠标到窗口底部的距离 = 输入区高度（往上拖变高），范围 44px ~ 40vh
+  var maxH = Math.max(INPUT_MIN, Math.round(window.innerHeight * 0.40));
+  var height = Math.round(window.innerHeight - e.clientY);
+  height = Math.max(INPUT_MIN, Math.min(maxH, height));
   layout.inputH = height;
   applyLayout(layout);
 }, function () {
+  // B73：双击拖拽条 = 恢复默认高度
   layout.inputH = 0;
   applyLayout(layout);
   saveLayout(layout);
