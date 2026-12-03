@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """网页 / 监视进程（v2 交接文档 3.3 / 3.4 / 3.5 / 3.6）。
 
 两种模式：
@@ -56,9 +55,7 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
         self.mode = mode if mode in ("light", "watch") else "light"
         self.port = int(port or self.scene.cfg.get("web_port") or DEFAULT_PORT)
         self.httpd = None
-        # 正好把紧随其后的第一条命令打在复位窗口里，实测第 1 条 `ERR CMD E4`）。
         self._started_at = time.time()
-        # L1 步骤 2：页面实例启动时也把"场景 → 口"刷一遍（和 CLI 同一套逻辑）
         try:
             from . import port_state
             port_state.ensure_fresh(paths["runtime_root"], paths)
@@ -402,6 +399,12 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
                         self.paths, self.scene.name,
                         (self.current_device() or {}).get("device") or "")
             except Exception as exc:  swallow("supervisor.py:399", exc)
+            if tick_n % 5 == 0 and tick_n > 0:
+                try:
+                    from . import polls_refresh as _pr
+                    _pr.refresh(self.paths, self.scene.name,
+                                (self.current_device() or {}).get("device") or "")
+                except Exception as exc:  swallow("supervisor.py:b67", exc)
             if tick_n % 3 == 0:
                 try:
                     from . import guard as guard_mod
