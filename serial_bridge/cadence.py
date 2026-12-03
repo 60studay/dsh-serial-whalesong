@@ -26,7 +26,8 @@ COOLDOWN_TICKS = 5
 
 
 class Cadence(object):
-    def __init__(self):
+    def __init__(self, mid_ms=MID_DEFAULT_MS):
+        self.mid_ms = int(mid_ms or MID_DEFAULT_MS)
         self.state = "mid"
         self.since = 0.0
         self.changes = 0
@@ -94,7 +95,7 @@ class Cadence(object):
             return 0
         if self.state == "idle":
             return IDLE_MS
-        return MID_DEFAULT_MS
+        return self.mid_ms
 
 
 def changed_fields(prev, rows):

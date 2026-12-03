@@ -16,6 +16,7 @@ import os
 import re
 import threading
 import time
+from . import cadence as _cadence_mod
 
 MIN_MS, MAX_MS, DEFAULT_MS = 100, 5000, 300
 _loop = {"thread": None, "stop": None}
@@ -211,6 +212,55 @@ def sample_once(cfg, device, poll, timeout_s=1.0, detail=None, tries=0):
     return []
 
 
+_cadence = None
+
+
+def _wake_path(paths):
+    import os as _os
+    return _os.path.join(str((paths or {}).get("runtime_root") or "."),
+                         "state", "poll-wake.json")
+
+
+def wake(paths, scene=""):
+    """事件优先：手动/AI 发送前调一次，让补采立刻切 active。"""
+    import json as _json
+    import os as _os
+    import time as _t
+    try:
+        path = _wake_path(paths)
+        _os.makedirs(_os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as handle:
+            _json.dump({"ts": _t.time(), "scene": str(scene or "")}, handle)
+    except Exception:
+        pass
+
+
+def _tick_cadence(paths, stats, rows, poll):
+    """每拍算一次节拍（读 wake 文件、比对字段、返回间隔 ms）。"""
+    import json as _json
+    import os as _os
+    import time as _t
+    global _cadence
+    if _cadence is None:
+        _cadence = _cadence_mod.Cadence(int(poll.get("every_ms") or 300))
+    try:
+        wpath = _wake_path(paths)
+        if _os.path.isfile(wpath):
+            with open(wpath, encoding="utf-8") as handle:
+                data = _json.load(handle) or {}
+            if _t.time() - float(data.get("ts") or 0) < 3.0:
+                _cadence.wake(_t.time())
+                try:
+                    _os.unlink(wpath)
+                except OSError:
+                    pass
+        changed, snap = _cadence_mod.changed_fields(stats.get("snap"), rows)
+        stats["snap"] = snap
+        return _cadence.step(_t.time(), bool(changed)), _cadence
+    except Exception:
+        return int(poll.get("every_ms") or 300), _cadence
+
+
 def start(paths, cfg, device, scene=""):
     """起常驻补采线程（幂等）。没有 extra_polls 就什么都不做。"""
     polls = polls_of(cfg)
@@ -383,11 +433,19 @@ def start(paths, cfg, device, scene=""):
                                  "persist_ms": _persist_ms,
                                  "loop_total_ms": round((time.time() - _tick_start) * 1000.0, 1),
                                  "tx_ms": round(_tx_ms, 1),
-                                 "ok": bool(rows), "err": str(info.get("error") or "")})
+                                 "ok": bool(rows), "err": str(info.get("error") or ""),
+                                 "cadence_state": (_cd.state if _cd else ""),
+                                 "cadence_interval_ms": _interval_ms if "_interval_ms" in dir() else None})
                     _txlog.write(dict(cfg, _runtime_root=str(paths.get("runtime_root") or "")), _row)
                 except Exception as exc:
                     swallow("polls.py:b66-row", exc)
-                _wait_ms = max(0.0, poll["every_ms"] - (time.time() - _done) * 1000.0)
+                _cd = _cadence
+                _interval_ms = int(poll.get("every_ms") or 300)
+                try:
+                    _interval_ms, _cd = _tick_cadence(paths, stats, rows, poll)
+                except Exception:
+                    _interval_ms = int(poll.get("every_ms") or 300)
+                _wait_ms = max(0.0, _interval_ms - (time.time() - _done) * 1000.0)
                 _avg_tx = float(stats.get("tx_ms") or 0)
                 stats["tx_ms"] = round(_tx_ms if not _avg_tx else _avg_tx * 0.8 + _tx_ms * 0.2, 1)
                 stats["wait_ms"] = round(_wait_ms, 1)
