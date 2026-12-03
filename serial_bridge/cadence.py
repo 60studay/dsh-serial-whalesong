@@ -43,6 +43,9 @@ class Cadence(object):
                 # 进入 active 必须重开观察窗，否则会被上一次留下的旧 window 立刻踢回 mid
                 self.window_start = now
                 self.window_changes = 0
+                # 冷却计数只属于"上次 active 超时后的 mid 冷却期"，进了 active 就作废
+                # （否则会在 active 里连减 5 拍又把人踢回 mid —— 对面 06:45 抓到的抖动）
+                self.cooldown = 0
 
     def wake(self, now):
         """事件优先：手动/AI 命令 -> 立刻 active（不被最小驻留挡住）。"""
@@ -57,12 +60,6 @@ class Cadence(object):
             self.window_changes += 1
             self.last_change = now
         if self.state == "active":
-            # 冷却中：先走完 5 拍 mid
-            if self.cooldown > 0:
-                self.cooldown -= 1
-                if self.cooldown == 0:
-                    self._to("mid", now)
-                return self._interval()
             if changed:
                 self.window_changes = 0
                 self.window_start = now
@@ -78,6 +75,10 @@ class Cadence(object):
                 self.window_start = now
             return self._interval()
         # mid / idle
+        if self.state == "mid" and self.cooldown > 0:
+            # 上次 active 撞满 30 秒 -> 强制 5 拍 mid 冷却，期间不允许再升档
+            self.cooldown -= 1
+            return self._interval()
         if changed:
             if dt * 1000.0 >= MID_MIN_MS or self.state == "idle":
                 self._to("active", now)
