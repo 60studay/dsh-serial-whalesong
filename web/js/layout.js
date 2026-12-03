@@ -76,15 +76,9 @@ function applyLayout(layout) {
   else root.style.removeProperty('--sidew');
   if (layout.inputH) root.style.setProperty('--input-h', layout.inputH + 'px');
   else root.style.removeProperty('--input-h');
-  // B73：底部「AI 说话 / 叫醒谁 / 值守」那一栏的可拖高度
-  if (layout.hintH) {
-    root.style.setProperty('--hint-h', layout.hintH + 'px');
-    root.style.setProperty('--hint-overflow', 'auto');
-  } else {
-    root.style.removeProperty('--hint-h');
-    root.style.removeProperty('--hint-overflow');
-  }
-  // B73：只有"拖过"才切换到"对话框吃掉高度"的布局；默认保持原样
+  // B73：底部那栏的可拖高度（只在拖过之后才生效）
+  if (layout.hintH) root.style.setProperty('--hint-h', layout.hintH + 'px');
+  else root.style.removeProperty('--hint-h');
   document.body.classList.toggle('hint-resized', Boolean(layout.hintH));
   autoGrow();
 }
@@ -169,15 +163,11 @@ window.addEventListener('resize', function () {
   if (layout.sideHidden === undefined) applySidebar();
 });
 
-/* B73：底部那一栏的拖拽（44px ~ 40vh；松手记住，双击复位） */
-var HINT_MIN = 44;
+/* B73：底部「AI 说话 / 叫醒谁 / 值守」那一栏的高度拖动（可收到很矮，双击复原） */
 bindSplitter($('hintSplit'), function (e) {
-  // 允许往下拖到很矮（把这一行收起来），只保留一个能抓回来的最小高度
-  var minH = 18;
-  var maxH = Math.max(minH, Math.round(window.innerHeight * 0.40));
+  var maxH = Math.max(18, Math.round(window.innerHeight * 0.40));
   var height = Math.round(window.innerHeight - e.clientY);
-  height = Math.max(minH, Math.min(maxH, height));
-  layout.hintH = height;
+  layout.hintH = Math.max(18, Math.min(maxH, height));
   applyLayout(layout);
 }, function () {
   layout.hintH = 0;
