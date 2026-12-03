@@ -3,11 +3,11 @@
   "baud": 38400,
   "newline": "\r\n",
   "origin": "user",
-  "ack_pattern": "^(OK|ERR|VER|\\+)",
+  "ack_pattern": "^(OK|ERR|VER|STATE|CH[0-4]|E[1-4])",
   "extra_polls": [
     {
       "command": "E",
-      "every_ms": 300,
+      "every_ms": 150,
       "parse": {
         "type": "regex",
         "pattern": "^E(\\d) raw=(-?\\d+) total=(-?\\d+) spd=(-?\\d+)$",
@@ -34,6 +34,12 @@
   "command_acks": {
     "A": "^(OK RUNNING|ERR STATE)$",
     "S": "^OK CH1",
-    "X": "^OK IDLE"
-  }
+    "X": "^OK IDLE",
+    "U": "^VER",
+    "P": "^STATE",
+    "E": "^E4",
+    "F1": "^OK FRAMES ON",
+    "F0": "^OK FRAMES OFF"
+  },
+  "retry_on_no_ack": true
 }
