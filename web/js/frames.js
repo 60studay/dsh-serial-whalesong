@@ -9,6 +9,18 @@
  */
 import { showRawEcho, echoTextOf } from './echo-mode.js';
 
+var PAGE_SOURCES = { human: 1, web: 1, 'page-user': 1, 'page-script': 1, manual: 1 };
+var AI_SOURCES = { ai: 1, agent: 1, session: 1, cli: 1, external: 1 };
+
+/** B72：把帧的 source 归成 page / ai / poll 三类（未知当页面）。 */
+export function sourceKind(src) {
+  var key = String(src || '').toLowerCase();
+  if (PAGE_SOURCES[key]) return 'page';
+  if (AI_SOURCES[key]) return 'ai';
+  if (key) return 'poll';
+  return 'page';
+}
+
 export function createFrameView(opts) {  var appendTx = opts.appendTx;
   var append = opts.append;
   var appendNote = opts.appendNote;
@@ -19,6 +31,11 @@ export function createFrameView(opts) {  var appendTx = opts.appendTx;
   var seen = {};
   var rendered = [];        // 22:50：已经画过的内容（供「看原始/看处理」切完立刻重画）
   var onClear = opts.onClear || function () {};
+  var filter = 'page';
+  try { filter = localStorage.getItem('whale.frameFilter') || 'page'; } catch (e) {}
+  function keepSource(src) {
+    return filter === 'all' || sourceKind(src) === 'page';
+  }
 
   function remember(entry) {
     rendered.push(entry);
@@ -71,6 +88,24 @@ export function createFrameView(opts) {  var appendTx = opts.appendTx;
   }
 
   /** 清空之后重新允许载入（1.59）。 */
+  /** B72：在页签右侧放"来源"下拉；切换会清屏并按新口径重载历史。 */
+  function buildFilter() {
+    var tabs = document.getElementById('tabs');
+    if (!tabs || document.getElementById('frameFilter')) return;
+    var sel = document.createElement('select');
+    sel.id = 'frameFilter';
+    sel.title = '收发框显示哪些来源（本页面 / 全部）';
+    sel.innerHTML = '<option value="page">本页面</option><option value="all">全部</option>';
+    sel.value = filter;
+    sel.addEventListener('change', function () {
+      filter = sel.value === 'all' ? 'all' : 'page';
+      try { localStorage.setItem('whale.frameFilter', filter); } catch (e) {}
+      if (onClear) onClear();
+      loadHistory(50, {});
+    });
+    tabs.appendChild(sel);
+  }
+
   function reset() {
     seen = {};
   }
@@ -186,5 +221,6 @@ export function createFrameView(opts) {  var appendTx = opts.appendTx;
   document.addEventListener('whalesong:echo-mode', redraw);
   window.addEventListener('whalesong:echo-mode', redraw);
 
+  buildFilter();
   return { applyPoll: applyPoll, loadHistory: loadHistory, reset: reset, redraw: redraw };
 }

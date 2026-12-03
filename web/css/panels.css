@@ -495,3 +495,10 @@ body.hint-tall .hint-rows #aiChat {
 body.hint-tall .hint-foot {
   flex: 0 0 auto; margin-top: auto; justify-content: flex-end; align-items: flex-end;
 }
+
+/* B72：收发框「来源」下拉（页签右侧） */
+#frameFilter {
+  margin-left: auto; margin-right: 8px; align-self: center;
+  font-size: 11px; padding: 1px 4px;
+  background: transparent; color: var(--fg); border: 1px solid var(--line); border-radius: 4px;
+}
