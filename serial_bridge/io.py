@@ -385,10 +385,10 @@ def _transact_inner(cfg, device, payload, baud=None, raw_bytes=None):
         ser.reset_input_buffer()
         if raw_bytes is not None:
             ser.write(raw_bytes)
-            _flush_tx(ser)
+            _flush_tx(ser, cfg)
         else:
             ser.write(_encode_text(cfg, payload) + newline)
-            _flush_tx(ser)
+            _flush_tx(ser, cfg)
         _prof["write_ms"] = round((time.time() - _t_write) * 1000.0, 1)
         _t_read = time.time()
         if (cfg.get("match_regex") and raw_bytes is None
@@ -413,7 +413,7 @@ def _transact_inner(cfg, device, payload, baud=None, raw_bytes=None):
                 and _looks_failed(_decode_rx(cfg, out)) and _is_idempotent(cfg, payload)):
             first_text = _decode_rx(cfg, out)
             ser.write(_encode_text(cfg, payload) + newline)
-            _flush_tx(ser)
+            _flush_tx(ser, cfg)
             again = _read_window(ser, first_byte_ms, quiet_ms, total_budget_ms)
             retried = True
             second_text = _decode_rx(cfg, again)
@@ -427,7 +427,7 @@ def _transact_inner(cfg, device, payload, baud=None, raw_bytes=None):
                 room = (float(deadline) - time.time()) if deadline else None
                 if room is None or room > 1.0:
                     ser.write(_encode_text(cfg, payload) + newline)
-                    _flush_tx(ser)
+                    _flush_tx(ser, cfg)
                     again = _read_window(ser, first_byte_ms, quiet_ms, total_budget_ms)
                     retried = True
                     if again:
@@ -480,7 +480,7 @@ def _transact_inner(cfg, device, payload, baud=None, raw_bytes=None):
             detail=str(exc),
         )
     finally:
-        _flush_tx(ser)
+        _flush_tx(ser, cfg)
         if not (keep_ok and _keep_put(cfg, device, baud, ser)):
             try:
                 ser.close()
@@ -502,14 +502,14 @@ def _send_only_impl(cfg, device, payload, baud=None, raw_bytes=None):
     try:
         ser.write(raw_bytes if raw_bytes is not None
                   else _encode_text(cfg, payload) + newline)
-        _flush_tx(ser)
+        _flush_tx(ser, cfg)
         submit_ms = int((time.time() - started) * 1000)
         keep_ok = True
     except Exception as exc:
         raise BridgeError("internal", "failed to write to %s." % device,
                           hint=["the device may be unplugged"], detail=str(exc))
     finally:
-        _flush_tx(ser)
+        _flush_tx(ser, cfg)
         if not (keep_ok and _keep_put(cfg, device, baud, ser)):
             try:
                 ser.close()
@@ -563,7 +563,7 @@ def _drain_impl(cfg, device, duration_ms=400, baud=None):
             "elapsed_ms": int((time.time() - started) * 1000),
         }
     finally:
-        _flush_tx(ser)
+        _flush_tx(ser, cfg)
         if not (keep_ok and _keep_put(cfg, device, baud, ser)):
             try:
                 ser.close()
@@ -650,11 +650,10 @@ def drain(cfg, device, duration_ms=400, baud=None):
     capture_result(cfg, device, result)
     return result
 
-def _flush_tx(ser):
+def _flush_tx(ser, cfg):
     """等 TX 真的发完（pyserial 的 flush **就是等发送完成**，不是清缓冲）。
 
-    ⚠️ 别当成没用删掉：`ser.write()` 只是把字节交给驱动，
-    紧接着 `close()` 会把还没上线的字节一起丢掉 —— 这就是"偶尔少一条/半条"的根。
+    ⚠️ 别当成没用删掉：`ser.write()` 只是把字节交给驱动， 紧接着 `close()` 会把还没上线的字节一起丢掉 —— 这就是"偶尔少一条/半条"的根。
     """
     target = ser if hasattr(ser, "flush") else getattr(ser, "transport", None)
     try:
@@ -666,7 +665,8 @@ def _flush_tx(ser):
         swallow("io.py:655", exc)
     try:
         import time as _time
-        _time.sleep(0.01)      # 给驱动一点时间把最后几个字节推出去
+        if not cfg.get("_skip_flush_wait"):
+            _time.sleep(0.01)      # 给驱动一点时间把最后几个字节推出去
     except Exception as exc:
         swallow("io.py:667", exc)
 

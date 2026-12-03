@@ -163,17 +163,18 @@ def sample_once(cfg, device, poll, timeout_s=1.0, detail=None, tries=0):
             if _busy_marker:
                 _fast["_stop_file"] = _busy_marker
             # B55：单次采样窗口压到 300ms 内 —— 手动命令最多等这么久
-            _fast["wait_first_byte_ms"] = min(int(_fast.get("wait_first_byte_ms") or 500), 60)
+            _fast["wait_first_byte_ms"] = 150
             _fast["quiet_ms"] = min(int(_fast.get("quiet_ms") or 120), 20)
             _fast["read_timeout_ms"] = min(int(_fast.get("read_timeout_ms") or 800), 120)
             _fast["tail_ms"] = 0
             _fast["drain_ms"] = 0
+            _fast["_skip_flush_wait"] = True
             _parse = (poll.get("parse") or {})
             if _parse.get("pattern"):
                 _fast["match_regex"] = _parse["pattern"]
                 _fast["line_quiet_ms"] = 999999  # B66：不等静默
                 _fast["max_lines"] = 4           # E1..E4 到齐就返回
-                _fast["match_timeout_ms"] = min(int(_parse.get("match_timeout_ms") or 800), 60)
+            _fast["match_timeout_ms"] = 150
             _t_try = time.time()
             from . import gate as _gate
             with _gate.priority(1):
