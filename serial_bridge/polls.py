@@ -242,7 +242,7 @@ def _tick_cadence(paths, stats, rows, poll):
     import time as _t
     global _cadence
     if _cadence is None:
-        _cadence = _cadence_mod.Cadence(int(poll.get("every_ms") or 300))
+        _cadence = _cadence_mod.Cadence()   # mid 基线固定 300
     try:
         wpath = _wake_path(paths)
         if _os.path.isfile(wpath):
@@ -256,7 +256,10 @@ def _tick_cadence(paths, stats, rows, poll):
                     pass
         changed, snap = _cadence_mod.changed_fields(stats.get("snap"), rows)
         stats["snap"] = snap
-        return _cadence.step(_t.time(), bool(changed)), _cadence
+        # 去抖：连续 2 拍都有变化才算"动作"（单拍跳变可能是噪声/丢行）
+        streak = int(stats.get("cad_streak") or 0) + 1 if changed else 0
+        stats["cad_streak"] = streak
+        return _cadence.step(_t.time(), streak >= 2), _cadence
     except Exception:
         return int(poll.get("every_ms") or 300), _cadence
 

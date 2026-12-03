@@ -99,10 +99,29 @@ class Cadence(object):
 
 
 def changed_fields(prev, rows):
-    """比对这一拍解析出来的字段，返回 (是否变化, 新快照)。"""
+    """只比"数值字段"（total/spd）：丢行不算动作，也不更新快照。
+
+    返回 (是否变化, 新快照)；快照按通道存 (total, spd)。
+    """
     snap = {}
     for row in rows or []:
         fields = row.get("fields") or {}
-        key = str(fields.get("ch") or fields.get("channel") or "")
-        snap[key] = tuple(sorted((str(k), str(v)) for k, v in fields.items() if k != "ch"))
-    return (snap != prev if prev else False), snap
+        channel = str(fields.get("ch") or fields.get("channel") or "")
+        if not channel:
+            continue
+        total = fields.get("total")
+        spd = fields.get("spd")
+        if total is None and spd is None:
+            continue
+        try:
+            snap[channel] = (int(total if total is not None else -10 ** 9),
+                             int(spd if spd is not None else -10 ** 9))
+        except (TypeError, ValueError):
+            continue
+    if not prev:
+        return False, snap
+    changed = any(channel in prev and prev[channel] != value
+                  for channel, value in snap.items())
+    merged = dict(prev)
+    merged.update(snap)
+    return changed, merged
