@@ -288,6 +288,12 @@ def send_with_budget(cfg, device, command, budget_s=None, retry_once=False,
     超时文案写清卡在哪一步。
     """
     try:
+        from . import polls as _polls_wake
+        _root = str((cfg or {}).get("_runtime_root") or ".")
+        _polls_wake.wake({"runtime_root": _root}, str((cfg or {}).get("_scene") or ""))
+    except Exception:
+        pass
+    try:
         _root = str((cfg or {}).get("_runtime_root") or "")
         if _root:
             _paths = (cfg or {}).get("_paths") or {"runtime_root": _root}
@@ -395,7 +401,6 @@ def send_with_budget(cfg, device, command, budget_s=None, retry_once=False,
                             "hex": (result.get("rx_hex") or "")[:80]}
     return retry
 
-
 def resolve_where(paths, where):
     """`--where` 只收**别名**（15:45）：解析成 USB 位置；不是别名就明确报错。
 
@@ -416,7 +421,6 @@ def resolve_where(paths, where):
                   "to send by COM number use --com COM7"])
     return location
 
-
 def maybe_rename_port(paths, args):
     """`send --location 1-9 --name 示例设备线`：不起发送，只登记别名（15:45）。"""
     location = str(getattr(args, "location", "") or "").strip()
@@ -426,7 +430,6 @@ def maybe_rename_port(paths, args):
     from . import port_names
     port_names.rename(paths["runtime_root"], location, alias)
     return True
-
 
 def _forward_to_daemon(paths, scene_name, command, actor, no_wait=False, ack_pattern=""):
     """管家在跑就把命令交给它（三级降级的第一级）。
@@ -469,7 +472,6 @@ def _forward_to_daemon(paths, scene_name, command, actor, no_wait=False, ack_pat
         "transport": payload.get("transport"),
     }
 
-
 def _require_reply(data, cfg):
     """同步发送却一个字节都没收到 → 按 `no_response` 报错，而不是"成功 + 一句警告"。
 
@@ -482,7 +484,6 @@ def _require_reply(data, cfg):
     """
     if data.get("submitted") or not data.get("empty"):
         return data
-    # 1.104 路线②：发送成功但一个字都没回 —— 先看设备是不是搬口了
     try:
         _scene_name = str(cfg.get("_scene") or "")
         if not cfg.get("_explicit_com"):
@@ -492,7 +493,6 @@ def _require_reply(data, cfg):
             raise
     raise serial_io.describe_no_response(
         {"device": data.get("port") or "串口"}, cfg)
-
 
 def scene_for_location(paths, location):
     """where/location 定位到某个位置时，返回"占着这个位置的那个场景"的名字。
