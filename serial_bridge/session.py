@@ -433,6 +433,11 @@ class Session(object):
                     import time as _th
                     _t_h = _th.time()
                     try:
+                        from . import polls as _polls_wake
+                        _polls_wake.wake(session.paths, "")
+                    except Exception:
+                        pass
+                    try:
                         result = session.send(body.get("text") or "", body.get("wait", True),
                                           body.get("ack_pattern"))
                     except BridgeError as exc:

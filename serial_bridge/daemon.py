@@ -447,6 +447,11 @@ class _Handler(BaseHTTPRequestHandler):
         body = self._body()
         try:
             if path == "/send":
+                try:  # B66-b：事件优先（daemon 这条路）
+                    from . import polls as _polls_wake
+                    _polls_wake.wake(self.daemon.paths, "")
+                except Exception:
+                    pass
                 result = self.daemon.send(
                     str(body.get("text") or ""),
                     str(body.get("mode") or "text"),
