@@ -23,6 +23,7 @@ def read(ser, cfg, first_byte_ms=1500, quiet_ms=200, budget_ms=None):
     started = time.time()
     first_deadline = started + float(first_byte_ms or 1500) / 1000.0
     hard_deadline = started + hard_cap
+    max_lines = int(cfg.get("max_lines") or 0)
     out = bytearray()
     pending = b""
     last_match = 0.0
@@ -42,6 +43,8 @@ def read(ser, cfg, first_byte_ms=1500, quiet_ms=200, budget_ms=None):
                 if regex is not None and regex.search(text):
                     matched += 1
                     last_match = time.time()
+                    if max_lines and matched >= max_lines:
+                        return bytes(out)
             continue
         now = time.time()
         if matched and (now - last_match) >= line_quiet:
