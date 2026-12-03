@@ -168,6 +168,15 @@ def sample_once(cfg, device, poll, timeout_s=1.0, detail=None, tries=0):
             _t_try = time.time()
             from . import gate as _gate
             _t_gate = time.time()
+            _pending_path = os.path.join(str(paths.get("runtime_root") or ""),
+                                         "state", "send-pending.json")
+            if os.path.isfile(_pending_path):
+                try:
+                    if time.time() - os.path.getmtime(_pending_path) < 1.0:
+                        info["skipped"] = "send-pending"
+                        continue
+                except OSError:
+                    pass
             with _gate.priority(1):
                 info["gate_wait_ms"] = round((time.time() - _t_gate) * 1000.0, 1)
                 result = serial_io.transact(_fast, device, poll["command"])
@@ -349,7 +358,6 @@ def start(paths, cfg, device, scene=""):
                     try:
                         bump_pending(paths, ok=False)
                     except Exception as exc:  swallow("polls.py:196", exc)
-                    # 降噪：同一原因不重复刷；每 60 秒最多一条
                     prev = read_state(paths) or {}
                     last_msg = str(prev.get("last_err") or "")
                     last_at = float(prev.get("last_err_at") or 0)
@@ -366,7 +374,6 @@ def start(paths, cfg, device, scene=""):
                 if rows:
                     stats["samples"] += len(rows)
                     stats["last"] = rows[-1]["fields"]
-                    # N22：解析结果落结构化序列（不再只写原始行）
                     _t_persist = time.time()
                     try:
                         from . import series
@@ -393,7 +400,6 @@ def start(paths, cfg, device, scene=""):
                     _persist_ms = round((time.time() - _t_persist) * 1000.0, 1)
                 else:
                     _persist_ms = 0.0
-                # N13：节拍 = "上次完成 + every_ms"（不是固定滴答），并记实测间隔
                 _done = time.time()
                 _prev = stats.get("last_done")
                 if _prev:
@@ -436,7 +442,6 @@ def start(paths, cfg, device, scene=""):
                                 tx_ms=stats.get("tx_ms"), wait_ms=stats.get("wait_ms"),
                                 wait_owner_ms=stats.get("wait_owner_ms"))
                 except Exception as exc:  swallow("polls.py:263", exc)
-                # B2：每拍重算"同口还有谁"，变了就刷新（关掉第二个页面后 5 秒内复位）
                 try:
                     from . import page_registry
                     _others = [row.get("scene") for row in
@@ -462,7 +467,6 @@ def start(paths, cfg, device, scene=""):
                 started_at=round(time.time(), 3))
     return {"active": True, "polls": len(polls),
             "line": "补采中（%d 条，间隔 %dms）" % (len(polls), polls[0]["every_ms"])}
-
 
 def stop(paths=None, wait_s=5.0):
     event = _loop.get("stop")

@@ -570,6 +570,41 @@ def describe_no_response(resolved, cfg, baud=None):
 #
 #
 
+def _pending_path(cfg):
+    import os as _os
+    root = str((cfg or {}).get("_runtime_root") or "")
+    if not root:
+        return ""
+    return _os.path.join(root, "state", "send-pending.json")
+
+
+def _mark_pending(cfg):
+    """B：写串口前留个标记，补采看到就跳过这一拍（保守版，不改调度）。"""
+    path = _pending_path(cfg)
+    if not path:
+        return ""
+    try:
+        import json as _json
+        import os as _os
+        import time as _t
+        _os.makedirs(_os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as handle:
+            _json.dump({"ts": _t.time()}, handle)
+        return path
+    except Exception:
+        return ""
+
+
+def _clear_pending(path):
+    if not path:
+        return
+    try:
+        import os as _os
+        _os.unlink(path)
+    except OSError:
+        pass
+
+
 def transact(cfg, device, payload, baud=None, raw_bytes=None):
     """发一条命令并读回显（实现见 _transact_impl，这里只加跨进程锁）。
 
@@ -577,6 +612,7 @@ def transact(cfg, device, payload, baud=None, raw_bytes=None):
     """
     from .registry import for_cfg
     _t_tx = time.time()
+    _pending = _mark_pending(cfg)
     _t_acq = time.time()
     with for_cfg(cfg).acquire(device, scene=cfg.get("_scene") or "",
                               reason=cfg.get("_reason") or "other"):
