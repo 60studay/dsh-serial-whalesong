@@ -1,0 +1,106 @@
+# -*- coding: utf-8 -*-
+"""B66-b：补采节拍状态机（纯逻辑，可单测）。
+
+三态：
+  active —— 变化即续命，背靠背（间隔 0）；单次最长 30 秒，之后强制回 mid 5 拍再判
+  mid    —— 300ms 起手；连续 10 秒没变化且 total 60 秒没变化 -> idle
+  idle   —— 800ms；有任何变化 -> 立刻 active
+
+规则（对面 05:45 确认）：
+  · 变化即续命，不设拍数上限
+  · 单次 active 上限 30 秒 -> 强制 mid 5 拍（冷却），再判
+  · active 期间每 10 秒检查：这 10 秒变化 <2 次 -> 降 mid
+  · 最小驻留：active>=2s、mid>=5s（防抖）
+  · 手动/AI 发送 poll_wake() 立刻置 active（事件优先，硬约束）
+"""
+
+ACTIVE_MAX_MS = 30000
+ACTIVE_MIN_MS = 2000
+MID_MIN_MS = 5000
+MID_DEFAULT_MS = 300
+IDLE_MS = 800
+IDLE_AFTER_MS = 60000
+ACTIVE_QUIET_DEMOTE_MS = 10000
+ACTIVE_QUIET_MIN_CHANGES = 2
+COOLDOWN_TICKS = 5
+
+
+class Cadence(object):
+    def __init__(self):
+        self.state = "mid"
+        self.since = 0.0
+        self.changes = 0
+        self.window_start = 0.0
+        self.window_changes = 0
+        self.cooldown = 0
+        self.last_change = 0.0
+
+    def _to(self, state, now):
+        if state != self.state:
+            self.state = state
+            self.since = now
+            if state == "active":
+                # 进入 active 必须重开观察窗，否则会被上一次留下的旧 window 立刻踢回 mid
+                self.window_start = now
+                self.window_changes = 0
+
+    def wake(self, now):
+        """事件优先：手动/AI 命令 -> 立刻 active（不被最小驻留挡住）。"""
+        self._to("active", now)
+        self.last_change = now
+        self.cooldown = 0
+
+    def step(self, now, changed):
+        dt = max(0.0, now - self.since)
+        if changed:
+            self.changes += 1
+            self.window_changes += 1
+            self.last_change = now
+        if self.state == "active":
+            # 冷却中：先走完 5 拍 mid
+            if self.cooldown > 0:
+                self.cooldown -= 1
+                if self.cooldown == 0:
+                    self._to("mid", now)
+                return self._interval()
+            if changed:
+                self.window_changes = 0
+                self.window_start = now
+            if dt * 1000.0 >= ACTIVE_MAX_MS:
+                self.cooldown = COOLDOWN_TICKS
+                self._to("mid", now)
+                return self._interval()
+            if now - self.window_start >= ACTIVE_QUIET_DEMOTE_MS / 1000.0:
+                if self.window_changes < ACTIVE_QUIET_MIN_CHANGES and dt * 1000.0 >= ACTIVE_MIN_MS:
+                    self._to("mid", now)
+                    return self._interval()
+                self.window_changes = 0
+                self.window_start = now
+            return self._interval()
+        # mid / idle
+        if changed:
+            if dt * 1000.0 >= MID_MIN_MS or self.state == "idle":
+                self._to("active", now)
+            return self._interval()
+        if self.state == "mid":
+            quiet = now - max(self.last_change, self.since)
+            if dt * 1000.0 >= MID_MIN_MS and quiet * 1000.0 >= IDLE_AFTER_MS:
+                self._to("idle", now)
+        return self._interval()
+
+    def _interval(self):
+        if self.state == "active":
+            return 0
+        if self.state == "idle":
+            return IDLE_MS
+        return MID_DEFAULT_MS
+
+
+def changed_fields(prev, rows):
+    """比对这一拍解析出来的字段，返回 (是否变化, 新快照)。"""
+    snap = {}
+    for row in rows or []:
+        fields = row.get("fields") or {}
+        key = str(fields.get("ch") or fields.get("channel") or "")
+        snap[key] = tuple(sorted((str(k), str(v)) for k, v in fields.items() if k != "ch"))
+    return (snap != prev if prev else False), snap
