@@ -172,9 +172,13 @@ window.addEventListener('resize', function () {
 /* B73：底部那一栏的拖拽（44px ~ 40vh；松手记住，双击复位） */
 var HINT_MIN = 44;
 bindSplitter($('hintSplit'), function (e) {
-  var maxH = Math.max(HINT_MIN, Math.round(window.innerHeight * 0.40));
+  // 最小高度 = 底行（值守/叫醒谁）整行高度 + 一行对话框 —— 底行永远不被裁掉
+  var foot = document.querySelector('.hint-foot');
+  var footH = foot ? Math.round(foot.getBoundingClientRect().height) : 26;
+  var minH = Math.max(HINT_MIN, footH + 62);
+  var maxH = Math.max(minH, Math.round(window.innerHeight * 0.40));
   var height = Math.round(window.innerHeight - e.clientY);
-  height = Math.max(HINT_MIN, Math.min(maxH, height));
+  height = Math.max(minH, Math.min(maxH, height));
   layout.hintH = height;
   applyLayout(layout);
 }, function () {
