@@ -452,6 +452,499 @@ body.has-bg-img::before { display: none; }
 /* B73：底部「AI 说话 / 叫醒谁 / 值守」那一栏的拖拽握把 */
 #hintSplit {
   position: relative;
+  z-index: 5;
+  height: 10px;
+  margin-top: -10px;   /* 不额外占高度：默认布局和加拖拽条之前一模一样 */
+  flex: 0 0 auto;
+  cursor: row-resize;
+  border-top: 1px solid var(--line, #333);
+  background: transparent;
+}
+#hintSplit::after {
+  content: "";
+  position: absolute; left: 50%; top: 50%;
+  transform: translate(-50%, -50%);
+  width: 34px; height: 4px; border-radius: 2px;
+  background:
+    radial-gradient(circle, var(--muted, #888) 1.2px, transparent 1.4px) 0 50%/8px 4px repeat-x;
+  opacity: .75;
+}
+#hintSplit:hover, #hintSplit:active, #hintSplit.dragging {
+  border-top-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+#hintSplit:hover::after, #hintSplit:active::after, #hintSplit.dragging::after { opacity: 1; }
+/* 拖出来的高度作用在这一栏；不拖时保持原样（auto） */
+.hint-rows { height: var(--hint-h, auto); max-height: var(--hint-h, none);
+  overflow-y: var(--hint-overflow, visible); }
+
+/* B73：**拖过之后**才生效 —— AI 对话框吃掉拖出来的高度，其余控件贴顶排在下面 */
+body.hint-resized .hint-rows { flex-direction: column; align-items: stretch;
+  height: var(--hint-h, auto); max-height: var(--hint-h, none); overflow: hidden; }
+body.hint-resized .hint-rows #aiChat {
+  flex: 1 1 auto; min-height: 62px; height: auto; max-height: none;
+  overflow-y: auto;
+}
+/* 默认：.hint-foot 不参与布局（display:contents），保持和以前完全一样的一行排列 */
+.hint-foot { display: contents; }
+body.hint-resized .hint-foot {
+  display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px;
+  flex: 0 0 auto; margin-top: 2px;
+}
+body.hint-resized .hint-foot .guard-box { margin-left: auto; }/* 1.100+ 面板类样式（从 app.css 拆出，给主样式表腾行数）：
+   场景浮层、传话输入行、「接收方」下拉、字体缩放。 */
+  /* 1.100 传话：**只占一行**。输入吃满剩余宽度，接收方与发送挤在右侧。 */
+  #notebar {
+    display: flex; align-items: center; gap: 6px;
+    flex: 1 1 220px; min-width: 160px; flex-wrap: nowrap;
+  }
+  #notebar input {
+    flex: 1 1 auto; min-width: 60px;
+    padding: 4px 8px; font-size: 13px;
+  }
+  #notebar select {
+    flex: 0 0 auto; max-width: 105px;
+    padding: 4px 6px; font-size: 12px;
+  }
+  #notebar button { flex: 0 0 auto; }
+
+  /* 1.108：一行输入 —— 输入吃满左侧，右侧是「接收方 + 发送」 */
+  .composer select#sendTo {
+    flex: 0 0 auto; max-width: 110px;
+    padding: 4px 6px; font-size: 12px;
+    /* 1.110：高度由 align-self: stretch 决定，和「发送」按钮一样高 */
+    align-self: stretch; box-sizing: border-box;
+  }
+
+  /* 20:15：场景 = 紧凑按钮 + 浮层（收起只占一行） */
+  .gate-btn { width: 100%; text-align: left; font-size: 13px; padding: 6px 8px; }
+  .gate-panel {
+    display: none; flex-direction: column; gap: 2px;
+    max-height: 168px;              /* ≈6 行，超出内部滚动 */
+    overflow-y: auto;
+    margin-top: 4px; padding: 6px;
+    border: 1px solid var(--line); border-radius: 4px;
+    background: var(--panel);
+  }
+  .gate-panel.show { display: flex; }
+  .gate-row {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 13px; padding: 3px 4px; border-radius: 3px;
+  }
+  .gate-row:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+  .gate-row.dragging { opacity: .5; }
+  .gate-row.drop-target { outline: 1px dashed var(--accent); }
+  .gate-handle { cursor: grab; color: var(--muted); user-select: none; }
+  .gate-name { flex: 1; }
+  .gate-baud { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .gate-empty { color: var(--muted); font-size: 12px; padding: 4px; }
+  .gate-create { margin-top: 6px; font-size: 12px; }
+
+  /* 「…」菜单：命令表 + 删场景 */
+  .gate-more { padding: 0 6px; font-size: 12px; line-height: 1.4; }
+  .scene-menu {
+    margin-top: 6px; padding: 8px;
+    border: 1px solid var(--line); border-radius: 4px;
+    background: var(--panel); font-size: 12px;
+  }
+  .scene-menu[hidden] { display: none; }
+  .scene-menu-title { font-weight: 600; margin-bottom: 6px; }
+  .scene-cmd-table { display: flex; flex-direction: column; gap: 2px; }
+  .scene-cmd-row { display: grid; grid-template-columns: 52px 1fr 1.4fr 1fr 24px; gap: 4px; align-items: center; }
+  .scene-cmd-row.head { color: var(--muted); font-size: 11px; }
+  .scene-cmd-row input { padding: 3px 5px; font-size: 12px; min-width: 0; }
+  .scene-cmd-empty { color: var(--muted); padding: 4px 0; }
+  .scene-menu-actions { display: flex; gap: 6px; margin-top: 8px; }
+  /* 16:35 B3：删除按钮红底白字（原来红底红字看不清） */
+  .scene-menu button.danger {
+    background: var(--pill-human-bg); color: #fff; border: none;
+  }
+  .scene-menu button.danger:hover { filter: brightness(1.1); }
+
+  /* 「AI 上次读你的留言」：一行灰字，过期变淡 */
+  .notes-read-hint { font-size: 11px; color: var(--muted); margin-left: 8px; white-space: nowrap; }
+  .notes-read-hint.stale { opacity: .6; }
+
+  /* 「需你动手」：整行高亮 + 可点（点了 = 已完成） */
+  .note-action {
+    display: inline-block; padding: 2px 8px; margin-left: 6px;
+    border: 1px solid var(--accent); border-radius: 4px;
+    color: var(--accent); font-size: 12px; cursor: pointer;
+  }
+  .note-action:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+  .note-action.ok { border-color: var(--muted); color: var(--muted); cursor: default; }
+
+  /* 启动期错误横幅：红字，压在最上面，用户截图就能定位 */
+  .boot-error {
+    position: sticky; top: 0; z-index: 99;
+    padding: 8px 12px; margin: 0 0 6px;
+    background: var(--pill-human-bg); color: #fff;
+    font-size: 12px; border-radius: 4px;
+  }
+  .boot-error[hidden] { display: none; }
+
+  /* 「接了的」端口 chip：一行，不大改布局 */
+  .port-chips {
+    display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+    font-size: 11px; color: var(--muted); margin: 4px 0 0;
+  }
+  .port-chips[hidden] { display: none; }
+  .port-chips-label { color: var(--muted); }
+  #portChips .port-chip {
+    background: transparent; color: var(--muted);
+    border: 1px solid var(--line); border-radius: 10px;
+    padding: 1px 8px; font-size: 11px; cursor: pointer;
+  }
+  #portChips .port-chip:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* 16:45 B1：待回答问题那一行（到 0 变 ❓，点一下 = 再等 30 秒） */
+  .pending-question {
+    margin: 4px 0 0; padding: 4px 8px;
+    border: 1px solid var(--accent); border-radius: 4px;
+    color: var(--accent); font-size: 12px; cursor: pointer;
+  }
+  .pending-question[hidden] { display: none; }
+  .pending-question.expired { border-color: var(--muted); color: var(--muted); }
+
+  /* 16:55：等待中的倒计时（点一下提前结束） */
+  .user-wait-line {
+    margin: 4px 0 0; padding: 4px 8px;
+    border: 1px dashed var(--accent); border-radius: 4px;
+    color: var(--accent); font-size: 12px; cursor: pointer;
+  }
+  .user-wait-line[hidden] { display: none; }
+
+  /* 输入行下方的三行提示（接了的 / 待回答 / 等待中）：各自独立一行，别互相挤 */
+  .hint-rows { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
+  .hint-rows > div { margin: 0; }
+
+  /* 「接了的」和「上次读取」并排，省一行高度 */
+  .hint-rows { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; }
+  /* 2026-11-15 00:40：状态灯贴着前面的对话框，值守那一组推到最右（分格清楚） */
+  .hint-rows #notesReadHint { margin-left: 0; }
+  .hint-rows .guard-box { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; }
+  .hint-rows #guardMinutes { width: 56px; padding: 1px 4px; font-size: 12px; }
+  .hint-rows .guard-unit { font-size: 11px; color: var(--muted); }
+
+  /* 控制权旁边的「等待」：点一下让 AI 停手 60 秒；生效中高亮，再点提前结束 */
+  #controlbar .wait-btn {
+    margin-left: 8px; padding: 2px 10px;
+    background: transparent; color: var(--muted);
+    border: 1px solid var(--line); border-radius: 10px;
+    font-size: 12px; cursor: pointer;
+  }
+  #controlbar .wait-btn:hover { border-color: var(--accent); color: var(--accent); }
+  #controlbar .wait-btn.active {
+    border-color: var(--accent); color: #fff; background: var(--accent);
+  }
+
+/* ---- 功能必需（不是外观调色）：背景图层 / 裁剪弹窗 / 待回答行 ---- */
+#bgLayer {
+  position: fixed; inset: 0; z-index: -1; overflow: hidden;
+  pointer-events: none; opacity: var(--bg-alpha, 1);
+}
+#bgImg { position: absolute; left: 0; top: 0; display: none; }
+body.has-bg-img #bgImg { display: block; }
+body.has-bg-img::before { display: none; }
+
+.modal.crop-modal { z-index: 300; }
+.crop-wrap {
+  position: relative; width: 100%; aspect-ratio: 16 / 9; max-height: 62vh;
+  overflow: hidden;
+  border: 1px solid var(--line); border-radius: 6px; cursor: crosshair;
+  background: rgba(0, 0, 0, .25);
+}
+.crop-wrap img { position: absolute; left: 0; top: 0; max-width: none; max-height: none; }
+.crop-box {
+  position: absolute; border: 2px solid var(--accent); cursor: move;
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, .45);
+}
+.crop-h {
+  position: absolute; width: 14px; height: 14px; border-radius: 3px;
+  background: var(--accent); border: 2px solid #fff;
+}
+.crop-h.nw { left: -8px; top: -8px; cursor: nwse-resize; }
+.crop-h.ne { right: -8px; top: -8px; cursor: nesw-resize; }
+.crop-h.sw { left: -8px; bottom: -8px; cursor: nesw-resize; }
+.crop-h.se { right: -8px; bottom: -8px; cursor: nwse-resize; }
+.crop-zoom { margin-left: 8px; color: var(--accent); }
+
+.pending-row { display: flex; align-items: center; gap: 8px; }
+.pending-row[hidden] { display: none; }
+#btnExtend { font-size: 12px; padding: 2px 10px; }
+
+/* 「接了的」chips 的字：和「等待」同系，但灰一档（用户 15:3x） */
+:root[data-theme="dark"] #portChips .port-chip,
+:root[data-theme="dark"] #portChips .port-chips-label { color: #d6d6d6; }
+:root[data-theme="light"] #portChips .port-chip,
+:root[data-theme="light"] #portChips .port-chips-label { color: #3a3a3a; }
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) #portChips .port-chip,
+  :root:not([data-theme="dark"]) #portChips .port-chips-label { color: #3a3a3a; }
+}
+
+.modal.crop-modal { z-index: 300; }
+.crop-box {
+  position: absolute; border: 2px solid var(--accent); cursor: move;
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, .45);
+}
+.crop-h {
+  position: absolute; width: 14px; height: 14px; border-radius: 3px;
+  background: var(--accent); border: 2px solid #fff;
+}
+.crop-h.nw { left: -8px; top: -8px; cursor: nwse-resize; }
+.crop-h.ne { right: -8px; top: -8px; cursor: nesw-resize; }
+.crop-h.sw { left: -8px; bottom: -8px; cursor: nesw-resize; }
+.crop-h.se { right: -8px; bottom: -8px; cursor: nwse-resize; }
+.crop-zoom { margin-left: 8px; color: var(--accent); }
+
+
+#controlbar .wait-btn:hover { color: var(--accent); border-color: var(--accent); }
+#controlbar .wait-btn.active { color: #fff; background: var(--accent); }
+
+/* 待回答那一行：提示文字 + 「再等等」按钮并排 */
+.pending-row { display: flex; align-items: center; gap: 8px; }
+.pending-row[hidden] { display: none; }
+.pending-question { flex: 1; margin: 0; padding: 4px 8px;
+  border: 1px solid var(--accent); border-radius: 4px; color: var(--accent); font-size: 12px; }
+.pending-question.expired { border-color: var(--muted); color: var(--muted); }
+#btnExtend { font-size: 12px; padding: 2px 10px; }
+
+
+/* 浅色（白天）模式：反色，用近黑字，描边也反过来 */
+:root[data-theme="light"] #controlbar .wait-btn {
+  color: #111; border-color: color-mix(in srgb, var(--line) 80%, #000 20%);
+  text-shadow: 0 1px 1px rgba(255, 255, 255, .9);
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) #controlbar .wait-btn {
+    color: #111; border-color: color-mix(in srgb, var(--line) 80%, #000 20%);
+    text-shadow: 0 1px 1px rgba(255, 255, 255, .9);
+  }
+}
+
+#controlbar .wait-btn.active { color: #fff; background: var(--pill-ai-bg);
+  border-color: var(--pill-ai-bg); text-shadow: none; }
+
+/* 16:2x：输入框下方 = 你我对话的位置（不占状态轨道） */
+.ai-chat {
+  display: flex; flex-direction: column; gap: 4px; margin: 6px 0 2px;
+  /* 用户 16:3x：**高度固定**，容得下一两条就行，更多用滚轮翻 */
+  height: 62px; overflow-y: auto; overscroll-behavior: contain;
+  padding-right: 4px;
+}
+.ai-chat[hidden] { display: none; }
+.ai-chat-row {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  padding: 5px 8px; border-radius: 6px;
+  background: color-mix(in srgb, var(--panel) 70%, transparent);
+  border-left: 3px solid var(--accent); font-size: 12px;
+}
+.ai-chat-row.answered { opacity: .55; }
+.ai-chat-time { font-variant-numeric: tabular-nums; color: var(--muted);
+  font-size: 11px; margin: 0 2px 0 0; flex: 0 0 auto; }
+.ai-chat-text { flex: 1 1 100%; color: var(--fg); }
+.ai-chat-option {
+  font-size: 12px; padding: 2px 10px; border-radius: 10px;
+  border: 1px solid var(--accent); background: transparent; color: var(--accent);
+  cursor: pointer;
+}
+.ai-chat-option:hover { background: var(--accent); color: #fff; }
+.ai-chat-option[disabled] { border-color: var(--line); color: var(--muted); cursor: default; }
+
+/* 16:4x：AI「看没看见你的话」的状态灯（● 我在看 / ◐ N 分钟前 / ○ 没在看） */
+.notes-read-hint {
+  font-size: 11px; font-weight: 600; white-space: nowrap;
+  padding: 1px 7px; border-radius: 9px;
+  background: color-mix(in srgb, var(--panel) 82%, #000 18%);
+  color: var(--fg-strong, var(--fg));
+}
+/* 16:5x（用户）：颜色要比背景明显 */
+.notes-read-hint.live  { color: #35e07f; }
+.notes-read-hint.warm  { color: #ffc042; }
+.notes-read-hint.stale { color: #a9b0b8; }
+
+/* 16:5x（用户）：控制权挪进输入行，放在文字框**前面**；等待按钮取消，
+   改由「人类接管」表达（接管 = AI 停手，且不会自动结束）。 */
+.composer #controlbar.in-composer {
+  display: flex; align-items: center; gap: 6px;
+  margin: 0 8px 0 0; flex: 0 0 auto;
+}
+.composer #controlbar.in-composer .hint { display: none; }   /* 省地方，灯自己说话 */
+#controlstate { white-space: nowrap; }
+
+/* 16:6x：更早的问题按钮变灰（文字留着，不删） */
+.ai-chat-row.stale { opacity: .5; border-left-color: var(--line); }
+.ai-chat-row.stale .ai-chat-option { cursor: default; }
+
+/* 2026-11-14：对话区空的时候给一行提示（以前整块 hidden，用户以为功能没了） */
+.ai-chat-empty { color: var(--muted); font-size: 12px; padding: 4px 8px; }
+/* 较早的消息：标灰、不打 ⚠（它不是"现在等你回答"） */
+.ai-chat-row.old { opacity: .5; border-left-color: var(--line); }
+
+/* 2026-11-15 00:50：值守模式的小「i」——鼠标放上去解释它是什么 */
+.hint-rows .guard-info {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 14px; height: 14px; border-radius: 50%;
+  border: 1px solid var(--line); color: var(--muted);
+  font-size: 10px; line-height: 1; cursor: help; user-select: none;
+}
+.hint-rows .guard-info:hover { color: var(--fg); border-color: var(--accent); }
+
+/* 2026-11-15 10:0x：修"对话区被拉长 / 值守组折成两行"
+ *   .hint-rows 一行不换行；对话区吃掉剩余宽度但高度锁 62px；
+ *   值守组靠右且 nowrap（输入框收到 46px，去掉"分钟"二字，靠 title 说明）。
+ */
+.hint-rows { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; }
+.hint-rows .ai-chat { flex: 1 1 auto; min-width: 0; height: 62px; max-height: 62px; }
+.hint-rows #notesReadHint { flex: 0 0 auto; margin-left: 0; }
+.hint-rows .guard-box { flex: 0 0 auto; margin-left: auto; white-space: nowrap; }
+.hint-rows #guardMinutes { width: 46px; }
+.hint-rows .guard-unit { display: none; }
+
+/* 2026-11-15（用户）：叫醒目标下拉 —— 高度固定，别被长标题撑开；滚轮翻选项 */
+.hint-rows #wakeTarget {
+  height: 24px; max-width: 210px; min-width: 120px;
+  padding: 1px 4px; font-size: 12px;
+  border: 1px solid var(--line); border-radius: 4px;
+  background: var(--panel); color: var(--fg);
+  overflow-y: auto;
+}
+.hint-rows #wakeTarget:focus { outline: 1px solid var(--accent); }
+
+
+/* 2026-11-15（用户）：叫醒目标 = 可搜索输入 + 按钮 + 5 行列表 */
+.hint-rows .wake-pick { position: relative; display: inline-flex; align-items: center; gap: 2px; }
+.hint-rows #wakeSearch {
+  width: 120px; height: 24px; padding: 1px 5px; font-size: 12px;
+  border: 1px solid var(--line); border-radius: 4px;
+  background: var(--panel); color: var(--fg);
+}
+.hint-rows #wakePickBtn { height: 24px; padding: 0 6px; font-size: 11px; }
+.hint-rows .wake-list {
+  position: absolute; bottom: 28px; left: 0; z-index: 30;
+  width: 240px; max-height: 132px; overflow-y: auto;   /* 正好 5 行 ≈ 132px（用户要求） */
+  background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
+  box-shadow: 0 6px 18px rgba(0,0,0,.25); padding: 2px;
+}
+.hint-rows .wake-list[hidden] { display: none; }
+.hint-rows .wake-item {
+  display: block; width: 100%; text-align: left; padding: 3px 6px;
+  font-size: 12px; border-radius: 4px; background: none; border: 0;
+  color: var(--fg); cursor: pointer; white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hint-rows .wake-item:hover { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.hint-rows .wake-item.on { background: color-mix(in srgb, var(--accent) 28%, transparent); }
+
+
+/* 2026-11-15（用户）：值守倒计时单独显示，自己往下减；有人说话后端会重置 */
+.hint-rows .guard-countdown {
+  font-size: 12px; font-variant-numeric: tabular-nums; color: var(--muted);
+  min-width: 42px; text-align: right;
+}
+.hint-rows .guard-countdown.low { color: #e6a23c; }
+
+
+/* 2026-11-15（用户）：明确的"立即结束值守"按钮 */
+.hint-rows .ghost.danger {
+  /* 2026-11-15：app.css 里 button.danger 会铺红底，必须显式覆盖掉，只留红字 */
+  background: transparent; color: #e05a5a; border-color: var(--line);
+}
+.hint-rows .ghost.danger:hover { color: #ff7b7b; }
+
+/* ── 命令面板（B2，2026-11-18 从 app.css 挪来）────────────────
+   为什么单独放：app.css 已顶到结构守卫的行数上限。
+   半透明跟随外观：--panel-alpha 改了这里就跟着变。 */
+  /* ── 命令面板（B2）：半透明、跟随外观的面板透明度 ──────────────────
+     为什么要半透明：它浮在串口收发窗口上，不透明就把底下的回显挡住了。
+     --panel-alpha 是外观里的"面板透明度"，这里直接复用 —— 改外观它跟着变。 */
+  #cmdPalette {
+    /* 08:45 对面实证："DOM 里有 17 行、屏幕上看不见" —— 绝对定位没有 top/bottom 时
+       会退回静态位置（输入框之后），掉到视口外面。这里钉死：贴在输入框**上方**，
+       父容器 .composer 已经改成 position: relative。 */
+    position: absolute; left: 0; right: 0; bottom: calc(100% + 4px); top: auto;
+    z-index: 60;
+    /* B4（14:30）：外层只做定位，**不滚动**；滚动交给里面的 .palette-list，
+       自绘竖条才不会跟着内容滚走（截图里要能看见）。 */
+    /* 16:20（用户：还是划不动）—— 面板**自己滚**：overflow:hidden 时内层没有
+       CSS、内容被整体裁掉，滚轮和方向键都无效。现在原生滚动，头/页脚 sticky。 */
+    max-height: calc(28px * 4 + 26px + 18px);   /* 只露 4 行 */
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    /* 行要缩进来，右边缘那条竖轨才露得出来（行铺满会把 inset 阴影盖住） */
+    padding-right: 10px;
+    background: color-mix(in srgb, var(--panel) calc(var(--panel-alpha, 1) * 72%), transparent);
+    -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+    border: 1px solid var(--line); border-bottom: none;
+    border-radius: 6px 6px 0 0;
+    /* B4（用户：截图要能看到竖条）—— 原生滚动条在 chromium 是 overlay、截不到。
+       这里用 inset 阴影在右边缘画一条**常显**的竖轨（不随内容滚动）。 */
+    box-shadow: 0 -8px 24px rgba(0, 0, 0, .28),
+                inset -7px 0 0 -3px color-mix(in srgb, var(--fg) 45%, transparent);
+    font-size: 13px;
+  }
+  #cmdPalette[hidden] { display: none; }
+  #cmdPalette .palette-row {
+    display: flex; gap: 10px; align-items: baseline;
+    padding: 6px 10px; cursor: pointer; border-bottom: 1px solid var(--line);
+    min-height: 28px; box-sizing: border-box;
+    /* 悬停/选中行用更实的底色，否则看不清选中项（判据要求 >= .9） */
+  }
+  /* 11:00：顶部"这是全部还是兜底"一行（点兜底那行会跳到场景配置） */
+  #cmdPalette .palette-source {
+    position: sticky; top: 0; z-index: 1;
+    padding: 4px 10px; font-size: 11.5px; color: var(--muted);
+    background: color-mix(in srgb, var(--panel) 92%, transparent);
+    border-bottom: 1px solid var(--line);
+  }
+  #cmdPalette .palette-source.is-fallback { color: var(--warn, #d8a657); cursor: pointer; }
+  #cmdPalette .palette-more {
+    /* 11:00：始终贴底可见（不随内容滚出视野） */
+    position: sticky; bottom: 0; z-index: 1;
+    padding: 4px 10px; font-size: 11.5px; color: var(--muted);
+    text-align: right; border-top: 1px dashed var(--line);
+    background: color-mix(in srgb, var(--panel) 92%, transparent);
+  }
+  /* 滚动条常显：火狐走 scrollbar-width/color（上面），Chromium 走这三个伪元素 */
+  #cmdPalette::-webkit-scrollbar { width: 10px; }
+  #cmdPalette::-webkit-scrollbar-track { background: transparent; }
+  #cmdPalette::-webkit-scrollbar-thumb {
+    background: var(--line); border-radius: 6px; border: 2px solid transparent;
+    background-clip: content-box;
+  }
+  #cmdPalette .palette-rail {
+    display: inline-block; vertical-align: middle;
+    width: 4px; height: 12px; margin-left: 8px; border-radius: 2px;
+    background: color-mix(in srgb, var(--fg) 55%, transparent);
+  }
+  #cmdPalette .palette-row:last-child { border-bottom: none; }
+  #cmdPalette .palette-row:hover,
+  #cmdPalette .palette-row.active {
+    background: color-mix(in srgb, var(--panel) 92%, var(--fg) 8%);
+  }
+  #cmdPalette .palette-row.best .palette-cmd { font-weight: 600; }
+  #cmdPalette .palette-sep { color: var(--line); }
+  #cmdPalette .palette-cmd { font-family: var(--mono, monospace); color: var(--fg); }
+  #cmdPalette .palette-desc {
+    color: var(--muted); font-size: 12px; flex: 1;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  #cmdPalette .palette-danger { color: var(--danger); font-size: 11px; }
+  #cmdPalette .palette-confirm {
+    margin-left: auto; background: var(--danger); color: #fff; border: none;
+    padding: 3px 8px; border-radius: 4px; cursor: pointer; font-size: 12px;
+  }
+  /* B4：自绘滚动条（原生 overlay 滚动条在截图里看不见） */
+  #cmdPalette .palette-list { display: block; }
+
+  #cmdPalette .palette-empty { padding: 8px 10px; color: var(--muted); }
+
+
+/* B73：底部「AI 说话 / 叫醒谁 / 值守」那一栏的拖拽握把 */
+#hintSplit {
+  position: relative;
   height: 10px;
   flex: 0 0 auto;
   cursor: row-resize;
@@ -475,3 +968,17 @@ body.has-bg-img::before { display: none; }
 /* 拖出来的高度作用在这一栏；不拖时保持原样（auto） */
 .hint-rows { height: var(--hint-h, auto); max-height: var(--hint-h, none);
   overflow-y: var(--hint-overflow, visible); }
+
+/* B73：底部这一栏改成纵向 —— AI 对话框吃掉拖出来的高度，其余控件贴顶排在下面 */
+.hint-rows { flex-direction: column; align-items: stretch; }
+.hint-foot {
+  display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px;
+  flex: 0 0 auto; margin-top: 2px;
+}
+.hint-foot .guard-box { margin-left: auto; }
+/* 拖高时：#aiChat 占满剩余高度（多显示几行字），最小保持原来的一两行 */
+.hint-rows { height: var(--hint-h, auto); max-height: var(--hint-h, none); }
+.hint-rows #aiChat {
+  flex: 1 1 auto; min-height: 62px;
+  height: auto; max-height: none;
+}

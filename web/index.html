@@ -125,28 +125,30 @@
     <div id="hintSplit" title="上下拖动调整这一栏高度（双击恢复默认）"></div>
     <div class="hint-rows">
       <div id="aiChat" class="ai-chat"></div>
-      <div id="portChips" class="port-chips" hidden></div>
-      <div id="notesReadHint" class="notes-read-hint" hidden></div>
-      <span id="wakeHint" class="wake-hint" hidden></span>
-      <span id="guardBox" class="guard-box">
-        <span class="guard-info" title="值守模式：
-· 打开后 AI 不许关端口、不许收工，要留在现场听你口令
-· 期间每次调用它都会看到一句“你现在该干什么”（催它先看你的留言）
-· 只有你点「结束值守」或到点才会结束；5 分钟没人说话也会自动结束
-· 上面的分钟数就是这次值守多久，中途说话不会重置总时长">i</span>
-        <span class="wake-pick">
-          <input id="wakeSearch" type="text" placeholder="叫醒谁" autocomplete="off" />
-          <button id="wakePickBtn" class="ghost" type="button" title="选择要叫醒的会话">▾</button>
-          <div id="wakeList" class="wake-list" hidden></div>
+      <div class="hint-foot">
+        <div id="portChips" class="port-chips" hidden></div>
+        <div id="notesReadHint" class="notes-read-hint" hidden></div>
+        <span id="wakeHint" class="wake-hint" hidden></span>
+        <span id="guardBox" class="guard-box">
+          <span class="guard-info" title="值守模式：
+  · 打开后 AI 不许关端口、不许收工，要留在现场听你口令
+  · 期间每次调用它都会看到一句“你现在该干什么”（催它先看你的留言）
+  · 只有你点「结束值守」或到点才会结束；5 分钟没人说话也会自动结束
+  · 上面的分钟数就是这次值守多久，中途说话不会重置总时长">i</span>
+          <span class="wake-pick">
+            <input id="wakeSearch" type="text" placeholder="叫醒谁" autocomplete="off" />
+            <button id="wakePickBtn" class="ghost" type="button" title="选择要叫醒的会话">▾</button>
+            <div id="wakeList" class="wake-list" hidden></div>
+          </span>
+          <input id="guardMinutes" type="number" min="1" max="600" step="1" value="5"
+                 title="值守多少分钟（中途有人说话不会重置总时长）" />
+          <span class="guard-unit">分钟</span>
+          <button class="ghost" id="guardExtendBtn" hidden title="延长值守分钟数">续时</button>
+          <span id="guardCountdown" class="guard-countdown" hidden></span>
+          <button class="ghost danger" id="guardStopBtn" hidden title="立刻结束值守（不等计时）">立即结束值守</button>
+          <button class="ghost" id="guardBtn" title="值守：期间 AI 不能关端口/收工，只有你能结束">开始值守</button>
         </span>
-        <input id="guardMinutes" type="number" min="1" max="600" step="1" value="5"
-               title="值守多少分钟（中途有人说话不会重置总时长）" />
-        <span class="guard-unit">分钟</span>
-        <button class="ghost" id="guardExtendBtn" hidden title="延长值守分钟数">续时</button>
-        <span id="guardCountdown" class="guard-countdown" hidden></span>
-        <button class="ghost danger" id="guardStopBtn" hidden title="立刻结束值守（不等计时）">立即结束值守</button>
-        <button class="ghost" id="guardBtn" title="值守：期间 AI 不能关端口/收工，只有你能结束">开始值守</button>
-      </span>
+      </div>
     </div>
     </div>
 

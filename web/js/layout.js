@@ -84,6 +84,8 @@ function applyLayout(layout) {
     root.style.removeProperty('--hint-h');
     root.style.removeProperty('--hint-overflow');
   }
+  // B73：只有"拖过"才切换到"对话框吃掉高度"的布局；默认保持原样
+  document.body.classList.toggle('hint-resized', Boolean(layout.hintH));
   autoGrow();
 }
 
