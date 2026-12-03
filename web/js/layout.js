@@ -8,6 +8,11 @@ import { $ } from './core.js';
 /** 输入框随内容长高，最多 40vh（CSS 里也有 max-height 兜底）。 */
 export function autoGrow() {
   var box = $('cmd');
+  // B73：用户拖出来的高度优先（否则 autoGrow 每次都会把它覆盖掉）
+  if (layout && layout.inputH) {
+    box.style.height = layout.inputH + 'px';
+    return;
+  }
   box.style.height = 'auto';
   var limit = Math.round(window.innerHeight * 0.4);
   box.style.height = Math.min(box.scrollHeight, limit) + 'px';
