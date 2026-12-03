@@ -19,12 +19,30 @@ def _path(paths):
     return os.path.join(str(paths.get("runtime_root") or "."), "state", "series.jsonl")
 
 
+MAX_BYTES = 64 * 1024 * 1024
+
+
+def _rotate(path):
+    """B66：series 超过 64MB 就滚动（改名带时间戳），避免单文件无上限增长。"""
+    try:
+        if not os.path.isfile(path) or os.path.getsize(path) < MAX_BYTES:
+            return
+        import time as _t
+        stamp = _t.strftime("%Y%m%d-%H%M%S")
+        base, ext = os.path.splitext(path)
+        os.replace(path, "%s-%s%s" % (base, stamp, ext or ".jsonl"))
+    except OSError:
+        pass
+
+
 def append(paths, rows):
     """rows: [{ts_ms, channel, tag, field, value, scene}]，追加写。"""
     if not rows:
         return {"written": 0}
     path = _path(paths)
     os.makedirs(os.path.dirname(path), exist_ok=True)
+    _rotate(path)
+    path = _path(paths)
     written = 0
     with io.open(path, "a", encoding="utf-8", newline="\n") as handle:
         for row in rows:

@@ -319,7 +319,7 @@ def start(paths, cfg, device, scene=""):
                         poll["command"], device, info.get("error") or "?",
                         (info.get("reply") or "")[:60])
                     try:
-                        bump_counters(paths, ok=False)
+                        bump_pending(paths, ok=False)
                     except Exception as exc:  swallow("polls.py:196", exc)
                     # 降噪：同一原因不重复刷；每 60 秒最多一条
                     prev = read_state(paths) or {}
@@ -354,7 +354,7 @@ def start(paths, cfg, device, scene=""):
                                     last_ok_at=round(time.time(), 3), last_err="",
                                     no_match=False)
                         try:
-                            bump_counters(paths, ok=True)   # M1：成功计数
+                            bump_pending(paths, ok=True)   # B66：攒批写
                         except Exception as exc:  swallow("polls.py:231", exc)
                     except Exception as exc:  swallow("polls.py:233", exc)
                     raw = "\n".join(row["line"] for row in rows) + "\n"
@@ -457,6 +457,37 @@ def stop(paths=None, wait_s=5.0):
 
 def _state_path(paths):
     return os.path.join(str((paths or {}).get("runtime_root") or "."), "state", "polls.json")
+
+
+_bump_buf = {"ok": 0, "fail": 0, "flushes": 0}
+
+
+def bump_pending(paths, ok=True, flush_every=20):
+    """B66：先攒在内存里，每 flush_every 拍才 read+write 一次 state（原来每拍都写）。"""
+    _bump_buf["ok" if ok else "fail"] += 1
+    _bump_buf["flushes"] += 1
+    if _bump_buf["flushes"] % int(flush_every or 20):
+        return
+    try:
+        bump_counters(paths, ok=True + 0 * 1) if False else None
+    except Exception:
+        pass
+    flush_pending(paths)
+
+
+def flush_pending(paths):
+    """把攒下的成功/失败一次性写进 state（失败不影响采样）。"""
+    ok, fail = int(_bump_buf.get("ok") or 0), int(_bump_buf.get("fail") or 0)
+    if not ok and not fail:
+        return
+    _bump_buf["ok"] = _bump_buf["fail"] = 0
+    try:
+        state = read_state(paths) or {}
+        state["ok_count"] = int(state.get("ok_count") or 0) + ok
+        state["fail_count"] = int(state.get("fail_count") or 0) + fail
+        write_state(paths, ok_count=state["ok_count"], fail_count=state["fail_count"])
+    except Exception:
+        pass
 
 
 def bump_counters(paths, ok=True, rate_window_s=3600):
