@@ -373,9 +373,7 @@ def _transact_inner(cfg, device, payload, baud=None, raw_bytes=None):
     out = b""          # 失败路径也要落盘（对面 23:05 ③）：先占位，finally 里统一写
     try:
         try:
-            _drain_ms = cfg.get("drain_ms")
-            _drain_ms = 80.0 if _drain_ms is None else float(_drain_ms)
-            deadline = time.time() + max(0.0, _drain_ms) / 1000.0      # 收口3：排干上限 150ms -> 80ms
+            _drain_ms = 80.0 if cfg.get("drain_ms") is None else float(cfg.get("drain_ms")); deadline = time.time() + max(0.0, _drain_ms) / 1000.0      # 收口3：排干上限 150ms -> 80ms
             while time.time() < deadline:
                 chunk = ser.read(256)
                 if not chunk:
@@ -438,9 +436,7 @@ def _transact_inner(cfg, device, payload, baud=None, raw_bytes=None):
         _prof["read_ms"] = round((time.time() - _t_read) * 1000.0, 1)
         _t_tail = time.time()
         try:
-            _tail_ms = cfg.get("tail_ms")
-            _tail_ms = 50.0 if _tail_ms is None else float(_tail_ms)
-            tail_deadline = time.time() + max(0.0, _tail_ms) / 1000.0   # 收口3：读后尾巴 120ms -> 50ms
+            _tail_ms = 50.0 if cfg.get("tail_ms") is None else float(cfg.get("tail_ms")); tail_deadline = time.time() + max(0.0, _tail_ms) / 1000.0   # 收口3：读后尾巴 120ms -> 50ms
             extra = b""
             while time.time() < tail_deadline:
                 chunk = ser.read(256)
