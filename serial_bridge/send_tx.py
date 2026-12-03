@@ -16,7 +16,9 @@ FIELDS = ("via", "wait_owner_ms", "acquire_ms", "open_ms", "write_ms",
 def write(paths, via="", total_ms=None, **segments):
     """写一行；失败静默（打点绝不能影响发送）。"""
     try:
-        root = str((paths or {}).get("runtime_root") or ".")
+        root = str((paths or {}).get("runtime_root") or "")
+        if not root:
+            return  # 宁缺勿错：没有 runtime_root 就不写，别落到当前目录
         path = os.path.join(root, "state", "send-tx.jsonl")
         os.makedirs(os.path.dirname(path), exist_ok=True)
         row = {"ts": round(time.time(), 3), "via": str(via or "")}

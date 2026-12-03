@@ -632,7 +632,7 @@ def transact(cfg, device, payload, baud=None, raw_bytes=None):
     # B66-b A：所有发送路径的公共收口 —— 一行 send-tx（写失败不影响发送）
     try:
         from . import send_tx as _send_tx
-        _send_tx.write(cfg, via=("poll" if cfg.get("_reason") == "polls"
+        _send_tx.write({"runtime_root": cfg.get("_runtime_root") or ""}, via=("poll" if cfg.get("_reason") == "polls"
                                  else (cfg.get("_via") or "direct")),
                        total_ms=(time.time() - _t_tx) * 1000.0)
     except Exception:
