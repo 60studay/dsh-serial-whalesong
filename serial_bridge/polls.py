@@ -174,7 +174,7 @@ def sample_once(cfg, device, poll, timeout_s=1.0, detail=None, tries=0):
                 _fast["match_regex"] = _parse["pattern"]
                 _fast["line_quiet_ms"] = 999999  # B66：不等静默
                 _fast["max_lines"] = 4           # E1..E4 到齐就返回
-            _fast["match_timeout_ms"] = 150
+            _fast["match_timeout_ms"] = 120
             _t_try = time.time()
             from . import gate as _gate
             _t_gate = time.time()
