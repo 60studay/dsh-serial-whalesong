@@ -624,10 +624,19 @@ def transact(cfg, device, payload, baud=None, raw_bytes=None):
     L1：锁改走 `registry`（同一把锁文件），顺带记"谁在写这个口、为什么"。
     """
     from .registry import for_cfg
+    _t_tx = time.time()
     with for_cfg(cfg).acquire(device, scene=cfg.get("_scene") or "",
                               reason=cfg.get("_reason") or "other"):
         result = _transact_impl(cfg, device, payload, baud, raw_bytes)
     capture_result(cfg, device, result)
+    # B66-b A：所有发送路径的公共收口 —— 一行 send-tx（写失败不影响发送）
+    try:
+        from . import send_tx as _send_tx
+        _send_tx.write(cfg, via=("poll" if cfg.get("_reason") == "polls"
+                                 else (cfg.get("_via") or "direct")),
+                       total_ms=(time.time() - _t_tx) * 1000.0)
+    except Exception:
+        pass
     return result
 
 def send_only(cfg, device, payload, baud=None, raw_bytes=None):
