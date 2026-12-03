@@ -601,6 +601,12 @@ class PortMixin(object):
                         "via": "daemon"}
 
         if mode == "watch":
+            # B74：切监视前先停补采并确认它真的放开句柄，否则 watch 起不来还不报错
+            try:
+                from .. import polls as _polls
+                _polls.stop(self.paths, wait_s=2.0)
+            except Exception:
+                pass
             # 切监视模式也遵守控制权：控制权不在 AI 就先不抢口
             self.mode = "watch"
             if self.ports.should_hold():
