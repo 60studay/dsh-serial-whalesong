@@ -451,16 +451,32 @@ body.has-bg-img::before { display: none; }
 /* B73：输入区高度可拖动 —— JS 把 --input-h 写在 :root 上，这里真正用它 */
 .composer { align-items: flex-end; }
 .composer textarea#cmd { height: var(--input-h, 38px); min-height: 44px; resize: none; }
-/* B73：拖拽条基础样式（它是 .composer 的兄弟节点，别写成 .composer #hsplit） */
+/* B73：输入区拖拽条 —— 看得见的"握把"（上下拖动改输入框高度，双击复位） */
 #hsplit {
-  height: 8px;
-  margin: 2px 0;
+  position: relative;
+  height: 10px;
+  margin: 0;
   cursor: row-resize;
-  background: transparent;
-  border-top: 1px solid transparent;
   flex: 0 0 auto;
+  background: transparent;
+  border-top: 1px solid var(--line, #333);
 }
-#hsplit:hover, #hsplit:active {
-  background: color-mix(in srgb, var(--accent) 18%, transparent);
+#hsplit::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 34px;
+  height: 4px;
+  border-radius: 2px;
+  background:
+    radial-gradient(circle, var(--muted, #888) 1.2px, transparent 1.4px) 0 50%/8px 4px repeat-x;
+  opacity: .75;
+  transition: opacity .12s ease, background-color .12s ease;
+}
+#hsplit:hover, #hsplit:active, #hsplit.dragging {
   border-top-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
 }
+#hsplit:hover::after, #hsplit:active::after, #hsplit.dragging::after { opacity: 1; }
