@@ -335,12 +335,17 @@ export function initSceneGate(deps) {
         if (shown === name || tries > 12) { clearInterval(timer); return; }
         paint();
       }, 250);
+      // B70：切换立刻有反馈（下拉禁用 + 一行提示），完成后恢复
+      if (select) select.disabled = true;
+      pushEvent('', '正在切到「' + name + '」…');
       post('/scene-switch', { scene: name, mode: mode || '' }).then(function (data) {
+        if (select) select.disabled = false;
         if (data && data.needs_choice) {
           showChoice(name, data);        // 让用户选：只读 / 强行切 / 取消
           return;
         }
         if (!data || !data.ok) {
+          if (select) select.disabled = false;
           clearInterval(timer);
           if (node) node.textContent = before.text;
           document.title = before.title;

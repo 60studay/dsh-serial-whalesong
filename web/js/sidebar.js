@@ -348,6 +348,11 @@ export function initSidebar(opts) {
     // via=button 只有真人点按钮才有；脚本/curl 打这个接口没这个标记 -> 不注入
     var body = { action: info.active ? 'stop' : 'start', minutes: minutesWanted(), via: 'button' };
     if (selectedSession) { body.session = selectedSession; }
+    // B70：点击后 200ms 内必须给出"启动中"的反馈，并禁用重复点击
+    var wasText = btn.textContent;
+    btn.disabled = true;
+    btn.classList.add('busy');
+    btn.textContent = info.active ? '正在结束值守…' : '正在启动值守…';
     fetch('/guard', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -356,7 +361,19 @@ export function initSidebar(opts) {
       // 2026-11-15（对面 17:20）：必须先 fetch 成功、再显示结果 —— 顺序反了就永远不发请求
       apply(data);
       showWakeResult();
-    }).catch(function () {});
+      var g = (data && (data.guard || (data.data && data.data.guard))) || null;
+      if (!data || !data.ok) {
+        btn.textContent = '失败：' + ((data && data.error && (data.error.message || data.error.kind)) || '未知原因');
+        setTimeout(function () { btn.textContent = wasText; btn.classList.remove('busy'); btn.disabled = false; }, 4000);
+        return;
+      }
+      btn.classList.remove('busy');
+      btn.disabled = false;
+      paint();
+    }).catch(function (exc) {
+      btn.textContent = '失败：' + ((exc && exc.message) || '网络错误');
+      setTimeout(function () { btn.textContent = wasText; btn.classList.remove('busy'); btn.disabled = false; }, 4000);
+    });
   });
 
   paint();

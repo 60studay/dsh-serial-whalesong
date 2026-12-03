@@ -248,6 +248,8 @@ body.has-bg-img::before { display: none; }
   border-left: 3px solid var(--accent); font-size: 12px;
 }
 .ai-chat-row.answered { opacity: .55; }
+.ai-chat-time { font-variant-numeric: tabular-nums; color: var(--muted);
+  font-size: 11px; margin: 0 2px 0 0; flex: 0 0 auto; }
 .ai-chat-text { flex: 1 1 100%; color: var(--fg); }
 .ai-chat-option {
   font-size: 12px; padding: 2px 10px; border-radius: 10px;

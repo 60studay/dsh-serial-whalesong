@@ -55,6 +55,16 @@ export function initAiChat(deps) {
     const old = isOld(note);
     if (old) row.classList.add('old');
 
+    // B69：时间戳 + 悬停显示完整日期
+    const stamp = document.createElement('span');
+    stamp.className = 'ai-chat-time';
+    const when = new Date((Number(note.ts) || Math.floor(Date.now() / 1000)) * 1000);
+    const p2 = (n) => String(n).padStart(2, '0');
+    stamp.textContent = p2(when.getHours()) + ':' + p2(when.getMinutes()) + ':' + p2(when.getSeconds());
+    stamp.title = when.getFullYear() + '-' + p2(when.getMonth() + 1) + '-' + p2(when.getDate()) +
+      ' ' + p2(when.getHours()) + ':' + p2(when.getMinutes()) + ':' + p2(when.getSeconds());
+    row.appendChild(stamp);
+
     const text = document.createElement('span');
     text.className = 'ai-chat-text';
     // 旧消息不再打 ⚠（它不是"现在等你回答"），只留文字
@@ -92,6 +102,13 @@ export function initAiChat(deps) {
       box.removeChild(box.firstChild);
       rows.shift();
     }
+    // B69：历史全标灰，只高亮真正最新的一条
+    const kids = Array.from(box.querySelectorAll('.ai-chat-row'));
+    kids.forEach(function (el, idx) {
+      if (idx === kids.length - 1) el.classList.remove('old');
+      else el.classList.add('old');
+    });
+
     box.hidden = false;
     ensurePlaceholder();
     refreshValidity();

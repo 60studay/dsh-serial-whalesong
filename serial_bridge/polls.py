@@ -159,7 +159,7 @@ def sample_once(cfg, device, poll, timeout_s=1.0, detail=None, tries=0):
             _fast["_reason"] = "polls"
             _fast["keep_port_s"] = max(1.0, float(cfg.get("keep_port_s") or 2.0))
             _fast["_runtime_root"] = str((cfg or {}).get("_runtime_root") or "")
-            _fast["_poll_prof"] = bool(os.environ.get("SERIAL_BRIDGE_PROFILE"))
+            _fast["_poll_prof"] = True   # B66：每次采样都落一行 poll-tx
             if _busy_marker:
                 _fast["_stop_file"] = _busy_marker
             # B55：单次采样窗口压到 300ms 内 —— 手动命令最多等这么久
