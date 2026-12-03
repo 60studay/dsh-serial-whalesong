@@ -80,6 +80,8 @@ function applyLayout(layout) {
   if (layout.hintH) root.style.setProperty('--hint-h', layout.hintH + 'px');
   else root.style.removeProperty('--hint-h');
   document.body.classList.toggle('hint-resized', Boolean(layout.hintH));
+  // B73：超过 110px 切成“对话占整横 + 功能右下角”的高态
+  document.body.classList.toggle('hint-tall', Number(layout.hintH) >= 110);
   autoGrow();
 }
 
@@ -165,9 +167,10 @@ window.addEventListener('resize', function () {
 
 /* B73：底部「AI 说话 / 叫醒谁 / 值守」那一栏的高度拖动（可收到很矮，双击复原） */
 bindSplitter($('hintSplit'), function (e) {
-  var maxH = Math.max(18, Math.round(window.innerHeight * 0.40));
+  // 下限 62px = 正好两行对话框；上限 40vh
+  var maxH = Math.max(62, Math.round(window.innerHeight * 0.40));
   var height = Math.round(window.innerHeight - e.clientY);
-  layout.hintH = Math.max(18, Math.min(maxH, height));
+  layout.hintH = Math.max(62, Math.min(maxH, height));
   applyLayout(layout);
 }, function () {
   layout.hintH = 0;

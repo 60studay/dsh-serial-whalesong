@@ -473,16 +473,25 @@ body.has-bg-img::before { display: none; }
 /* 默认：不参与布局，和改动前完全一样 */
 .hint-foot { display: contents; }
 
-/* 拖过之后：对话框占整横（上），其他功能右下角对齐（下） */
+/* 矮（拉到最低）：还原原来的样子 —— 左半对话框、右半值守那组，一行精简展示 */
 body.hint-resized .hint-rows {
   height: var(--hint-h, auto); max-height: var(--hint-h, none);
-  overflow: hidden; flex-direction: column; align-items: stretch;
+  overflow: hidden; flex-direction: row; align-items: flex-start;
 }
 body.hint-resized .hint-rows #aiChat {
-  flex: 1 1 auto; width: 100%; height: auto; max-height: none;
-  min-height: 18px; overflow-y: auto;
+  flex: 0 0 50%; width: 50%; height: 100%; max-height: none;
+  min-height: 0; overflow-y: auto;
 }
 body.hint-resized .hint-foot {
-  display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: flex-end;
-  gap: 8px; flex: 0 0 auto; margin-top: auto;
+  display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: flex-end;
+  gap: 8px; flex: 1 1 auto; margin: 0;
+}
+
+/* 高（拖过 110px）：AI 对话占整横，其他功能到底部、右下角对齐 */
+body.hint-tall .hint-rows { flex-direction: column; align-items: stretch; }
+body.hint-tall .hint-rows #aiChat {
+  flex: 1 1 auto; width: 100%; height: auto; min-height: 0; overflow-y: auto;
+}
+body.hint-tall .hint-foot {
+  flex: 0 0 auto; margin-top: auto; justify-content: flex-end; align-items: flex-end;
 }
