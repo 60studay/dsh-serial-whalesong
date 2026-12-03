@@ -440,7 +440,19 @@ class Session(object):
                     try:
                         result = session.send(body.get("text") or "", body.get("wait", True),
                                           body.get("ack_pattern"))
+                        try:  # B66-b A-2：send-tx 打点（session 路径）
+                            from . import send_tx as _send_tx
+                            _send_tx.write(session.paths, via="session",
+                                           total_ms=(_th.time() - _t_h) * 1000.0)
+                        except Exception:
+                            pass
                     except BridgeError as exc:
+                        try:
+                            from . import send_tx as _send_tx2
+                            _send_tx2.write(session.paths, via="session",
+                                            total_ms=(_th.time() - _t_h) * 1000.0)
+                        except Exception:
+                            pass
                         self._json(400, {"ok": False, "error": exc.to_dict()})
                         return
                     self._json(200, result)
