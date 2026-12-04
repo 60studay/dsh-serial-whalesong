@@ -147,8 +147,14 @@ def apply(paths, scene, changes, rev=None, who="ai"):
                                            "message": "不允许改 %s：%s" % (key, note)},
                     "rev": current_rev}
         old = _get(cfg, str(key))
+        if old == new_value:
+            continue                     # 无变化就不算改动（不 bump rev、不记 events）
         _put(cfg, str(key), new_value)
         applied[str(key)] = {"old": old, "new": new_value}
+
+    if not applied:
+        return {"ok": True, "noop": True, "rev": current_rev, "applied": {},
+                "scene": scene, "note": "值没变化，未写盘"}
 
     cfg["rev"] = current_rev + 1
     cfg["rev_at"] = round(time.time(), 3)
