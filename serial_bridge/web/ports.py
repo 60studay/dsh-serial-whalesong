@@ -17,7 +17,6 @@ from ..errors import BridgeError
 from ..ports import guess_port, resolve_port, scan_ports
 from ..rules import CHECK_SOURCES, RULE_TYPES, merge_watch, normalize_check_source
 
-
 def scene_gate_seen_cfg(paths, name):
     """按场景名取config（resolved 端口用）。取不到就返回空 dict。"""
     try:
@@ -25,7 +24,6 @@ def scene_gate_seen_cfg(paths, name):
         return load_scene(paths["common_config"], paths["protocol_root"], name).cfg
     except Exception:
         return {}
-
 
 class PortMixin(object):
 
@@ -41,14 +39,11 @@ class PortMixin(object):
             self.override_baud = int(baud or 0)
         except (TypeError, ValueError):
             self.override_baud = 0
-        # P1-d：只有"用户这次真的改了"才让手动波特率优先（初始化不算）
         if baud:
             self.override_baud_forced = True
         self.state.update(override_com=self.override_com,
                           override_baud=self.override_baud)
 
-
-    # ── 1.100 人机传话（绝不走串口）─────────────────────────────────
     def extend_question(self, seconds=30):
         """「再等等」：把待回答问题的截止时间往后推（16:45 B1）。"""
         from .. import pending_question
@@ -75,7 +70,6 @@ class PortMixin(object):
                                       options=options, source=source)
         except ValueError as exc:
             return {"ok": False, "error": {"kind": "config", "message": str(exc)}}
-        # 19:35 第一步（测试方）：人的话**也进帧流**，source=human。
         # 这样 AI 每次 poll/read 都能顺手看到，不用另调一个工具；
         # notes 仍然保留（未读游标语义不变）。
         try:
@@ -600,6 +594,7 @@ class PortMixin(object):
                 return {"ok": True, "mode": self.mode, "watch_running": True,
                         "via": "daemon"}
 
+        _start_error = ""
         if mode == "watch":
             # B74：切监视前先停补采并确认它真的放开句柄，否则 watch 起不来还不报错
             try:
@@ -611,13 +606,36 @@ class PortMixin(object):
             self.mode = "watch"
             if self.ports.should_hold():
                 self.ports.acquire_if_needed()
+                # B74：口拿到之后必须真的把 watch loop 起起来（原来只 acquire 不 start）
+                if not self.loop.running:
+                    try:
+                        _res = self.ports.current_device() or {}
+                        _dev = str(_res.get("device") or "")
+                        if not _dev:
+                            _start_error = "current_device() 没给出端口"
+                        else:
+                            self.loop.watch_mode = True
+                            self.loop.start(_dev,
+                                            int(self.effective_cfg().get("baud") or 115200))
+                    except Exception as _exc:
+                        _start_error = "启动 watch 失败：%r" % (_exc,)
             else:
+                _start_error = "控制权不在 AI，监视模式未占口"
                 self.ports.hold_released_reason = "控制权不在 AI，监视模式暂不占口"
         else:
             self.loop.stop()
             self.mode = "light"
             self.ports.hold_released_reason = ""
+            # B74-④：切回轻模式要自动重建补采（否则 polls.active=False、series 停更）
+            try:
+                from .. import polls as _polls2
+                _dev2 = str((self.ports.current_device() or {}).get("device") or "")
+                _polls2.boot(self.paths, self.scene.name, _dev2, self.effective_cfg())
+            except Exception as _exc2:
+                swallow("ports.py:b74-light", _exc2)
         result = {"ok": True, "mode": self.mode, "watch_running": self.loop.running}
+        if _start_error:
+            result["watch_error"] = _start_error
         # B74-②：监视模式没真正跑起来时必须留痕，不能 watch_running=false 还 alerts=[]
         if self.mode == "watch" and not self.loop.running:
             try:
