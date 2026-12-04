@@ -53,7 +53,9 @@ def _open_with_retry(cfg, device, baud=None, attempts=3, gap_s=0.25,
                       detail="step=open")
         try:
             _t_open = time.time()
-            _ser = _keep_take(cfg, device, baud) or open_port(cfg, device, baud)
+            _kept = _keep_take(cfg, device, baud)
+            cfg["_opened_kind"] = "reused" if _kept is not None else "opened"
+            _ser = _kept if _kept is not None else open_port(cfg, device, baud)
             try:  # A-③：打开端口这件事本身也记一行（heartbeat 慢条就看得见了）
                 from . import send_tx as _st_hb
                 _st_hb.heartbeat(cfg, why=str(cfg.get("_reason") or ""),

@@ -623,6 +623,7 @@ def transact(cfg, device, payload, baud=None, raw_bytes=None):
     try:
         from . import send_tx as _send_tx
         _prof = dict(cfg.get("_prof") or {})
+        _prof.setdefault("opened_kind", cfg.get("_opened_kind") or "")
         _send_tx.write({"runtime_root": cfg.get("_runtime_root") or ""},
                        via=("poll" if cfg.get("_reason") == "polls"
                             else (cfg.get("_via") or "direct")),

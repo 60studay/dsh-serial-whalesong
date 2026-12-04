@@ -419,6 +419,12 @@ def start(paths, cfg, device, scene=""):
                                  "loop_total_ms": round((time.time() - _tick_start) * 1000.0, 1),
                                  "tx_ms": round(_tx_ms, 1),
                                  "ok": bool(rows), "err": str(info.get("error") or ""),
+                                 "opened": (_row.get("opened_kind") == "opened"),
+                                 "reused": (_row.get("opened_kind") == "reused"),
+                                 "wrote": bool(_row.get("write_ms") is not None),
+                                 "bytes_in": info.get("bytes_in", 0),
+                                 "flushed": bool(_row.get("drain_ms") is not None),
+                                 "err_name": str(info.get("err_name") or ""),
                                  "cadence_state": (_cd.state if _cd else ""),
                                  "cadence_interval_ms": _interval_ms if "_interval_ms" in dir() else None})
                     _txlog.write(dict(cfg, _runtime_root=str(paths.get("runtime_root") or "")), _row)
@@ -480,7 +486,6 @@ def stop(paths=None, wait_s=5.0):
             item.set()
         except Exception as exc:  swallow("polls.py:stop-set", exc)
     _loop["events"] = []
-    # 而 start() 又能起新线程 —— 两个线程抢同一个口。
     if (thread is not None and thread.is_alive()
             and thread is not threading.current_thread()):
         try:
@@ -494,13 +499,10 @@ def stop(paths=None, wait_s=5.0):
                     stopped_at=round(time.time(), 3))
     return {"active": False, "line": "补采已停"}
 
-
 def _state_path(paths):
     return os.path.join(str((paths or {}).get("runtime_root") or "."), "state", "polls.json")
 
-
 _bump_buf = {"ok": 0, "fail": 0, "flushes": 0}
-
 
 def bump_pending(paths, ok=True, flush_every=20):
     """B66：先攒在内存里，每 flush_every 拍才 read+write 一次 state（原来每拍都写）。"""
@@ -513,7 +515,6 @@ def bump_pending(paths, ok=True, flush_every=20):
     except Exception:
         pass
     flush_pending(paths)
-
 
 def flush_pending(paths):
     """把攒下的成功/失败一次性写进 state（失败不影响采样）。"""
@@ -528,7 +529,6 @@ def flush_pending(paths):
         write_state(paths, ok_count=state["ok_count"], fail_count=state["fail_count"])
     except Exception:
         pass
-
 
 def bump_counters(paths, ok=True, rate_window_s=3600):
     """M1：累计成功/失败次数，并算最近一小时的样本（用 state/polls-hits.jsonl）。"""
