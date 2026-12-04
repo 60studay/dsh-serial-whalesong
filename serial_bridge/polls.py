@@ -495,6 +495,11 @@ def stop(paths=None, wait_s=5.0):
             swallow("polls.py:stop-join", exc)
     _loop["thread"] = None
     _loop["stop"] = None
+    try:
+        from . import io as _io_keep
+        with _io_keep._keep_lock:
+            _io_keep._keep_drop_locked()
+    except Exception as exc:  swallow("polls.py:stop-keep", exc)
     if paths:
         write_state(paths, active=False, pid=os.getpid(), configured=True,
                     stopped_at=round(time.time(), 3))
@@ -563,7 +568,6 @@ def bump_counters(paths, ok=True, rate_window_s=3600):
     except OSError:
         rows = []
     good = sum(1 for row in rows if row.get("ok"))
-    # 两种口径分开命名（对面 12:55 方案 A）：
     state["rate_recent"] = round(good / len(rows), 3) if rows else None
     state["samples_1h"] = len(rows)
     state["rate_1h"] = state["rate_recent"]        # 兼容旧读法
@@ -572,7 +576,6 @@ def bump_counters(paths, ok=True, rate_window_s=3600):
     state["rate_session"] = round(_ok / (_ok + _fail), 3) if (_ok + _fail) else None
     write_state(paths, **state)
     return state
-
 
 def write_state(paths, **values):
     """把补采状态落盘（页面进程写，CLI 读；线程本身跨进程看不到）。
@@ -586,14 +589,12 @@ def write_state(paths, **values):
     path = _state_path(paths)
     try:
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        # B13：原子写（tmp + os.replace）—— 并发/反复切场景时读端不会再读到半截 JSON
         tmp = path + ".tmp%d" % os.getpid()
         with io.open(tmp, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(_json.dumps(values, ensure_ascii=False))
         os.replace(tmp, path)
     except OSError:
         pass
-
 
 def read_state(paths):
     import json as _json
@@ -602,7 +603,6 @@ def read_state(paths):
             return _json.load(handle) or {}
     except (OSError, ValueError):
         return {}
-
 
 def status(paths=None):
     thread = _loop.get("thread")
@@ -619,7 +619,6 @@ def status(paths=None):
         return {"active": False, "line": "未配置补采（extra_polls 为空）"}
     return {"active": False, "line": "未在补采"}
 
-
 def boot(paths, scene_name, device="", cfg=None):
     """页面启动时调用：按**场景当前配置**解析端口后起补采（不用缓存的口）。"""
     from .config import load_scene
@@ -629,8 +628,6 @@ def boot(paths, scene_name, device="", cfg=None):
         return {"active": False}
     cfg = dict(cfg if cfg is not None else (scene.cfg or {}))
     if device:
-        # B15：调用方传了 device（通常是身份解析结果）就以它为准 ——
-        # 以前这里又拿磁盘 config 的 com 覆盖回去，等于把 S5 白做了
         resolved = device
         cfg["com"] = device
     else:
