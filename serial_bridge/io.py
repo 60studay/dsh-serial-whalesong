@@ -612,7 +612,8 @@ def transact(cfg, device, payload, baud=None, raw_bytes=None):
     """
     from .registry import for_cfg
     _t_tx = time.time()
-    _pending = _mark_pending(cfg)
+    # B 修正：补采自己的 transact 不能写 pending，否则下一拍会被自己挡掉（33% 成功率）
+    _pending = "" if str(cfg.get("_reason") or "") == "polls" else _mark_pending(cfg)
     _t_acq = time.time()
     with for_cfg(cfg).acquire(device, scene=cfg.get("_scene") or "",
                               reason=cfg.get("_reason") or "other"):

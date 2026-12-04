@@ -419,6 +419,7 @@ def start(paths, cfg, device, scene=""):
                                  "loop_total_ms": round((time.time() - _tick_start) * 1000.0, 1),
                                  "tx_ms": round(_tx_ms, 1),
                                  "ok": bool(rows), "err": str(info.get("error") or ""),
+                                 "skipped": str(info.get("skipped") or ""),
                                  "opened": (_row.get("opened_kind") == "opened"),
                                  "reused": (_row.get("opened_kind") == "reused"),
                                  "wrote": bool(_row.get("write_ms") is not None),
