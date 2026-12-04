@@ -61,6 +61,26 @@ __all__ = ["BASE", "Logger", "build_parser", "main", "default_log_root",
 def cmd_scene_suggest(paths, args):
     from . import scene_suggest
     return scene_suggest.main(paths, args)
+def cmd_scene_set(paths, args):
+    """B65：改场景设置（白名单 + rev 乐观锁；冲突立刻返回，不等待）。"""
+    from . import scene_set
+    from .errors import BridgeError
+    changes = {}
+    for item in getattr(args, "sets", []) or []:
+        if "=" not in str(item):
+            return _fail(BridgeError("config", "参数要写成 key=value：%s" % (item,)))
+        key, value = str(item).split("=", 1)
+        changes[key.strip()] = value.strip()
+    result = scene_set.apply(paths, args.scene, changes,
+                             rev=getattr(args, "rev", None),
+                             who=str(getattr(args, "who", "ai") or "ai"))
+    if not result.get("ok"):
+        if result.get("conflict"):
+            return _ok(result)
+        return _fail(BridgeError("config", (result.get("error") or {}).get("message") or "改配置失败"))
+    return _ok(result)
+
+
 def cmd_scene_enable(paths, args):
     """开放/关闭一个场景（A4）。默认不开放，用到才开放。"""
     from . import scene_gate
@@ -150,6 +170,13 @@ def build_parser():
     gate.add_argument("--scene", required=True)
     gate.add_argument("--off", action="store_true")
     gate.set_defaults(func=cmd_scene_enable)
+    sset = sub.add_parser("scene-set", help="B65：改场景设置（白名单 + rev 乐观锁）")
+    sset.add_argument("--scene", required=True)
+    sset.add_argument("--set", action="append", default=[], dest="sets",
+                      help="key=value，可重复")
+    sset.add_argument("--rev", type=int, help="读到的 rev（不符则冲突返回）")
+    sset.add_argument("--who", default="ai", choices=["ai", "human"])
+    sset.set_defaults(func=cmd_scene_set)
     say = sub.add_parser("say", help="AI 对人说一句（绝不走串口）")
     say.add_argument("--scene", required=True)
     say.add_argument("--text", required=True)
@@ -244,6 +271,7 @@ def main(argv=None):
         "prefs": cli_web.cmd_prefs,
         "say": cli_misc.cmd_say,
         "scene-enable": cmd_scene_enable,
+        "scene-set": cmd_scene_set,
         "scene-suggest": cmd_scene_suggest,
         "port-name": cli_misc.cmd_port_name,
         "scene-create": cli_misc.cmd_scene_create,
