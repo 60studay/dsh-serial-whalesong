@@ -154,4 +154,63 @@ export function register(ctx) {
       return out?.data ?? out;
     },
   });
+
+  register({
+    name: 'serial_scene_set',
+    description:
+      'B65：改场景设置（every_ms / baud / ack_pattern / command_acks.X / auto_cmds 等白名单键）。' +
+      'Conflict on stale --rev returns {conflict:true, rev}; re-read then retry once. Never blocks.',
+    parameters: {
+      scene: { type: 'string', required: true, description: 'Scene name' },
+      changes: {
+        type: 'object',
+        required: true,
+        description: 'Keys to set, e.g. { every_ms: 150, baud: 115200 }',
+        additionalProperties: true,
+      },
+      rev: {
+        type: 'integer',
+        description: 'Revision you read (omit = force write; stale = conflict returned)',
+      },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: true,
+        required: ['ok'],
+        properties: {
+          ok: { type: 'boolean' },
+          rev: { type: 'integer' },
+          conflict: { type: 'boolean' },
+          applied: { type: 'object' },
+        },
+      },
+      render: (_args, value) => [{
+        type: 'text',
+        text: value.conflict
+          ? `[scene-set] 冲突：现在是 rev ${value.rev}，请重读后重试`
+          : `[scene-set] ${value.ok ? '已写入' : '失败'} rev=${value.rev ?? '?'}`,
+      }],
+    },
+    async execute(args) {
+      const scene = String(args?.scene ?? '').trim();
+      if (!scene) throw new Error('scene 要给：改哪个场景');
+      const changes = args?.changes ?? {};
+      const keys = Object.keys(changes);
+      if (!keys.length) throw new Error('changes 不能为空');
+      const argv = ['scene-set', '--scene', scene];
+      keys.forEach((key) => {
+        const raw = changes[key];
+        const value = typeof raw === 'boolean' || typeof raw === 'number'
+          ? String(raw)
+          : Array.isArray(raw) ? raw.join(',') : String(raw ?? '');
+        argv.push('--set', `${key}=${value}`);
+      });
+      if (args?.rev !== undefined && args?.rev !== null) {
+        argv.push('--rev', String(args.rev));
+      }
+      const out = await runCli(argv);
+      return out?.data ?? out;
+    },
+  });
 }
