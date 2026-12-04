@@ -168,9 +168,10 @@ def sample_once(cfg, device, poll, timeout_s=1.0, detail=None, tries=0):
             _t_try = time.time()
             from . import gate as _gate
             _t_gate = time.time()
-            _pending_path = os.path.join(str(paths.get("runtime_root") or ""),
-                                         "state", "send-pending.json")
-            if os.path.isfile(_pending_path):
+            _root = str((cfg or {}).get("_runtime_root") or "")
+            _pending_path = (os.path.join(_root, "state", "send-pending.json")
+                             if _root else "")
+            if _pending_path and os.path.isfile(_pending_path):
                 try:
                     if time.time() - os.path.getmtime(_pending_path) < 1.0:
                         info["skipped"] = "send-pending"
@@ -479,7 +480,6 @@ def stop(paths=None, wait_s=5.0):
             item.set()
         except Exception as exc:  swallow("polls.py:stop-set", exc)
     _loop["events"] = []
-    # 必须等旧线程真的退出：否则它还会写旧 device（切场景后 polls 显示旧口），
     # 而 start() 又能起新线程 —— 两个线程抢同一个口。
     if (thread is not None and thread.is_alive()
             and thread is not threading.current_thread()):
