@@ -99,42 +99,31 @@ class RulesMixin(object):
             cleaned.append(entry)
 
         allowed = (body or {}).get("allowed_auto_commands")
-        scene = load_scene(self.paths["common_config"], self.paths["protocol_root"],
-                           self.scene_name)
-        config_path = os.path.join(scene.dir, "config.json")
-
-        # 读原始文件（保留用户已有的其它键），只替换 watch 块里这两项
-        try:
-            with open(config_path, encoding="utf-8-sig") as handle:
-                raw = json.loads(handle.read() or "{}")
-        except FileNotFoundError:
-            raw = {}
-        except ValueError as exc:
-            raise BridgeError("config", "场景 config.json 不是合法 JSON，未写入。",
-                              detail=str(exc))
-        watch = dict(raw.get("watch") or {})
-        watch["rules"] = cleaned
+        changes = {"watch_rules": cleaned}
         if allowed is not None:
             if not isinstance(allowed, list):
                 raise BridgeError("config", "allowed_auto_commands 必须是数组")
-            watch["allowed_auto_commands"] = [str(x).strip() for x in allowed if str(x).strip()]
-        raw["watch"] = watch
-
-        tmp = config_path + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as handle:
-            json.dump(raw, handle, ensure_ascii=False, indent=2)
-            handle.write("\n")
-        os.replace(tmp, config_path)
-
-        # 场景对象缓存的是启动时的config，改完必须**原地**重读：
+            changes["auto_cmds"] = [str(x).strip() for x in allowed if str(x).strip()]
+        # B65-④：页面写盘改走 scene_set.apply（同一套后端：rev 乐观锁 + events 审计）
+        from .. import scene_set as _scene_set
+        result = _scene_set.apply(self.paths, self.scene_name, changes,
+                                  rev=(body or {}).get("rev"), who="human")
+        if not result.get("ok") and not result.get("conflict"):
+            raise BridgeError("config",
+                              (result.get("error") or {}).get("message") or "写配置失败")
+        watch = dict((self.scene.cfg or {}).get("watch") or {})
         # WatchLoop / RuleChecker 持有的是同一个 Scene 对象，
         # `self.scene = load_scene(...)` 只换掉了 WebServer 这一份，
         # 判定线程还在用旧的规则 → 用户遇到的"改完规则要重启网页才生效"，
         # 以及"告警里写的是上一个规则的名字"（旧规则的 then 也没有 send）。
         self.scene.reload_if_changed(force=True)
+        scene_dir = getattr(self.scene, "dir", "") or ""
         return {
             "ok": True,
-            "rules": cleaned,
+            "conflict": bool(result.get("conflict")),
+            "rev": result.get("rev"),
+            "noop": bool(result.get("noop")),
+            "rules": cleaned if not result.get("conflict") else None,
             "allowed_auto_commands": watch.get("allowed_auto_commands") or [],
-            "config_path": config_path,
+            "config_path": os.path.join(scene_dir, "config.json") if scene_dir else "",
         }

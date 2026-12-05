@@ -16,7 +16,7 @@ NUM_LIMITS = {"quiet_ms": (1, 5000), "timeout_read_ms": (1, 5000),
 INT_KEYS = {"baud": (300, 2000000)}
 STR_KEYS = {"com": 64, "newline": 4, "ack_pattern": 200}
 BOOL_KEYS = {"retry_on_no_ack"}
-LIST_KEYS = {"auto_cmds"}
+LIST_KEYS = {"auto_cmds", "watch_rules"}
 
 
 def _runtime_root(paths):
@@ -68,6 +68,13 @@ def _coerce(key, value):
             return True, False, ""
         return False, None, "需要 true/false"
     if key in LIST_KEYS:
+        if key == "watch_rules":
+            if not isinstance(value, list):
+                return False, None, "规则必须是数组"
+            for item in value:
+                if not isinstance(item, dict):
+                    return False, None, "规则数组里每项要是对象"
+            return True, value, ""
         if isinstance(value, list):
             return True, [str(x) for x in value], ""
         return True, [part.strip() for part in str(value).split(",") if part.strip()], ""
@@ -92,6 +99,14 @@ def _put(cfg, key, value):
             polls.append({})
         polls[0]["every_ms"] = value
         return polls[0].get("every_ms")
+    if key == "auto_cmds":
+        watch = cfg.setdefault("watch", {})
+        watch["allowed_auto_commands"] = value
+        return watch.get("allowed_auto_commands")
+    if key == "watch_rules":
+        watch = cfg.setdefault("watch", {})
+        watch["rules"] = value
+        return watch.get("rules")
     cfg[key] = value
     return value
 
@@ -102,6 +117,10 @@ def _get(cfg, key):
     if key == "every_ms":
         polls = cfg.get("extra_polls") or [{}]
         return (polls[0] or {}).get("every_ms")
+    if key == "auto_cmds":
+        return (cfg.get("watch") or {}).get("allowed_auto_commands")
+    if key == "watch_rules":
+        return (cfg.get("watch") or {}).get("rules")
     return cfg.get(key)
 
 
