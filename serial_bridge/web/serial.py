@@ -143,13 +143,10 @@ class SerialMixin(object):
         if not command:
             raise BridgeError("config", "command cannot be empty")
 
-        # 再尝试发设备；发送失败时把原因写进同一条的尾注，不另开一条。
         _said_note = None
         if from_page or source in ("web", "human", "cli", "agent"):
             try:
                 from .. import notes as notes_mod
-                # 21:10：页面人手打 = page-user；CLI 转发 = cli；插件 = agent；
-                # 其它（脚本直接打 /send）= page-script
                 if from_page:
                     note_source = "page-user"
                 elif source in ("cli", "agent"):
@@ -158,9 +155,6 @@ class SerialMixin(object):
                     note_source = "page-script"
                 _said_note = notes_mod.append(
                     self.paths["runtime_root"], self.scene.name, command,
-                    # 21:40（真机撞见）：CLI/agent 发的命令以前也记成 actor=human，
-                    # 于是 serial_wait 把我自己发的 "V" 当成"用户说的话"回给我 ——
-                    # 谁发的就记谁：人打的才是 human。
                     actor="ai" if note_source in ("cli", "agent") else "human",
                     target="ai", need="info",
                     source=note_source)
@@ -198,10 +192,8 @@ class SerialMixin(object):
         rule = danger_match(self.scene.cfg, command)
         if rule is not None:
             if danger_severity(rule) == "warn":
-                # warn：照发，但把提示带回去（页面和 CLI 都要看得到）
                 danger_warning = danger_explain(rule)
             else:
-                # block：页面上没有"确认"这一步，就不给发 ——
                 # 要走这条路请用 CLI / 工具，显式 --yes / confirm: true。
                 raise BridgeError(
                     "dangerous_command", danger_explain(rule),
@@ -396,8 +388,14 @@ class SerialMixin(object):
                     cfg = dict(cfg)
                     # 手动命令的打点要落盘：send-tx 依赖 cfg 里的 _runtime_root
                     cfg["_runtime_root"] = str(self.paths.get("runtime_root") or "")
-                    cfg["_actor"] = "human" if actor == "human" else "ai"
-                    cfg["_via"] = "page"
+                    # 页面自己发的 = human/page；经 CLI/工具转发来的 = ai/cli|tool
+                    if from_page:
+                        cfg["_actor"] = "human"
+                        cfg["_via"] = "page"
+                    else:
+                        cfg["_actor"] = "ai"
+                        _src = str(source or "cli")
+                        cfg["_via"] = "tool" if _src == "agent" else _src
                     # 收口 1：没有 command_acks 时用通用兜底（只做早停，不改〔响应〕）
                     cfg["ack_pattern"] = _expect or r"^(OK|ERR|\+)"
                     cfg["_prefer_ack"] = True
