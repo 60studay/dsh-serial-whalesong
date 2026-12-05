@@ -56,6 +56,7 @@ const MAP = {
   '退出会停服务并关闭串口，之后网页无法访问。':
     'Quitting stops the service and closes the port; this page will stop working.',
   '— 未启用': '— not enabled',
+  '该场景的查询命令': 'Query command for this scene',
   '改': 'Edit',
   '如：R, X, Z': 'e.g. R, X, Z',
   '观测：—': 'Watch: —',
@@ -144,7 +145,16 @@ function translate(root) {
     if (!text) return;
     if (!original.has(node)) original.set(node, raw);
     if (current() === 'en') {
-      const hit = MAP[text];
+      let hit = MAP[text];
+      if (!hit) {
+        // 长句常被 <b> 拆成多个文本节点：按"以某条词开头"兜底匹配
+        const keys = Object.keys(MAP).filter(function (k) { return k.length >= 8; });
+        const key = keys.find(function (k) { return text.indexOf(k) === 0; });
+        if (key) {
+          node.nodeValue = raw.replace(key, MAP[key]);
+          return;
+        }
+      }
       if (hit) node.nodeValue = raw.replace(text, hit);
     } else {
       const before = original.get(node);
