@@ -166,7 +166,7 @@ def sample_once(cfg, device, poll, timeout_s=1.0, detail=None, tries=0):
                 _fast["line_quiet_ms"] = 999999  # 自动 60ms 方案实测 0%，已回退
                 _ml = _parse.get("max_lines")
                 # 默认不限行数（0），靠 quiet + 总预算收尾；要硬截断再显式配
-                _fast["max_lines"] = 8 if _ml is None else max(0, int(_ml))
+                _fast["max_lines"] = 0 if _ml is None else max(0, int(_ml))
             _fast["match_timeout_ms"] = int(_parse.get("match_timeout_ms") or 150)
             _t_try = time.time()
             from . import gate as _gate
