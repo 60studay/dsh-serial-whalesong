@@ -248,6 +248,10 @@ body.has-bg-img::before { display: none; }
   border-left: 3px solid var(--accent); font-size: 12px;
 }
 .ai-chat-row.answered { opacity: .55; }
+/* 人发给 AI 的消息：右对齐、灰一点，和 AI 的话区分（2026-12-05） */
+.ai-chat-row.mine { justify-content: flex-end; text-align: right; opacity: .8; }
+.ai-chat-row.mine .ai-chat-time { order: 2; margin-left: 6px; margin-right: 0; }
+.ai-chat-row.mine .ai-chat-text { color: var(--muted); }
 .ai-chat-time { font-variant-numeric: tabular-nums; color: var(--muted);
   font-size: 11px; margin: 0 2px 0 0; flex: 0 0 auto; }
 .ai-chat-text { flex: 1 1 100%; color: var(--fg); }

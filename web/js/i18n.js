@@ -82,6 +82,8 @@ const MAP = {
   '恢复默认': 'Restore default',
   '关闭': 'Close',
   '应用': 'Apply',
+  '你': 'You',
+  '（较早）': ' (earlier)',
   '取消': 'Cancel',
   '保存': 'Save',
   '清空读取预算': 'Clear budget',

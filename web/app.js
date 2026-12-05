@@ -653,8 +653,8 @@ var startedOnce = false;
 initComposer({ $, post, pushEvent, errLine });
   initSceneGate({ $, api, post, pushEvent, errLine });
   initSceneSwitch({ $, api, post, pushEvent, errLine });
-  notesRead = initI18n();
-initNotesRead({ $: $, post: post, pushEvent: pushEvent, errLine: errLine });
+  notesRead = initNotesRead({ $: $, post: post, pushEvent: pushEvent, errLine: errLine });
+  initI18n();
   try { initAiChat({ $: $, api: api, post: post, pushEvent: pushEvent, errLine: errLine }); }
   catch (exc) { console.error('initAiChat', exc); }
   portChips = initPortChips({ $, pushEvent });
@@ -671,7 +671,7 @@ initNotesRead({ $: $, post: post, pushEvent: pushEvent, errLine: errLine });
   initControlToggle({ $, post, pushEvent, errLine,
     tick: function () { tick(); } });
   consoleView.setupFontZoom();
-  notesRead.bind();
+  notes.bind();
   (function bindWait() {
     var button = $('btnWaitPort');
   })();

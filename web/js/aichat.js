@@ -51,8 +51,9 @@ export function initAiChat(deps) {
   }
 
   function bubble(note) {
+    const mine = note.actor === 'human';
     const row = document.createElement('div');
-    row.className = 'ai-chat-row';
+    row.className = 'ai-chat-row' + (mine ? ' mine' : '');
     const old = isOld(note);
     if (old) row.classList.add('old');
 
@@ -70,10 +71,10 @@ export function initAiChat(deps) {
     text.className = 'ai-chat-text';
     // 旧消息不再打 ⚠（它不是"现在等你回答"），只留文字
     text.textContent = (note.need === 'action' && !old ? '⚠ ' : '') +
-      (note.text || '') + (old ? '（较早）' : '');
+      (mine ? tr('你') + '：' : '') + (note.text || '') + (old ? tr('（较早）') : '');
     row.appendChild(text);
 
-    (note.options || []).forEach(function (option) {
+    (mine ? [] : (note.options || [])).forEach(function (option) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'ai-chat-option';
@@ -95,7 +96,7 @@ export function initAiChat(deps) {
       row.appendChild(btn);
     });
 
-    rows.push({ el: row, hasOptions: Boolean((note.options || []).length) && !old });
+    rows.push({ el: row, hasOptions: !mine && Boolean((note.options || []).length) && !old });
     box.appendChild(row);
     // 2026-11-15（用户）：追加后停在最底部
     box.scrollTop = box.scrollHeight;
@@ -137,7 +138,9 @@ export function initAiChat(deps) {
       if (!data || !data.ok) return;
       (data.notes || []).forEach(function (note) {
         lastSeq = Math.max(lastSeq, note.seq || 0);
-        if (note.actor !== 'ai' || note.target !== 'human') return;
+        const _fromAI = note.actor === 'ai' && note.target === 'human';
+        const _fromMe = note.actor === 'human' && note.target === 'ai';
+        if (!_fromAI && !_fromMe) return;
         bubble(note);
       });
     }).catch(function () { /* 轮询失败不吵人 */ });
