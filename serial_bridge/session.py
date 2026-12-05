@@ -158,7 +158,7 @@ class Session(object):
         except Exception as exc:  swallow("session.py:150", exc)
 
     # ── 收发 ────────────────────────────────────────────────────────────
-    def send(self, text, wait=True, ack_pattern=None):
+    def send(self, text, wait=True, ack_pattern=None, first_ms=0, gap_ms=0):
         command = str(text or "")
         with self.lock:
             self.last_use = time.time()
@@ -190,11 +190,13 @@ class Session(object):
             if not wait:
                 return {"ok": True, "submitted": True, "seq": n}
             raw = b""
-            deadline = time.time() + 1.2
+            _first = (float(first_ms) if first_ms else 1200.0) / 1000.0
+            _gap = (float(gap_ms) if gap_ms else 600.0) / 1000.0
+            deadline = time.time() + _first
             # ⚠️ 总预算必须有：示例设备这类**主动上报**的设备 10Hz 刷 `$P/$M/$S`，
             # "等线路安静"永远等不到 —— 静默窗口每来一字节就续命，这条 send 就永不返回
             # （实测：CLI 卡 8 秒后被 watchdog 杀掉，连接被重置）。
-            total = deadline + 0.6
+            total = deadline + _gap
             while time.time() < deadline and not raw:
                 if self._releasing.is_set():
                     break
@@ -439,7 +441,8 @@ class Session(object):
                         pass
                     try:
                         result = session.send(body.get("text") or "", body.get("wait", True),
-                                          body.get("ack_pattern"))
+                                          body.get("ack_pattern"),
+                                          body.get("first_ms") or 0, body.get("gap_ms") or 0)
                         try:  # B66-b A-2：send-tx 打点（session 路径）
                             from . import send_tx as _send_tx
                             _send_tx.write(session.paths, via="session",

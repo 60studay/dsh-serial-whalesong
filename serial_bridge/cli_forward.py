@@ -323,10 +323,11 @@ def send_with_budget(cfg, device, command, budget_s=None, retry_once=False,
             if _url:
                 _t0 = time.time()
                 _t_h = _ptf.time()
-                _got = _session_http(_url, "/send",
-                                 {"text": command, "wait": True,
-                                  "ack_pattern": (cfg or {}).get("ack_pattern")},
-                                 timeout=15)
+                _budget = {"text": command, "wait": True,
+                           "ack_pattern": (cfg or {}).get("ack_pattern"),
+                           "first_ms": int((cfg or {}).get("wait_first_byte_ms") or 0),
+                           "gap_ms": int((cfg or {}).get("timeout_read_ms") or 0)}
+                _got = _session_http(_url, "/send", _budget, timeout=15)
                 _prof_f("session_http=%.0fms" % ((_ptf.time() - _t_h) * 1000.0))
                 if _got.get("ok"):
                     _got = adapt_session_result(_got, command, _t0)
