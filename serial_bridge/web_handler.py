@@ -194,6 +194,20 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 return self._json({"ok": True, "from_log": True,
                                    "path": scene_log_path(self.ctx["paths"], self.ctx["scene_name"]),
                                    "frames": frames})
+            if path == "/tap":
+                # T3：旁观缓冲（polls 写的原始行）。只读文件，不打开串口、不发命令
+                try:
+                    since = int(query.get("since", ["0"])[0])
+                except Exception:
+                    since = 0
+                try:
+                    limit = int(query.get("limit", ["200"])[0])
+                except Exception:
+                    limit = 200
+                from . import tapbuf
+                return self._json(tapbuf.read(
+                    self.ctx["runtime_root"](), self.ctx["scene_name"],
+                    since_seq=since, limit=limit))
             if path == "/alerts":
                 limit = int((query.get("limit") or ["20"])[0])
                 return self._json({"ok": True, "alerts": self.ctx["alerts"](limit)})

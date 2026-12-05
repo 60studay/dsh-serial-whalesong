@@ -73,7 +73,6 @@ def polls_of(cfg):
                 rule = {"regex": compiled, "fields": list(parse.get("fields") or [])}
         out.append({"command": command, "every_ms": every, "parse": rule})
     return out
-
 def parse_line(line, rule):
     """一行 -> {字段名: 值}；不匹配返回 None。字段名全来自配置。"""
     if not rule:
@@ -97,7 +96,6 @@ def parse_line(line, rule):
         except (IndexError, re.error):
             break
     return out or None
-
 def sample_once(cfg, device, poll, timeout_s=1.0, detail=None, tries=0):
     """发一条补采命令、读回包、按配置解析。返回 [{line, fields}]。
 
@@ -121,7 +119,6 @@ def sample_once(cfg, device, poll, timeout_s=1.0, detail=None, tries=0):
     _t_start = time.time()
     _prof_rows = []
     _prof_on = bool(os.environ.get("SERIAL_BRIDGE_POLL_PROFILE"))
-
     def _prof_flush():
         if not _prof_on:
             return
@@ -195,6 +192,11 @@ def sample_once(cfg, device, poll, timeout_s=1.0, detail=None, tries=0):
             info["reply"] = str(exc)[:120]
             continue
         text = result.get("rx_text") or result.get("response") or ""
+        try:   # T3：原始行进旁观缓冲（只写盘，不碰串口）
+            from . import tapbuf
+            tapbuf.append(str((cfg or {}).get("_runtime_root") or ""), str((cfg or {}).get("_scene") or ""), text)
+        except Exception:   # noqa: BLE001 - 旁观缓冲绝不能影响补采
+            pass
         last_text = last_text or str(text).strip()[:120]
         rows = []
         _t_parse = time.time()
@@ -216,12 +218,10 @@ def sample_once(cfg, device, poll, timeout_s=1.0, detail=None, tries=0):
     return []
 
 _cadence = None
-
 def _wake_path(paths):
     import os as _os
     return _os.path.join(str((paths or {}).get("runtime_root") or "."),
                          "state", "poll-wake.json")
-
 def wake(paths, scene=""):
     """事件优先：手动/AI 发送前调一次，让补采立刻切 active。"""
     import json as _json
@@ -336,7 +336,7 @@ def start(paths, cfg, device, scene=""):
                 except Exception:
                     _hb = None
                 try:
-                    rows = sample_once(dict(cfg, _runtime_root=str(paths.get("runtime_root") or "")), device, poll, detail=info)
+                    rows = sample_once(dict(cfg, _runtime_root=str(paths.get("runtime_root") or ""), _scene=scene), device, poll, detail=info)
                 finally:
                     if _hb is not None:
                         try:

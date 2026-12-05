@@ -21,8 +21,7 @@ register({
       enum: ['open', 'status', 'close', 'reap'],
       description:
         'open = start (or reuse) the web UI; status = is it running; ' +
-        'close = stop it and free the port; reap = delete state files of dead instances ' +
-        '(no scene needed, reports how many were cleaned).',
+        'close = stop and free the port; reap = delete dead instance state files (no scene).',
     },
     scene: { ...sceneParam, description: 'Scene name. Omit when there is only one scene.' },
     port: { type: 'number', description: 'Preferred HTTP port. Omit to auto-pick from 8898 upward.' },
@@ -34,10 +33,8 @@ register({
     openBrowser: {
       type: 'boolean',
       description:
-        'Pass true ONLY when the human explicitly asked to open the web page ("帮我开网页"). ' +
-        'true always pops a window, even if the page is already running. ' +
-        'Omit or pass false to just return the URL; the plugin setting "自动打开网页" ' +
-        '(DSH left sidebar → Plugins → 鲸歌串口) governs the automatic case, not this parameter.',
+        'Pass true ONLY when the human explicitly asked to open the page ("帮我开网页"). ' +
+        'Omit/false = just return the URL (the plugin setting governs the automatic case).',
     },
   },
   output: {

@@ -17,12 +17,12 @@ export function register(ctx) {
     description:
       'Create a scene (name/baud/port/commands). Same-name refused; overwrite to replace.',
     parameters: {
-      name: { type: 'string', required: true, description: 'Scene name, e.g. "示例设备".' },
-      baud: { type: 'integer', required: true, description: 'Baud rate, e.g. 115200.' },
-      com: { type: 'string', description: 'Pin an exact port, e.g. "COM7" (optional).' },
-      match_location: { type: 'string', description: 'Pin a USB location, e.g. "1-4" (optional, better than com).' },
-      match: { type: 'string', description: 'Match by description substring, e.g. "CH340" (optional).' },
-      protocol: { type: 'string', description: 'What this device is and which commands it takes (written to protocol.md).' },
+      name: { type: 'string', required: true, description: 'Scene name.' },
+      baud: { type: 'integer', required: true, description: 'Baud rate.' },
+      com: { type: 'string', description: 'Exact port (optional).' },
+      match_location: { type: 'string', description: 'USB location (optional).' },
+      match: { type: 'string', description: 'Description keyword (optional).' },
+      protocol: { type: 'string', description: 'Device + commands (written to protocol.md).' },
       prompt: {
         type: 'string',
         description: 'Scene prompt, 5 sections separated by "## 这是什么 / ## 关键字段 / ## 常见坑 / ## 怎么问 / ## 不要做什么". ' +
@@ -30,7 +30,7 @@ export function register(ctx) {
       },
       extra_polls: {
         type: 'array',
-        description: 'Extra polling: [{command, every_ms, parse:{type,pattern,fields}}]; every_ms 100..5000 (default 300).',
+        description: 'Extra polls: [{command, every_ms, parse}].',
         items: { type: 'object', additionalProperties: true },
       },
       source: {
