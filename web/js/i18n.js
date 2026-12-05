@@ -145,7 +145,7 @@ const MAP_NORM = Object.create(null);
 Object.keys(MAP).forEach(function (key) { MAP_NORM[norm(key)] = MAP[key]; });
 
 const KEY = 'whale.lang';
-const BRAND = { zh: '鲸歌', en: BRAND_EN };
+const BRAND = { zh: BRAND_EN, en: BRAND_EN };   // 品牌名中英一致：WhaleSong
 const original = new WeakMap();
 const CONTAINERS = ['header', 'aside', '#tabs', '#timeline', '.tl-head', '.composer', '#guardBox', '#console',
                     '#themeModal', '#otherModal', '.hint-rows'];
@@ -198,8 +198,12 @@ function translate(root) {
 function applyBrand() {
   const node = document.getElementById('brandName');
   if (node) node.textContent = BRAND[current()];
+  const tip = current() === 'zh' ? '鲸歌（WhaleSong）' : 'WhaleSong';
+  if (node) node.setAttribute('title', tip);
+  const titleNode = document.getElementById('brandName');
+  if (titleNode && titleNode.parentElement) titleNode.parentElement.setAttribute('title', tip);
   const mark = document.querySelector('.brand-mark');
-  if (mark) mark.setAttribute('aria-label', BRAND[current()]);
+  if (mark) mark.setAttribute('aria-label', current() === 'zh' ? '鲸歌（WhaleSong）' : 'WhaleSong');
   document.title = BRAND[current()];
 }
 
