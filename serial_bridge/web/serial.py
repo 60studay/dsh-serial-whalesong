@@ -394,6 +394,10 @@ class SerialMixin(object):
                         _head = str(command).split(" ")[0]
                         _expect = str(_acks.get(_head) or _acks.get(command) or "")
                     cfg = dict(cfg)
+                    # 手动命令的打点要落盘：send-tx 依赖 cfg 里的 _runtime_root
+                    cfg["_runtime_root"] = str(self.paths.get("runtime_root") or "")
+                    cfg["_actor"] = "human" if actor == "human" else "ai"
+                    cfg["_via"] = "page"
                     # 收口 1：没有 command_acks 时用通用兜底（只做早停，不改〔响应〕）
                     cfg["ack_pattern"] = _expect or r"^(OK|ERR|\+)"
                     cfg["_prefer_ack"] = True

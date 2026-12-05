@@ -577,7 +577,6 @@ def _pending_path(cfg):
         return ""
     return _os.path.join(root, "state", "send-pending.json")
 
-
 def _mark_pending(cfg):
     """B：写串口前留个标记，补采看到就跳过这一拍（保守版，不改调度）。"""
     path = _pending_path(cfg)
@@ -594,7 +593,6 @@ def _mark_pending(cfg):
     except Exception:
         return ""
 
-
 def _clear_pending(path):
     if not path:
         return
@@ -604,7 +602,6 @@ def _clear_pending(path):
     except OSError:
         pass
 
-
 def transact(cfg, device, payload, baud=None, raw_bytes=None):
     """发一条命令并读回显（实现见 _transact_impl，这里只加跨进程锁）。
 
@@ -612,7 +609,6 @@ def transact(cfg, device, payload, baud=None, raw_bytes=None):
     """
     from .registry import for_cfg
     _t_tx = time.time()
-    # B 修正：补采自己的 transact 不能写 pending，否则下一拍会被自己挡掉（33% 成功率）
     _pending = "" if str(cfg.get("_reason") or "") == "polls" else _mark_pending(cfg)
     _t_acq = time.time()
     with for_cfg(cfg).acquire(device, scene=cfg.get("_scene") or "",
@@ -625,9 +621,20 @@ def transact(cfg, device, payload, baud=None, raw_bytes=None):
         from . import send_tx as _send_tx
         _prof = dict(cfg.get("_prof") or {})
         _prof.setdefault("opened_kind", cfg.get("_opened_kind") or "")
+        _reason = str(cfg.get("_reason") or "")
+        _via = str(cfg.get("_via") or "")
+        _actor = str(cfg.get("_actor") or ("human" if _reason == "manual" else "ai"))
+        if _reason == "polls":
+            _source = "poll"
+        elif _reason == "manual" or _via == "page":
+            _source = "page"
+            _actor = "human" if _reason == "manual" else _actor
+        else:
+            _source = _via or "cli"
         _send_tx.write({"runtime_root": cfg.get("_runtime_root") or ""},
-                       via=("poll" if cfg.get("_reason") == "polls"
-                            else (cfg.get("_via") or "direct")),
+                       via=("poll" if _reason == "polls" else (_via or "direct")),
+                       actor=_actor, source=_source,
+                       command=str(payload or "")[:40],
                        wait_owner_ms=_wait_owner_ms,
                        acquire_ms=_wait_owner_ms,
                        open_ms=_prof.get("open_ms"),

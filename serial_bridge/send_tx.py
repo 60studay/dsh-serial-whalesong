@@ -27,6 +27,10 @@ def write(paths, via="", total_ms=None, **segments):
                 row[key] = round(float(segments[key]), 1)
         if total_ms is not None:
             row["total_ms"] = round(float(total_ms), 1)
+        for key in ("actor", "source", "command"):
+            value = segments.get(key)
+            if value is not None and value != "":
+                row[key] = str(value)[:40]
         with open(path, "a", encoding="utf-8") as handle:
             handle.write(json.dumps(row, ensure_ascii=False) + "\n")
     except Exception:
