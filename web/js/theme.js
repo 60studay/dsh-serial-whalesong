@@ -1,3 +1,4 @@
+import { applyLang } from './i18n.js';
 /**
  * 外观（2.2）：背景图 / 背景不透明度 / 主色 —— 1.19 之后 app.js 又逼近 800 行硬上限，
  * 这块整体搬出来，逻辑一行没改。
@@ -229,6 +230,7 @@ export function initTheme() {
   if (!btnOpen) return;                 // 页面上没有这批控件就别折腾
 
   btnOpen.addEventListener('click', function () {
+    applyLang();
     $('themeModal').classList.add('show');
   });
   $('btnThemeClose').addEventListener('click', function () {

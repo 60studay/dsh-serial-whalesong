@@ -1,3 +1,4 @@
+import { trRuntime } from './i18n.js';
 /* 鲸歌前端 · 基础设施（R2b 从 app.js 搬出来，纯搬移）。
  * 这一层不认识业务：不知道串口、不知道规则，只提供取元素、发请求、报错、写轨道。
  */
@@ -37,7 +38,7 @@ export function pushEvent(kind, text) {
   t.className = 't';
   t.textContent = nowText();
   row.appendChild(t);
-  row.appendChild(document.createTextNode(text));
+  row.appendChild(document.createTextNode(trRuntime(text)));
   box.appendChild(row);
   while (box.childNodes.length > 200) box.removeChild(box.firstChild);
   box.scrollTop = box.scrollHeight;

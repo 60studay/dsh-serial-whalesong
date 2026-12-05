@@ -60,6 +60,28 @@ const MAP = {
   '改': 'Edit',
   '如：R, X, Z': 'e.g. R, X, Z',
   '观测：—': 'Watch: —',
+  '外观': 'Appearance',
+  '只改这一台的样子；「恢复默认」一键回原样。': 'Affects this machine only; Restore default resets everything.',
+  '背景图（整页）': 'Background image (full page)',
+  'https://…（留空 = 不铺）': 'https://… (empty = none)',
+  '选图…': 'Choose…',
+  '裁剪…': 'Crop…',
+  '背景图浓度 （0 = 看不见图，100 = 图最清楚）': 'Image opacity (0 = hidden, 100 = clearest)',
+  '文字颜色': 'Text color',
+  '用默认': 'Use default',
+  '面板不透明度 （0 = 全透明，100 = 实心）': 'Panel opacity (0 = transparent, 100 = solid)',
+  '状态轨道：颜色 / 不透明度': 'Status strip: color / opacity',
+  '跟随': 'Follow',
+  '串口收发窗口：颜色 / 不透明度': 'Console: color / opacity',
+  '输入指令窗口：颜色 / 不透明度': 'Composer: color / opacity',
+  '三个窗口不碰就跟随上面的统一设置；单独调过之后想回到跟随，点那个「跟随」。':
+    'Leave these alone to follow the global setting; per-window values can be reset with Follow.',
+  '侧栏背景图': 'Sidebar background',
+  '侧栏底色 / 不透明度': 'Sidebar color / opacity',
+  '主色': 'Accent color',
+  '恢复默认': 'Restore default',
+  '关闭': 'Close',
+  '应用': 'Apply',
   '取消': 'Cancel',
   '保存': 'Save',
   '清空读取预算': 'Clear budget',
@@ -114,6 +136,10 @@ const MAP = {
     'Human control: the AI cannot send; you can use the port directly.',
 };
 
+const norm = function (value) { return String(value || '').replace(/\s+/g, ''); };
+const MAP_NORM = Object.create(null);
+Object.keys(MAP).forEach(function (key) { MAP_NORM[norm(key)] = MAP[key]; });
+
 const KEY = 'whale.lang';
 const BRAND = { zh: '鲸歌', en: BRAND_EN };
 const original = new WeakMap();
@@ -145,11 +171,13 @@ function translate(root) {
     if (!text) return;
     if (!original.has(node)) original.set(node, raw);
     if (current() === 'en') {
-      let hit = MAP[text];
+      let hit = MAP[text] || MAP_NORM[norm(text)];
       if (!hit) {
         // 长句常被 <b> 拆成多个文本节点：按"以某条词开头"兜底匹配
         const keys = Object.keys(MAP).filter(function (k) { return k.length >= 8; });
-        const key = keys.find(function (k) { return text.indexOf(k) === 0; });
+        const key = keys.find(function (k) {
+          return text.indexOf(k) === 0 || norm(text).indexOf(norm(k)) === 0;
+        });
         if (key) {
           node.nodeValue = raw.replace(key, MAP[key]);
           return;
@@ -223,6 +251,18 @@ export function setLang(lang) {
 export function initI18n() {
   applyLang();
   return current();
+}
+
+export function trRuntime(text) {
+  if (current() !== 'en') return text;
+  const source = String(text || '');
+  const exact = MAP[source.trim()];
+  if (exact) return exact;
+  let out = source;
+  Object.keys(MAP).sort(function (a, b) { return b.length - a.length; }).forEach(function (key) {
+    if (out.indexOf(key) >= 0) out = out.split(key).join(MAP[key]);
+  });
+  return out;
 }
 
 export function tr(text) {
