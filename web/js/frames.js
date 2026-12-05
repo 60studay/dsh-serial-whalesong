@@ -90,8 +90,10 @@ export function createFrameView(opts) {  var appendTx = opts.appendTx;
   /** 清空之后重新允许载入（1.59）。 */
   /** B72：在页签右侧放"来源"下拉；切换会清屏并按新口径重载历史。 */
   function buildFilter() {
-    var tabs = document.getElementById('tabs');
-    if (!tabs || document.getElementById('frameFilter')) return;
+    // UI①：挪到状态轨道标题栏（和「载入历史」「清空」并排）
+    var host = document.querySelector('#timeline .tl-actions')
+      || document.getElementById('tabs');
+    if (!host || document.getElementById('frameFilter')) return;
     var sel = document.createElement('select');
     sel.id = 'frameFilter';
     sel.title = '收发框显示哪些来源（本页面 / 全部）';
@@ -103,7 +105,7 @@ export function createFrameView(opts) {  var appendTx = opts.appendTx;
       if (onClear) onClear();
       loadHistory(50, {});
     });
-    tabs.appendChild(sel);
+    host.appendChild(sel);
   }
 
   function reset() {
