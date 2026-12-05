@@ -88,24 +88,34 @@ export function createFrameView(opts) {  var appendTx = opts.appendTx;
   }
 
   /** 清空之后重新允许载入（1.59）。 */
-  /** B72：在页签右侧放"来源"下拉；切换会清屏并按新口径重载历史。 */
+  /** B72：来源过滤（两个按钮：显示本页面 / 显示全部）—— 放状态轨道标题栏 */
   function buildFilter() {
-    // UI①：挪到状态轨道标题栏（和「载入历史」「清空」并排）
-    var host = document.querySelector('#timeline .tl-actions')
-      || document.getElementById('tabs');
+    var host = document.querySelector('#timeline .tl-actions');
     if (!host || document.getElementById('frameFilter')) return;
-    var sel = document.createElement('select');
-    sel.id = 'frameFilter';
-    sel.title = '收发框显示哪些来源（本页面 / 全部）';
-    sel.innerHTML = '<option value="page">本页面</option><option value="all">全部</option>';
-    sel.value = filter;
-    sel.addEventListener('change', function () {
-      filter = sel.value === 'all' ? 'all' : 'page';
-      try { localStorage.setItem('whale.frameFilter', filter); } catch (e) {}
-      if (onClear) onClear();
-      loadHistory(50, {});
+    var box = document.createElement('span');
+    box.id = 'frameFilter';
+    box.className = 'frame-filter';
+    var options = [['page', '显示本页面'], ['all', '显示全部']];
+    var buttons = [];
+    options.forEach(function (pair) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ghost frame-filter-btn' + (filter === pair[0] ? ' on' : '');
+      btn.textContent = pair[1];
+      btn.title = pair[0] === 'page'
+        ? '只看这个页面自己的收发（默认）'
+        : '连 AI / CLI / 补采的收发一起看';
+      btn.addEventListener('click', function () {
+        filter = pair[0];
+        try { localStorage.setItem('whale.frameFilter', filter); } catch (e) {}
+        buttons.forEach(function (b) { b.classList.toggle('on', b === btn); });
+        if (onClear) onClear();
+        loadHistory(50, {});
+      });
+      buttons.push(btn);
+      box.appendChild(btn);
     });
-    host.appendChild(sel);
+    host.appendChild(box);
   }
 
   function reset() {
