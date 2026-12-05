@@ -14,13 +14,23 @@ def _flush_tx(ser, cfg):
     ⚠️ 别当成没用删掉：`ser.write()` 只是把字节交给驱动， 紧接着 `close()` 会把还没上线的字节一起丢掉 —— 这就是"偶尔少一条/半条"的根。
     """
     target = ser if hasattr(ser, "flush") else getattr(ser, "transport", None)
-    try:
-        if target is not None and hasattr(target, "flush"):
-            target.flush()
-        else:
-            swallow("io.py:655:no-flush", None)
-    except Exception as exc:
-        swallow("io.py:655", exc)
+    if target is not None and hasattr(target, "flush"):
+        import threading as _threading
+        done = _threading.Event()
+
+        def _do_flush():
+            try:
+                target.flush()
+            except Exception as exc:
+                swallow("io.py:655", exc)
+            finally:
+                done.set()
+
+        _threading.Thread(target=_do_flush, name="flush-tx", daemon=True).start()
+        if not done.wait(0.2):
+            swallow("io_port.py:flush-timeout", None)   # 超时就放手，别卡住整条链路
+    else:
+        swallow("io.py:655:no-flush", None)
     try:
         import time as _time
         if not cfg.get("_skip_flush_wait"):

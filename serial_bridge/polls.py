@@ -146,19 +146,15 @@ def sample_once(cfg, device, poll, timeout_s=1.0, detail=None, tries=0):
             return []
         try:
             _fast = dict(cfg)
-            _fast["_prefer_ack"] = False
-            _fast["_reason"] = "polls"
-            _fast["keep_port_s"] = max(1.0, float(cfg.get("keep_port_s") or 2.0))
-            _fast["_runtime_root"] = str((cfg or {}).get("_runtime_root") or "")
+            _fast["_prefer_ack"] = False ; _fast["_reason"] = "polls"
+            _fast["keep_port_s"] = max(1.0, float(cfg.get("keep_port_s") or 2.0)) ; _fast["_runtime_root"] = str((cfg or {}).get("_runtime_root") or "")
             _fast["_poll_prof"] = False  # B66：由 run() 统一写一行
             if _busy_marker:
                 _fast["_stop_file"] = _busy_marker
             _fast["wait_first_byte_ms"] = 150
             _fast["quiet_ms"] = min(int(_fast.get("quiet_ms") or 120), 20)
             _fast["read_timeout_ms"] = min(int(_fast.get("read_timeout_ms") or 800), 120)
-            _fast["tail_ms"] = 0
-            _fast["drain_ms"] = 0
-            _fast["_skip_flush_wait"] = True
+            _fast["tail_ms"] = 0; _fast["drain_ms"] = 0; _fast["_skip_flush_wait"] = True
             _parse = (poll.get("parse") or {})
             if _parse.get("pattern"):
                 _fast["match_regex"] = _parse["pattern"]
@@ -179,18 +175,24 @@ def sample_once(cfg, device, poll, timeout_s=1.0, detail=None, tries=0):
                         continue
                 except OSError:
                     pass
+            info["stage"] = "gate"
             with _gate.priority(1):
-                info["gate_wait_ms"] = round((time.time() - _t_gate) * 1000.0, 1)
+                info["stage"] = "transact"; info["gate_wait_ms"] = round((time.time() - _t_gate) * 1000.0, 1)
                 result = serial_io.transact(_fast, device, poll["command"])
-                info["prof"] = dict(_fast.get("_prof") or {})
-                info["prof"]["opened_kind"] = _fast.get("_opened_kind") or ""
+                info["stage"] = "done"
+                info["prof"] = dict(_fast.get("_prof") or {}); info["prof"]["opened_kind"] = _fast.get("_opened_kind") or ""
                 info["bytes_in"] = int(result.get("bytes") or 0)
             if _prof_on:
                 _prof_rows.append({"ms": round((time.time() - _t_try) * 1000.0),
                                    "bytes": int(result.get("bytes") or 0),
                                    "error": str(detail.get("error") or "") if detail else ""})
         except Exception as exc:
-            info["error"] = type(exc).__name__
+            _kind = str(getattr(exc, "kind", "") or "")
+            if _kind in ("port_busy", "deadline_exceeded", "port_missing"):
+                info["skipped"] = "lock-" + _kind      # 让口/超预算：这一拍跳过，不算失败
+            else:
+                info["error"] = type(exc).__name__; info["err_name"] = type(exc).__name__
+            info["err_detail"] = str(exc)[:80]
             info["reply"] = str(exc)[:120]
             continue
         text = result.get("rx_text") or result.get("response") or ""
@@ -209,7 +211,8 @@ def sample_once(cfg, device, poll, timeout_s=1.0, detail=None, tries=0):
             info["tries"] = _attempt + 1
             return rows
     _prof_flush()
-    info["error"] = "no-match" if last_text else "empty"
+    if not info.get("error"):
+        info["error"] = "no-match" if last_text else "empty"
     info["reply"] = last_text
     return []
 
@@ -422,6 +425,7 @@ def start(paths, cfg, device, scene=""):
                                  "loop_total_ms": round((time.time() - _tick_start) * 1000.0, 1),
                                  "tx_ms": round(_tx_ms, 1),
                                  "ok": bool(rows), "err": str(info.get("error") or ""),
+                                 "stage": str(info.get("stage") or ""),
                                  "skipped": str(info.get("skipped") or ""),
                                  "opened": (_row.get("opened_kind") == "opened"),
                                  "reused": (_row.get("opened_kind") == "reused"),
@@ -654,11 +658,9 @@ def boot(paths, scene_name, device="", cfg=None):
                     shared_with=[row.get("scene") for row in others])
         return {"active": False, "shared": others}
     result = start(paths, cfg, resolved, scene=scene_name)
-    # M2：连接后一次性命令（固件 v0.9：$P/$M 默认关，要发 F1 才开）
     for command in (cfg.get("on_connect") or []):
         try:
             from . import io as serial_io
-            # 按 transact 的真实签名：(cfg, device, payload, baud=None, raw_bytes=None)
             serial_io.transact(dict(cfg, wait_first_byte_ms=1000), resolved, str(command))
             _log(paths, "on_connect 已发：%s" % command)
         except Exception as exc:
@@ -669,7 +671,6 @@ def boot(paths, scene_name, device="", cfg=None):
                 last_ok_at=read_state(paths).get("last_ok_at"),
                 last_err=read_state(paths).get("last_err"))
     return result
-
 
 def try_once(paths, cfg, device, now=None):
     """L3：真的发一条补采（30 秒防抖；没有 extra_polls 返回 None）。"""
