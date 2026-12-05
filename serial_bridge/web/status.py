@@ -260,6 +260,7 @@ class StatusMixin(object):
         autosend_alive = self._autosend_thread is not None and self._autosend_thread.is_alive()
         data = {
             "ok": True,
+            "pid": os.getpid(),
             "scene": self.scene.name,
             "mode": self.mode,
             "control": current.get("state"),

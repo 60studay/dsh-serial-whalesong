@@ -200,11 +200,13 @@ window.__ModuleLoader__.load({
         };
 
         const status = (data && data.status) || null;
-        const state = (status && status.state) || {};
         const polls = (data && data.polls) || null;
         const page = (data && data.page) || null;
-        const stateText = state.state === 'ai' ? 'AI 托管'
-          : (state.state === 'human' ? '人工' : (state.state ? state.state : '—'));
+        const control = String((status && status.control) || '');
+        const stateText = control === 'ai' ? 'AI 托管'
+          : (control === 'human' ? '人工' : (control || '—'));
+        const modeText = status && status.mode === 'watch' ? '监视（占口）'
+          : (status && status.mode === 'light' ? '轻模式' : '—');
         const scenes = (data && data.scenes) || [];
 
         return h('div', { 'data-ws-page': '' },
@@ -228,6 +230,8 @@ window.__ModuleLoader__.load({
                 : '—'),
             h('span', { 'data-ws-label': '' }, '控制权'),
             h('span', { 'data-ws-value': '' }, stateText),
+            h('span', { 'data-ws-label': '' }, '模式'),
+            h('span', { 'data-ws-value': '' }, modeText),
           ),
           h('div', { 'data-ws-row': '' },
             h('span', { 'data-ws-label': '' }, '补采'),
