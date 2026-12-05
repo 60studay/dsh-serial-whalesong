@@ -1,6 +1,6 @@
 # 更新日志
 
-## 2.7.0 — 2026-11-28（未发版：真机项 V1~V4 收完再打 tag）
+## 2.7.0 — 2026-11-28
 
 > 本版主线：**"用前核对 / 身份优先 / 场景可切"** 三件事，加上一轮工程体检（R 系列）。
 > 工具面：默认 core **10 个**（含 serial_help 索引），`toolProfile:"full"` 时 **29 个**
@@ -44,6 +44,37 @@
 ### 已知未验（等硬件）
 - V1 值守复验、V2 两块 JDY-41 互测、V3 车底盘端到端回归、V4 hex 二进制帧真机
 - 这些收完再改版本号 / 打 tag
+
+
+
+### 场景设置共享 API（B65）
+- 新增 `scene_set.apply()`：白名单键 + 类型/范围校验 + `rev` 乐观锁（冲突立刻返回、不等待）+ 临时文件原子替换 + events 审计（`7a36964`）
+- CLI `scene-set --scene X --set k=v [--rev N]`、工具 `serial_scene_set`（`27ab30e`）
+- 页面写规则/自动命令白名单改走同一后端（who=human 进 events）（`78f38c8`）
+- 无变化的写入返回 `{ok:true,noop:true}`，不 bump rev、不记 events（`1a2b2c4`）
+
+### 补采节拍与可靠性（B66）
+- 节拍状态机 `active/mid/idle`：变化即续命、单次 active 上限 30s、10s 窗口变化不足降级（`7337538`、`aead376`、`5a85570`）
+- `changed_fields` 只比数值字段（丢行不再算动作）+ 连续 2 拍去抖（`9482ae3`）
+- `max_lines` 可配（默认 0 不限，靠 match_regex + 读预算收尾）（`fb6ccb0`）
+- 补采撞锁/端口忙记 `skipped=lock-*` 不算失败；poll-tx 加 stage/err_name/err_detail/opened_kind（`af85be2`、`37ff1c0`）
+- `_flush_tx` 加 0.2s 超时：修 heartbeat 卡在 flush 里握锁导致补采 5 秒报错（`af85be2`）
+
+### 收发框来源过滤（B72）
+- 状态轨道标题栏一个切换按钮：显示本页面 / 显示全部（含 AI/CLI/补采），选择记 localStorage（`8d31977`）
+
+### 监视模式与补采互斥（B74）
+- 切监视前先停补采并关闭保活句柄，再起 watch loop（`18ca188`、`dde3ad1`）
+- watch 起不来写 alert 并返回 `watch_error`（`2270251`）
+- 切回轻模式自动重建补采，并用真实 device（`a8f430d`）
+- 占用文案区分"本插件补采/页面"与外部程序（`c5210ee`）
+
+### 命令审计与分段打点
+- send-tx 每行带 `actor/source/command/attempt` 与 `wait_owner/open/write/read/total`（`22453df`、`eec2874`）
+- 手动发送读预算：1500+800 -> 500+800 -> 500+300 -> 300+300（`11d048c`、`14984d9`、`8b9cddf`）；丢包最坏约 822ms
+
+### 页面交互
+- AI 通道标签改名「AI 协作」并补说明；状态轨道按钮紧凑化、长信息可换行（`c801b88`、`59d05bb`）
 
 
 ## 未发布 — 2026-11-27（**紧急修复**：入参写成 `input.schema`，整个插件加载失败）
