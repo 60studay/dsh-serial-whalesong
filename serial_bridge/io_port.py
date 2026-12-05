@@ -74,6 +74,7 @@ def _open_with_retry(cfg, device, baud=None, attempts=3, gap_s=0.25,
                 pass
             return _ser
         except BridgeError as exc:
+            cfg["_opened_kind"] = "failed"   # 显式三态：reused / opened / failed
             if exc.kind != "port_busy":
                 raise
             last = exc

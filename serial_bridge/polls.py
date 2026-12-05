@@ -141,8 +141,7 @@ def sample_once(cfg, device, poll, timeout_s=1.0, detail=None, tries=0):
 
     for _attempt in range(max(1, int(tries))):
         if _busy_marker and os.path.isfile(_busy_marker):
-            info["error"] = "yielded"
-            info["reply"] = "让给手动命令"
+            info["error"] = "yielded"; info["reply"] = "让给手动命令"
             return []
         try:
             _fast = dict(cfg)
@@ -429,6 +428,7 @@ def start(paths, cfg, device, scene=""):
                                  "skipped": str(info.get("skipped") or ""),
                                  "opened": (_row.get("opened_kind") == "opened"),
                                  "reused": (_row.get("opened_kind") == "reused"),
+                                 "opened_kind": str(_row.get("opened_kind") or ("failed" if not rows else "unknown")),
                                  "wrote": bool(_row.get("write_ms") is not None),
                                  "bytes_in": info.get("bytes_in", 0),
                                  "flushed": bool(_row.get("drain_ms") is not None),
