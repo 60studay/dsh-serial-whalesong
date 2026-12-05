@@ -111,6 +111,7 @@ window.__ModuleLoader__.load({
             busy ? h('span', { 'data-ws-saving': '' }, '保存中…') : null,
             saved && !busy ? h('span', { 'data-ws-saved': '' }, '已保存') : null,
           ),
+          lastMsg ? h('div', { 'data-ws-value': '' }, '上次操作：' + lastMsg) : null,
           error ? h('div', { 'data-ws-error': '' }, error) : null,
         );
       }
@@ -124,6 +125,7 @@ window.__ModuleLoader__.load({
         const [data, setData] = React.useState(null);
         const [busy, setBusy] = React.useState('');
         const [error, setError] = React.useState('');
+        const [lastMsg, setLastMsg] = React.useState('');
 
         const refresh = async (name) => {
           try {
@@ -154,6 +156,11 @@ window.__ModuleLoader__.load({
 
         const act = async (what) => {
           if (!scene) { setError('先选一个场景'); return; }
+          // 同步开一个标签页：await 之后 window.open 会被浏览器拦掉
+          let win = null;
+          if (what === 'open') {
+            try { win = window.open('about:blank', '_blank'); } catch { win = null; }
+          }
           setBusy(what);
           setError('');
           try {
@@ -161,11 +168,22 @@ window.__ModuleLoader__.load({
             if (!json || !json.ok) {
               setError((json && json.error) || (what === 'open' ? '起页面失败' : '停页面失败'));
             } else {
+              const info = (json && json.data) || {};
+              setLastMsg(String(info.note || info.url || (what === 'open' ? '已打开' : '已停止')));
+              if (win) {
+                try {
+                  if (info.url) win.location.href = info.url;
+                  else win.close();
+                } catch { /* 被拦/已关 */ }
+              }
               await refresh(scene);
             }
           } catch (err) {
             setError(String(err?.message || err));
           } finally {
+            if (win && win.closed === false && !win.location?.href?.startsWith?.('http')) {
+              try { win.close(); } catch { /* 已关 */ }
+            }
             setBusy('');
           }
         };

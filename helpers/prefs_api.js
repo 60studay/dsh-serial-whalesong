@@ -144,7 +144,12 @@ export function registerPrefsApi(ctx, { runCli, runtimeRoot = '' }) {
           const scene = String(body.scene || '');
           if (!scene) return send(res, 400, { ok: false, error: '要指定场景' });
           const action = url.pathname.endsWith('/open') ? 'open' : 'close';
-          const data = await runCli(['webctl', '--action', action, '--scene', scene]);
+          const argv = ['webctl', '--action', action, '--scene', scene];
+          if (action === 'open') {
+            // 打开页面 = 起服务 + 顺手开浏览器；页面在跑但窗口关了也再弹一次
+            argv.push('--open-browser', '--reopen-if-idle', '--by', 'human');
+          }
+          const data = await runCli(argv);
           return send(res, 200, { ok: true, data });
         }
 
