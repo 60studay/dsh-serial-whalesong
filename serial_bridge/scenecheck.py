@@ -105,6 +105,16 @@ def check(paths, scene):
                        "fix": "把状态帧写进 profile.frames（tag=$S）",
                        "fix_file": "protocols/%s/profile.json" % name})
 
+    # 多行回复的场景建议显式配 max_lines（不配默认 8；0 = 不限）
+    for poll in (cfg.get("extra_polls") or []):
+        parse = poll.get("parse") or {}
+        if parse.get("pattern") and "max_lines" not in parse:
+            issues.append({"id": "max-lines-default", "problem": "补采没配 max_lines",
+                           "impact": "默认按 8 行封顶；若设备回行更多，靠 match_regex+quiet 收尾",
+                           "fix": "多行回复建议写 parse.max_lines（如 4）；想不按行数截断就配 0",
+                           "fix_file": "protocols/%s/config.json" % name})
+            break
+
     if not cfg.get("ack_pattern"):
         # D13：按 protocol.md 里实际出现的确认词给建议（如 OK / ERR / +START 的 "+"）
         words = [("\\+" if word == "+" else word)

@@ -93,8 +93,13 @@ def _index_answer(paths, channel, from_ms, to_ms, question):
                 return {"answered": True, "level": "L1",
                         "reason": "事实类：按通道汇总增量（%d 路）" % len(channels),
                         "text": summary[:780]}
-            table = series_mod.series(paths, tag="E", field="total",
-                                      from_ms=int(from_ms or 0), to_ms=int(to_ms or 0))
+            table = {}
+            for _tag, _field in (("E", "total"), ("E", "raw"), ("", "total"),
+                                 ("", "raw"), ("", "")):
+                table = series_mod.series(paths, tag=_tag, field=_field,
+                                          from_ms=int(from_ms or 0), to_ms=int(to_ms or 0))
+                if table and sum(len(v) for v in table.values()) >= 2:
+                    break
             if table:
                 rows = []
                 for channel in sorted(table):
