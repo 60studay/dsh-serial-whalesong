@@ -24,6 +24,14 @@ const TEMPLATE = `
         <input type="number" id="retHistoryDays" min="1" max="3650" step="1" style="width:90px">
         <input type="number" id="retHistoryMb" min="1" max="10000" step="1" style="width:90px">
       </div></div>
+    <div class="field"><span>语言 / Language</span>
+      <div class="row">
+        <select id="uiLang" style="flex:0 0 160px">
+          <option value="zh">中文</option>
+          <option value="en">English (preview)</option>
+        </select>
+        <span class="hint" style="flex:1">英文目前只翻译了主要标签，属于样张</span>
+      </div></div>
     <div class="hint" id="retUsage">占用读取中…</div>
     <div class="hint" id="budgetLine">读取预算读取中…</div>
     <div class="field" style="margin-top:10px"><span>常驻监听（一直听串口，默认关）</span>
@@ -52,6 +60,8 @@ const FIELDS = {
   retHistoryDays: 'retention_history_days',
   retHistoryMb: 'retention_history_max_mb',
 };
+
+import { setLang, getLang } from './i18n.js';
 
 export function initOtherSettings(deps) {
   const { $, api, post, pushEvent } = deps;
@@ -114,6 +124,11 @@ export function initOtherSettings(deps) {
     button.addEventListener('click', function () { show(true); load(); });
   }
   $('btnRetClose')?.addEventListener('click', close);
+  const langSel = document.getElementById('uiLang');
+  if (langSel) {
+    langSel.value = getLang();
+    langSel.addEventListener('change', function () { setLang(langSel.value); });
+  }
   $('listenOn')?.addEventListener('change', function () {
     const on = !!$('listenOn').checked;
     post('/listen', { action: on ? 'on' : 'off' }).then((data) => {

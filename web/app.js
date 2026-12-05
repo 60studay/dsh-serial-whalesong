@@ -18,6 +18,7 @@ import { initComposer } from './js/composer.js';
 import { initCommandPalette } from './js/cmdpalette.js';
 import { initSceneGate, initSceneSwitch } from './js/scenegate.js';
 import { initNotesRead } from './js/notesread.js';
+import { initI18n } from './js/i18n.js';
 import { initPortChips } from './js/portchips.js';
 import { initPending, startWaiting } from './js/pending.js';
 import { initAiChat } from './js/aichat.js';
@@ -652,7 +653,8 @@ var startedOnce = false;
 initComposer({ $, post, pushEvent, errLine });
   initSceneGate({ $, api, post, pushEvent, errLine });
   initSceneSwitch({ $, api, post, pushEvent, errLine });
-  notesRead = initNotesRead({ $: $, post: post, pushEvent: pushEvent, errLine: errLine });
+  notesRead = initI18n();
+initNotesRead({ $: $, post: post, pushEvent: pushEvent, errLine: errLine });
   try { initAiChat({ $: $, api: api, post: post, pushEvent: pushEvent, errLine: errLine }); }
   catch (exc) { console.error('initAiChat', exc); }
   portChips = initPortChips({ $, pushEvent });

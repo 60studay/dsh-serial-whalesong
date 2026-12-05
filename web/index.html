@@ -83,18 +83,18 @@
     <!-- 两个页签：串口收发 / AI 通道。放同一栏而不是再开一列，
          是因为两者都是"滚动看历史"的形态，抢宽度不如切着看。 -->
     <div id="tabs">
-      <button class="tab active" data-pane="serial">串口收发</button>
+      <button class="tab active" data-pane="serial" data-i18n="tabSerial">串口收发</button>
       <!-- AI 通道（AI ⇄ AI 留言板）**冻结中**：用户 11-07 决定"到时候再用"，
            现在还没到用的时候，标签藏起来、页面里也不再轮询它。
            恢复办法：删掉下面这个 hidden，并把 app.js 的 CHANNEL_ENABLED 改成 true。
            接口与自检都还在（/channel 那几条照常过），只是界面上看不见。 -->
-      <button class="tab" data-pane="channel" title="AI 协作：声明 / 证据 / 未验证（不同于底栏的对话与值守）">AI 协作<span id="chanBadge" hidden>0</span></button>
+      <button class="tab" data-pane="channel" title="AI 协作：声明 / 证据 / 未验证（不同于底栏的对话与值守）" data-i18n="tabAI">AI 协作<span id="chanBadge" hidden>0</span></button>
     </div>
 
     <div id="paneSerial" class="pane">
     <!-- 系统事件轨道：控制权/端口/告警等，与串口数据分区显示 -->
     <div id="timeline">
-      <div class="tl-head"><span>状态轨道</span><span class="tl-actions"><button class="ghost" id="btnHistory" title="把环形缓冲里最近的帧画出来（时间戳是当初的时刻）">载入历史</button><button class="ghost" id="btnClear" title="清空回显、状态轨道和告警记录">清空</button></span></div>
+      <div class="tl-head"><span data-i18n="timeline">状态轨道</span><span class="tl-actions"><button class="ghost" data-i18n="history" id="btnHistory" title="把环形缓冲里最近的帧画出来（时间戳是当初的时刻）"data-i18n="history">载入历史</button><button class="ghost" id="btnClear" title="清空回显、状态轨道和告警记录"data-i18n="clear">清空</button></span></div>
       <div id="timelineList"></div>
     </div>
     <div id="console" tabindex="0" placeholder="串口收发内容会显示在这里…"></div>
@@ -119,7 +119,7 @@
         <option value="ai">发给 AI</option>
         <option value="human">注释</option>
       </select>
-      <button id="sendBtn">发送</button>
+      <button id="sendBtn" data-i18n="send">发送</button>
     </div>
     <!-- B73：这一栏可上下拖动调高（双击复原） -->
     <div id="hintSplit" title="上下拖动调整这一栏高度（双击恢复默认）"></div>
@@ -313,8 +313,8 @@
          真正的设置在下面那个弹窗里。 -->
     <!-- 用户 20:50：这一横分成两个按钮，杂项一律进「其他设置」 -->
     <div class="row" style="gap:8px">
-      <button class="ghost" id="btnOpenTheme" style="flex:1">外观设置</button>
-      <button class="ghost" id="btnOpenOther" style="flex:1">其他设置</button>
+      <button class="ghost" id="btnOpenTheme" style="flex:1" data-i18n="theme">🎨 外观设置</button>
+      <button class="ghost" id="btnOpenOther" style="flex:1" data-i18n="other">⚙ 其他设置</button>
     </div>
 
     <div class="divider"></div>
