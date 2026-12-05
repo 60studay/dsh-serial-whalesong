@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 /* 1.109/1.112：输入行的「接收方」行为（从 app.js 拆出）。
  *
  * 2026-11-14 用户拍板：**这个下拉就是模式切换，不许锁死**。
@@ -21,9 +22,9 @@ export function initComposer(deps) {
   if (!picker) return null;
 
   const hints = {
-    device: '输入指令，回车发送（Shift+回车换行）',
-    ai: '给 AI 说一句，回车发送（不会走串口）',
-    human: '记一笔（只有人看得到，不走串口）',
+    device: tr('输入指令，回车发送（Shift+回车换行）'),
+    ai: tr('给 AI 说一句，回车发送（不会走串口）'),
+    human: tr('记一笔（只有人看得到，不走串口）'),
   };
 
   function stored() {

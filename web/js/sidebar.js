@@ -65,9 +65,9 @@ export function initSidebar(opts) {
   document.querySelectorAll('input[name=disp]').forEach(function (r) {
     r.addEventListener('change', function () {
       onDispMode(r.value);
-      $('cmd').placeholder = r.value === 'hex'
+      $('cmd').placeholder = tr(r.value === 'hex'
         ? '十六进制，如 AA 55 01 00，回车发送'
-        : '输入指令后回车发送';
+        : '输入指令后回车发送');
     });
   });
 
