@@ -320,6 +320,7 @@ def _transact_inner(cfg, device, payload, baud=None, raw_bytes=None):
     ser = _keep_take(cfg, device, baud)
     if ser is None:
         ser = _open_with_retry(cfg, device, baud, may_yield=True)
+    else: cfg["_opened_kind"] = "reused"   # 显式三态：复用保活句柄
     _prof["open_ms"] = round((time.time() - _t_open) * 1000.0, 1)
     keep_ok = False
     out = b""          # 失败路径也要落盘（对面 23:05 ③）：先占位，finally 里统一写
@@ -399,8 +400,7 @@ def _transact_inner(cfg, device, payload, baud=None, raw_bytes=None):
                 out = (out or b"") + extra
         except Exception as exc:
             swallow("io.py:b46-tail", exc)
-        _prof["tail_ms"] = round((time.time() - _t_tail) * 1000.0, 1)
-        _prof["total_ms"] = round((time.time() - started) * 1000.0, 1)
+        _prof["tail_ms"] = round((time.time() - _t_tail) * 1000.0, 1); _prof["total_ms"] = round((time.time() - started) * 1000.0, 1)
         _prof["lock_ms"] = round(float(cfg.get("_prof_lock_ms") or 0), 1)
         cfg["_prof"] = _prof
         if cfg.get("_poll_prof"):
@@ -450,6 +450,7 @@ def _send_only_impl(cfg, device, payload, baud=None, raw_bytes=None):
     ser = _keep_take(cfg, device, baud)
     if ser is None:
         ser = _open_with_retry(cfg, device, baud, may_yield=True)
+    else: cfg["_opened_kind"] = "reused"   # 显式三态：复用保活句柄
     keep_ok = False
     try:
         ser.write(raw_bytes if raw_bytes is not None
@@ -483,6 +484,7 @@ def _drain_impl(cfg, device, duration_ms=400, baud=None):
     ser = _keep_take(cfg, device, baud)
     if ser is None:
         ser = _open_with_retry(cfg, device, baud, may_yield=True)
+    else: cfg["_opened_kind"] = "reused"   # 显式三态：复用保活句柄
     keep_ok = False
     try:
         out = b""
