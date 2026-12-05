@@ -478,6 +478,11 @@ class _Handler(BaseHTTPRequestHandler):
 def serve(paths, scene_name, port=DEFAULT_PORT, idle_s=DEFAULT_IDLE_S):
     daemon = Daemon(paths, scene_name, port, idle_s)
     daemon.start()
+    try:
+        from . import motion_guard as _motion
+        _motion.start(paths, scene_name)
+    except Exception:
+        pass
     _Handler.daemon = daemon
     server = ThreadingHTTPServer(("127.0.0.1", int(port)), _Handler)
     daemon.server = server          # 退出时要连 HTTP 一起停，否则进程赖着不走

@@ -45,8 +45,7 @@ from .web.retention_api import RetentionMixin, ListenMixin   # /retention + P1 �
 
 class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, RetentionMixin, ListenMixin):
     def __init__(self, paths, scene_name, port=None, mode="light"):
-        self.paths = paths
-        self.scene_name = scene_name
+        self.paths = paths; self.scene_name = scene_name
         self.scene = load_scene(paths["common_config"], paths["protocol_root"], scene_name)
         self.state = SharedState(paths["runtime_root"], scene_name)
         from .cli import Logger  # 延迟导入避免循环
@@ -489,7 +488,9 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
             self.ports.hold_released_reason = "控制权不在 AI，监视模式暂不占口"
         # 记住启动时的控制权，避免看门狗第一次跑就误判成"状态变化"
         self.ports._last_control = self.state.read().get("state")
-
+        # B0 死手开关：运动命令发出后 N 秒没后续 -> 自动发停止命令（只在常驻进程里跑）
+        try: from . import motion_guard as _motion; _motion.start(self.paths, self.scene_name); _motion.set_sender(lambda cmd: self.send(cmd, "text", "ai", "watchdog"))
+        except Exception: pass
         def get_theme():
             # 外观（2.2）：背景图 / 不透明度 / 主色。读失败回默认值，不影响开网页。
             from . import theme as theme_mod

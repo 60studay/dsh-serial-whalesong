@@ -172,8 +172,8 @@ register({
 register({
   name: 'serial_send',
   description:
-        'Send one command to a device and return its reply.\n' +
-    'Use this instead of writing a serial script; pass `scene`, or `com` + `baud` to talk to a port directly.',
+        'Send one command and return the reply; pass `scene`, or `com` + `baud`. '
+    + 'Motion cmds: confirm the device is clear, then send stop.',
   parameters: {
     scene: { ...sceneParam, required: false,
       description: 'Scene name (optional; use `com` to send without a scene).' },

@@ -618,13 +618,13 @@ def transact(cfg, device, payload, baud=None, raw_bytes=None):
         _wait_owner_ms = (time.time() - _t_acq) * 1000.0
         result = _transact_impl(cfg, device, payload, baud, raw_bytes)
     capture_result(cfg, device, result)
+    try: cfg.setdefault("_device", device); from . import motion_guard as _mg; _mg.note(cfg, payload)
+    except Exception: pass
     # B66-b A：所有发送路径的公共收口 —— 一行 send-tx（写失败不影响发送）
     try:
         from . import send_tx as _send_tx
-        _prof = dict(cfg.get("_prof") or {})
-        _prof.setdefault("opened_kind", cfg.get("_opened_kind") or "")
-        _reason = str(cfg.get("_reason") or "")
-        _via = str(cfg.get("_via") or "")
+        _prof = dict(cfg.get("_prof") or {}); _prof.setdefault("opened_kind", cfg.get("_opened_kind") or "")
+        _reason = str(cfg.get("_reason") or ""); _via = str(cfg.get("_via") or "")
         _actor = str(cfg.get("_actor") or ("human" if _reason == "manual" else "ai"))
         if _reason == "polls":
             _source = "poll"

@@ -271,10 +271,14 @@ class SerialMixin(object):
                 self.loop.take()                 # 倒掉写之前就在缓冲里的旧字节
                 self.loop.ser.write(payload)
                 self.logger.append("TX", command, self.current_device().get("device", ""))
+                try:
+                    from .. import motion_guard as _motion
+                    _motion.note_scene(self.paths, self.scene.cfg, self.current_device().get("device", ""), command)
+                except Exception:
+                    pass
                 # 标记"接下来这段回显是手动触发的"，读线程据此把来源标成 manual。
                 # **两处都要标**：self 是 WebServer（自己的逻辑用），loop 是读线程真正读的那个。
-                self._manual_until = time.time() + 2.0
-                self.loop._manual_until = self._manual_until
+                self._manual_until = time.time() + 2.0; self.loop._manual_until = self._manual_until
                 if source != "web" or not from_page:
                     self.loop._push_frame(command, "", "", 0,
                                           source if source != "web" else ("web" if from_page else "external"),
@@ -637,12 +641,10 @@ class SerialMixin(object):
                 current = self.state.set_state(target, changed_by, label)
         except ValueError as exc:
             raise BridgeError("control_blocked", "state transition rejected (%s)." % exc)
-
         # 控制权一变，串口占用跟着变。走统一的收敛点，
         # 和看门狗、CLI、serial_control 工具用的是同一段逻辑。
         forced = self.ports.reconcile("web-control") or {}
         port_action = forced.get("action", "unchanged")
-
         result = {
             "ok": True,
             "control": current.get("state"),
