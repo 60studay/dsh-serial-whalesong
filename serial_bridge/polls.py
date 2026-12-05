@@ -162,10 +162,8 @@ def sample_once(cfg, device, poll, timeout_s=1.0, detail=None, tries=0):
             _parse = (poll.get("parse") or {})
             if _parse.get("pattern"):
                 _fast["match_regex"] = _parse["pattern"]
-                # 自动收尾：匹配行之间静默 60ms 即收；总预算 200ms 兜底
                 _fast["line_quiet_ms"] = 999999  # 自动 60ms 方案实测 0%，已回退
                 _ml = _parse.get("max_lines")
-                # 默认不限行数（0），靠 quiet + 总预算收尾；要硬截断再显式配
                 _fast["max_lines"] = 0 if _ml is None else max(0, int(_ml))
             _fast["match_timeout_ms"] = int(_parse.get("match_timeout_ms") or 150)
             _t_try = time.time()
@@ -185,6 +183,8 @@ def sample_once(cfg, device, poll, timeout_s=1.0, detail=None, tries=0):
                 info["gate_wait_ms"] = round((time.time() - _t_gate) * 1000.0, 1)
                 result = serial_io.transact(_fast, device, poll["command"])
                 info["prof"] = dict(_fast.get("_prof") or {})
+                info["prof"]["opened_kind"] = _fast.get("_opened_kind") or ""
+                info["bytes_in"] = int(result.get("bytes") or 0)
             if _prof_on:
                 _prof_rows.append({"ms": round((time.time() - _t_try) * 1000.0),
                                    "bytes": int(result.get("bytes") or 0),
@@ -639,7 +639,6 @@ def boot(paths, scene_name, device="", cfg=None):
             resolved = str(resolve_port(cfg).get("device") or "")
         except Exception:
             resolved = str(cfg.get("com") or "")
-    # N17：同一个口已经有别的页面在跑 -> 不起补采（两个页面抢口会出乱码）
     try:
         from . import page_registry
         page_registry.alive_rows(paths)          # B2：先清死登记，再判同口冲突
