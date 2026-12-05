@@ -234,7 +234,6 @@ def wake(paths, scene=""):
             _json.dump({"ts": _t.time(), "scene": str(scene or "")}, handle)
     except Exception:
         pass
-
 def _tick_cadence(paths, stats, rows, poll):
     """每拍算一次节拍（读 wake 文件、比对字段、返回间隔 ms）。"""
     import json as _json
@@ -261,7 +260,6 @@ def _tick_cadence(paths, stats, rows, poll):
         return _cadence.step(_t.time(), streak >= 2), _cadence
     except Exception:
         return int(poll.get("every_ms") or 300), _cadence
-
 def start(paths, cfg, device, scene=""):
     """起常驻补采线程（幂等）。没有 extra_polls 就什么都不做。"""
     polls = polls_of(cfg)
@@ -304,7 +302,6 @@ def start(paths, cfg, device, scene=""):
                     started_at=round(time.time(), 3), stopped_at=None,
                     readonly=False, shared_with=[])
     except Exception as exc:  swallow("polls.py:167", exc)
-
     def run():
         from . import capture
         while not event.is_set():
@@ -482,7 +479,6 @@ def start(paths, cfg, device, scene=""):
                 started_at=round(time.time(), 3))
     return {"active": True, "polls": len(polls),
             "line": "补采中（%d 条，间隔 %dms）" % (len(polls), polls[0]["every_ms"])}
-
 def stop(paths=None, wait_s=5.0):
     event = _loop.get("stop")
     thread = _loop.get("thread")
@@ -511,12 +507,17 @@ def stop(paths=None, wait_s=5.0):
         write_state(paths, active=False, pid=os.getpid(), configured=True,
                     stopped_at=round(time.time(), 3))
     return {"active": False, "line": "补采已停"}
-
 def _state_path(paths):
     return os.path.join(str((paths or {}).get("runtime_root") or "."), "state", "polls.json")
 
-_bump_buf = {"ok": 0, "fail": 0, "flushes": 0}
 
+def _scene_state_path(paths, scene):
+    import re as _re
+    safe = _re.sub(r"[^\w.-]+", "_", str(scene or "").strip())
+    return (os.path.join(str((paths or {}).get("runtime_root") or "."), "state",
+                         "polls.%s.json" % safe) if safe else "")
+
+_bump_buf = {"ok": 0, "fail": 0, "flushes": 0}
 def bump_pending(paths, ok=True, flush_every=20):
     """B66：先攒在内存里，每 flush_every 拍才 read+write 一次 state（原来每拍都写）。"""
     _bump_buf["ok" if ok else "fail"] += 1
@@ -528,7 +529,6 @@ def bump_pending(paths, ok=True, flush_every=20):
     except Exception:
         pass
     flush_pending(paths)
-
 def flush_pending(paths):
     """把攒下的成功/失败一次性写进 state（失败不影响采样）。"""
     ok, fail = int(_bump_buf.get("ok") or 0), int(_bump_buf.get("fail") or 0)
@@ -542,7 +542,6 @@ def flush_pending(paths):
         write_state(paths, ok_count=state["ok_count"], fail_count=state["fail_count"])
     except Exception:
         pass
-
 def bump_counters(paths, ok=True, rate_window_s=3600):
     """M1：累计成功/失败次数，并算最近一小时的样本（用 state/polls-hits.jsonl）。"""
     import json as _json
@@ -583,7 +582,6 @@ def bump_counters(paths, ok=True, rate_window_s=3600):
     state["rate_session"] = round(_ok / (_ok + _fail), 3) if (_ok + _fail) else None
     write_state(paths, **state)
     return state
-
 def write_state(paths, **values):
     """把补采状态落盘（页面进程写，CLI 读；线程本身跨进程看不到）。
 
@@ -594,15 +592,20 @@ def write_state(paths, **values):
     merged.update(values)
     values = merged
     path = _state_path(paths)
+    targets = [path]
+    scene_path = _scene_state_path(paths, values.get("scene"))
+    if scene_path:
+        targets.append(scene_path)
     try:
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        tmp = path + ".tmp%d" % os.getpid()
-        with io.open(tmp, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write(_json.dumps(values, ensure_ascii=False))
-        os.replace(tmp, path)
+        body = _json.dumps(values, ensure_ascii=False)
+        for target in targets:
+            tmp = target + ".tmp%d" % os.getpid()
+            with io.open(tmp, "w", encoding="utf-8", newline="\n") as handle:
+                handle.write(body)
+            os.replace(tmp, target)
     except OSError:
         pass
-
 def read_state(paths):
     import json as _json
     try:
@@ -610,7 +613,6 @@ def read_state(paths):
             return _json.load(handle) or {}
     except (OSError, ValueError):
         return {}
-
 def status(paths=None):
     thread = _loop.get("thread")
     alive = bool(thread is not None and thread.is_alive())
@@ -625,7 +627,6 @@ def status(paths=None):
     if saved.get("configured") is False:
         return {"active": False, "line": "未配置补采（extra_polls 为空）"}
     return {"active": False, "line": "未在补采"}
-
 def boot(paths, scene_name, device="", cfg=None):
     """页面启动时调用：按**场景当前配置**解析端口后起补采（不用缓存的口）。"""
     from .config import load_scene
@@ -671,7 +672,6 @@ def boot(paths, scene_name, device="", cfg=None):
                 last_ok_at=read_state(paths).get("last_ok_at"),
                 last_err=read_state(paths).get("last_err"))
     return result
-
 def try_once(paths, cfg, device, now=None):
     """L3：真的发一条补采（30 秒防抖；没有 extra_polls 返回 None）。"""
     import json as _json

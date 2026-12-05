@@ -353,23 +353,26 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
                 self.shutdown_event.wait(0.5)
 
     def _existing_instance(self):
-        """检测同一场景是否已有网页实例在跑（避免两个进程抢串口）。"""
+        """已有页面就返回 {url, scene, pid}；P1：不同场景也不许同时开。"""
+        info, url = {}, ""
         try:
             with open(self._instance_file, encoding="utf-8") as handle:
                 info = json.load(handle)
+            url = str(info.get("url") or "")
         except (OSError, ValueError):
-            return ""
-        url = str(info.get("url") or "")
-        if not url:
-            return ""
-        # 用一次 HTTP 探测判断它是否还活着（Windows 上不能安全用 os.kill(pid,0) 探活）
+            info = {}
+        if url:
+            try:
+                with urllib.request.urlopen(url + "/status", timeout=1.0) as resp:
+                    if resp.status == 200:
+                        return {"url": url, "scene": self.scene_name,
+                                "pid": info.get("pid")}
+            except Exception as exc:  swallow("supervisor.py:369", exc)
         try:
-            with urllib.request.urlopen(url + "/status", timeout=1.0) as resp:
-                if resp.status == 200:
-                    return url
-        except Exception as exc:  swallow("supervisor.py:369", exc)
-        try: from . import web_instances; return web_instances.find_existing(self.scene_name, url)
-        except Exception as exc:  swallow("supervisor.py:b4", exc)   # B4：实例文件没写成时再扫端口
+            from . import web_instances
+            found = web_instances.find_existing(self.scene_name, url) or web_instances.find_any(url)
+            return found or ""
+        except Exception as exc:  swallow("supervisor.py:p1", exc)
         return ""
 
     def _write_instance(self, url):
@@ -463,11 +466,8 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
         # 单实例守卫：同一场景只允许一个网页实例，否则两个进程会互相抢串口。
         existing = self._existing_instance()
         if existing:
-            print(json.dumps({
-                "ok": False,
-                "error": "这个场景已经有一个网页实例在运行，不再重复启动。",
-                "url": existing,
-            }, ensure_ascii=False))
+            from . import web_instances as _wi
+            print(json.dumps(_wi.refuse(existing, self.scene_name), ensure_ascii=False))
             sys_flush()
             return 0
 

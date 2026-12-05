@@ -331,6 +331,8 @@ def cmd_status(paths, args):
         "port_source": resolved_source,
         **({"port_note": port_note} if port_note else {}),
         "state": current,
+        # P2：设置页要读顶层 control（和网页 /status 同口径）
+        "control": current.get("state") or "",
         # 1.54：这次调用用的是哪个解释器（排查黑窗/环境问题要用）
         "python_path": os.environ.get("SERIAL_BRIDGE_PYTHON", ""),
         # 1.68：这个口现在被谁占着（别的程序占着时，AI 也能一眼看出来）

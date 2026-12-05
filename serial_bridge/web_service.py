@@ -470,12 +470,15 @@ def _open_web_impl(paths, scene, port=0, mode="light", open_browser=False,
     # 杀进程 = 串口突然释放、页面失效（用户当场看到并来问"是不是中毒了"）。
     # start_new_session 是 POSIX 语义，对 Windows 窗口问题没用。
     creation = 0x08000000 if sys.platform == "win32" else 0
-    subprocess.Popen(
+    proc = subprocess.Popen(
         argv,
         cwd=parts[0],
         env=env,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
         start_new_session=True,
         creationflags=creation,
     )
@@ -496,6 +499,27 @@ def _open_web_impl(paths, scene, port=0, mode="light", open_browser=False,
                 "mode": status.get("mode") or mode,
                 "note": "网页已启动（后台进程，关掉终端也不影响）",
             }
+    # 子进程如果自己被拒（比如已有别的场景页面在跑），把它那条 JSON 原样带出来
+    try:
+        if proc.poll() is not None:
+            out = (proc.stdout.read() if proc.stdout else "") or ""
+            err = (proc.stderr.read() if proc.stderr else "") or ""
+            lines = [line for line in out.splitlines() if line.strip().startswith("{")]
+            if lines:
+                payload = json.loads(lines[-1])
+                error = payload.get("error")
+                if isinstance(error, dict):
+                    raise BridgeError(str(error.get("kind") or "no_device"),
+                                      str(error.get("message") or "网页没起来"),
+                                      hint=error.get("hint") or [])
+                if payload.get("ok") is False:
+                    raise BridgeError("no_device", str(error or "网页没起来"),
+                                      hint=payload.get("hint") or [])
+            if err.strip():
+                raise BridgeError("no_device", err.strip().splitlines()[-1])
+    except BridgeError:
+        raise
+    except Exception as exc:  swallow("web_service.py:open-error", exc)
     raise BridgeError(
         "no_device",
         "网页没起来（等了 %.0f 秒）。" % wait_s,

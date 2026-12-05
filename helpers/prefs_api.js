@@ -109,8 +109,24 @@ export function registerPrefsApi(ctx, { runCli, runtimeRoot = '' }) {
               statusError = String(error?.message ?? error);
             }
           }
-          const polls = await readJson(path.join(runtimeRoot, 'state', 'polls.json'));
+          const safeScene = String(scene || '').replace(/[^0-9A-Za-z\u4e00-\u9fff._-]+/g, '_');
           const pageInfo = await findPage(runtimeRoot, scene);
+          if (scene && pageInfo && pageInfo.url) {
+            try {
+              const resp = await fetch(pageInfo.url + '/status', { signal: AbortSignal.timeout(1500) });
+              if (resp.ok) status = await resp.json();
+            } catch (error) { /* 页面没应答：下面退回 CLI */ }
+          }
+          if (scene && !status) {
+            try {
+              status = await runCli(['status', '--scene', scene]);
+            } catch (error) {
+              statusError = String(error?.message ?? error);
+            }
+          }
+          const polls = (safeScene
+            ? await readJson(path.join(runtimeRoot, 'state', 'polls.' + safeScene + '.json'))
+            : null) || await readJson(path.join(runtimeRoot, 'state', 'polls.json'));
           return send(res, 200, {
             ok: true,
             scenes: (scan?.scenes || []).map((item) => ({
@@ -149,8 +165,16 @@ export function registerPrefsApi(ctx, { runCli, runtimeRoot = '' }) {
             // 只负责起服务；浏览器标签由客户端 window.open 打开（否则会开两个）
             argv.push('--by', 'human');
           }
-          const data = await runCli(argv);
-          return send(res, 200, { ok: true, data });
+          try {
+            const data = await runCli(argv);
+            return send(res, 200, { ok: true, data });
+          } catch (error) {
+            const msg = String(error?.message ?? error);
+            if (action === 'close' && /值守|guard/i.test(msg)) {
+              return send(res, 409, { ok: false, error: '正在值守，不能停页面。' + msg });
+            }
+            return send(res, 500, { ok: false, error: msg });
+          }
         }
 
         return send(res, 404, { ok: false, error: '没有这个接口' });
