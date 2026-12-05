@@ -502,15 +502,21 @@ body.hint-tall .hint-foot {
 
 /* B72：收发框「来源」下拉（页签右侧） */
 
-/* 顶部观测条：原来全透明，和壁纸糊在一起看不清；改成深灰实底（用户 2026-12-05） */
+/* 顶部观测条：底色跟随主题（白天亮、夜里深）；只有深色模式额外压暗 12% */
 .observe-bar {
   padding: 4px 10px;
-  background: color-mix(in srgb, var(--panel) 100%, #000 12%);
+  background: var(--panel);
   border-bottom: 1px solid var(--line);
   color: var(--muted);
   font-size: 12px;
   letter-spacing: .01em;
 }
-@media (prefers-color-scheme: light) {
-  .observe-bar { background: color-mix(in srgb, var(--panel) 100%, #fff 6%); }
+:root[data-theme="dark"] .observe-bar {
+  background: color-mix(in srgb, var(--panel) 100%, #000 12%);
 }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .observe-bar {
+    background: color-mix(in srgb, var(--panel) 100%, #000 12%);
+  }
+}
+
