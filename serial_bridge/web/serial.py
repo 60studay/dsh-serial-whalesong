@@ -143,23 +143,7 @@ class SerialMixin(object):
         if not command:
             raise BridgeError("config", "command cannot be empty")
 
-        _said_note = None
-        if from_page or source in ("web", "human", "cli", "agent"):
-            try:
-                from .. import notes as notes_mod
-                if from_page:
-                    note_source = "page-user"
-                elif source in ("cli", "agent"):
-                    note_source = source
-                else:
-                    note_source = "page-script"
-                _said_note = notes_mod.append(
-                    self.paths["runtime_root"], self.scene.name, command,
-                    actor="ai" if note_source in ("cli", "agent") else "human",
-                    target="ai", need="info",
-                    source=note_source)
-            except Exception:
-                _said_note = None
+        _said_note = None   # B1：设备命令不再写 note（对话才写）
 
         def _mark_failed(reason):
             """把"发送失败"补到那条 note 上（同一条，不重复）。
