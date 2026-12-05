@@ -520,3 +520,9 @@ body.hint-tall .hint-foot {
   }
 }
 
+/* B6：底栏「…还有 N 条更早」 */
+.ai-chat-more {
+  color: var(--muted); font-size: 12px; cursor: pointer;
+  padding: 4px 8px; text-align: center; border-bottom: 1px dashed var(--line);
+}
+.ai-chat-more:hover { color: var(--fg); }

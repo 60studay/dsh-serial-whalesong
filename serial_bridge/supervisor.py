@@ -519,7 +519,6 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
                 return None
             with open(path, "rb") as handle:
                 return handle.read()
-
         def theme_image(name):
             from . import theme as theme_mod
             path = theme_mod.image_path(self.paths, name)
@@ -530,7 +529,6 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
                      "webp": "image/webp", "gif": "image/gif"}.get(ext, "application/octet-stream")
             with open(path, "rb") as handle:
                 return handle.read(), ctype
-
         handler = type("BoundHandler", (BridgeHandler,), {})
         self.httpd = ThreadingHTTPServer(("127.0.0.1", self.port), handler)
         self.httpd.daemon_threads = True
@@ -605,6 +603,8 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
             target=self._autosend_loop, name="autosend", daemon=True)
         self._autosend_thread.start()
         self._write_instance(url)
+        try: from . import page_watchdog; page_watchdog.guard_page(self.port, self.shutdown_event, self.httpd)
+        except Exception as exc:  swallow("supervisor.py:b5", exc)
         print(json.dumps({
             "ok": True,
             "url": url,

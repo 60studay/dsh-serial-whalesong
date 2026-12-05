@@ -20,6 +20,8 @@ export function initAiChat(deps) {
   let lastSeq = 0;
   const seenSeq = {};   // B3：按 seq 去重（同一句只画一次）
   let polling = false;   // B3：轮询不并发
+  let cap = 20;          // B6：底栏默认保留 20 条
+  let drawn = 0;         // B6：本轮总共画过多少条
   // 16:6x（用户选 2）：**只有最新那条问题的按钮可点**，旧的按钮变灰但**留着**
   const rows = [];
   let timer = null;
@@ -102,10 +104,14 @@ export function initAiChat(deps) {
     box.appendChild(row);
     // 2026-11-15（用户）：追加后停在最底部
     box.scrollTop = box.scrollHeight;
-    while (box.children.length > 5) {
-      box.removeChild(box.firstChild);
+    drawn += 1;
+    while (rows.length > cap) {
+      if (rows.length && rows[0].el && rows[0].el.parentNode === box) {
+        box.removeChild(rows[0].el);
+      }
       rows.shift();
     }
+    paintMore();
     // B69：历史全标灰，只高亮真正最新的一条
     const kids = Array.from(box.querySelectorAll('.ai-chat-row'));
     kids.forEach(function (el, idx) {
@@ -116,6 +122,32 @@ export function initAiChat(deps) {
     box.hidden = false;
     ensurePlaceholder();
     refreshValidity();
+  }
+
+  /** B6：超出上限时在顶部放一行「…还有 N 条更早」，点开就重画更多。 */
+  function paintMore() {
+    const hidden = Math.max(0, drawn - rows.length);
+    let chip = box.querySelector('.ai-chat-more');
+    if (!hidden) {
+      if (chip) chip.remove();
+      return;
+    }
+    if (!chip) {
+      chip = document.createElement('div');
+      chip.className = 'ai-chat-more';
+      chip.addEventListener('click', function () {
+        cap = Math.max(cap, 200);
+        drawn = 0;
+        rows.length = 0;
+        Object.keys(seenSeq).forEach(function (k) { delete seenSeq[k]; });
+        lastSeq = 0;
+        Array.from(box.querySelectorAll('.ai-chat-row, .ai-chat-more')).forEach(function (el) { el.remove(); });
+        ensurePlaceholder();
+        poll();
+      });
+      box.insertBefore(chip, box.firstChild);
+    }
+    chip.textContent = '…还有 ' + hidden + ' 条更早（点开看）';
   }
 
   /** 只有"最后一条带选项的消息"的按钮可点；更早的变灰（但保留文字，不删）。 */
