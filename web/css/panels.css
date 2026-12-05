@@ -407,7 +407,7 @@ body.has-bg-img::before { display: none; }
   #cmdPalette .palette-source {
     position: sticky; top: 0; z-index: 1;
     padding: 4px 10px; font-size: 11.5px; color: var(--muted);
-    background: color-mix(in srgb, var(--panel) 92%, transparent);
+    background: color-mix(in srgb, var(--panel) 100%, #000 12%);
     border-bottom: 1px solid var(--line);
   }
   #cmdPalette .palette-source.is-fallback { color: var(--warn, #d8a657); cursor: pointer; }
@@ -416,7 +416,7 @@ body.has-bg-img::before { display: none; }
     position: sticky; bottom: 0; z-index: 1;
     padding: 4px 10px; font-size: 11.5px; color: var(--muted);
     text-align: right; border-top: 1px dashed var(--line);
-    background: color-mix(in srgb, var(--panel) 92%, transparent);
+    background: color-mix(in srgb, var(--panel) 100%, #000 12%);
   }
   /* 滚动条常显：火狐走 scrollbar-width/color（上面），Chromium 走这三个伪元素 */
   #cmdPalette::-webkit-scrollbar { width: 10px; }
@@ -502,3 +502,15 @@ body.hint-tall .hint-foot {
 
 /* B72：收发框「来源」下拉（页签右侧） */
 
+/* 顶部观测条：原来全透明，和壁纸糊在一起看不清；改成深灰实底（用户 2026-12-05） */
+.observe-bar {
+  padding: 4px 10px;
+  background: color-mix(in srgb, var(--panel) 100%, #000 12%);
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: .01em;
+}
+@media (prefers-color-scheme: light) {
+  .observe-bar { background: color-mix(in srgb, var(--panel) 100%, #fff 6%); }
+}
