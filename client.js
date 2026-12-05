@@ -225,9 +225,7 @@ window.__ModuleLoader__.load({
           h('div', { 'data-ws-row': '' },
             h('span', { 'data-ws-label': '' }, '端口'),
             h('span', { 'data-ws-value': '' },
-              page || (data && data.status && data.status.state && data.status.state.port)
-                ? ((data.status.state.port || '—') + ' @ ' + (data.status.state.baud || '—'))
-                : '—'),
+              status ? ((status.port || '—') + ' @ ' + (status.baud || '—')) : '—'),
             h('span', { 'data-ws-label': '' }, '控制权'),
             h('span', { 'data-ws-value': '' }, stateText),
             h('span', { 'data-ws-label': '' }, '模式'),
