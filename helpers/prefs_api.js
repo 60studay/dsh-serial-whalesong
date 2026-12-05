@@ -146,8 +146,8 @@ export function registerPrefsApi(ctx, { runCli, runtimeRoot = '' }) {
           const action = url.pathname.endsWith('/open') ? 'open' : 'close';
           const argv = ['webctl', '--action', action, '--scene', scene];
           if (action === 'open') {
-            // 打开页面 = 起服务 + 顺手开浏览器；页面在跑但窗口关了也再弹一次
-            argv.push('--open-browser', '--reopen-if-idle', '--by', 'human');
+            // 只负责起服务；浏览器标签由客户端 window.open 打开（否则会开两个）
+            argv.push('--by', 'human');
           }
           const data = await runCli(argv);
           return send(res, 200, { ok: true, data });
