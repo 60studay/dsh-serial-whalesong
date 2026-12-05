@@ -42,6 +42,24 @@ def cmd_calc(paths, args):
     got = series.summarize(paths, tag=tag, field=field, from_ms=from_ms, to_ms=to_ms,
                            scene=scene)
 
+    def _only(result):
+        """按 --channel 过滤通道（不改数据，只减输出）。"""
+        if not channel:
+            return result
+        want = channel.upper().lstrip("CH")
+        kept = [ch for ch in (result.get("channels") or [])
+                if str(ch.get("channel") or "").upper().lstrip("CH") == want]
+        out = dict(result)
+        out["channels"] = kept
+        lines = []
+        for ch in kept:
+            lines.append("%s %+d（%s，%d 个样本）"
+                         % (ch.get("channel"), int(round(ch.get("delta") or 0)),
+                            ch.get("direction") or "", int(ch.get("samples") or 0)))
+        out["text"] = "\n".join(lines)[:800]
+        return out
+
+
     def _thin(result):
         """样本太少/跨度太短（说明补采还没把这段采完）。"""
         channels = result.get("channels") or []
@@ -56,6 +74,7 @@ def cmd_calc(paths, args):
         return few or narrow
 
     if got["channels"] and not _thin(got):
+        _only(got)
         return cli_base._ok({"source": "series",
                              "window": {"from": from_ms, "to": to_ms},
                              **got})
@@ -75,7 +94,7 @@ def cmd_calc(paths, args):
                                            from_ms=max(0, from_ms - _moved), to_ms=to_ms,
                                            scene=scene)
                 _best = widened
-                if widened["channels"] and not _thin(widened):
+                if widened["channels"] and not _thin(_only(widened)):
                     widened["note"] = ("窗口内样本太少（补采还没采完这段），已自动前移 %dms 再算"
                                        % _moved)
                     _samples = sum(int(ch.get("samples") or 0)
@@ -84,7 +103,7 @@ def cmd_calc(paths, args):
                                          "window": {"from": max(0, from_ms - _moved),
                                                     "to": to_ms, "samples": _samples},
                                          "auto_widen_ms": _moved,
-                                         **widened})
+                                         **_only(widened)})
             if _best is not None and _best.get("channels"):
                 _samples = sum(int(ch.get("samples") or 0)
                                for ch in _best.get("channels") or [])
@@ -94,7 +113,7 @@ def cmd_calc(paths, args):
                                      "window": {"from": max(0, from_ms - _moved),
                                                 "to": to_ms, "samples": _samples},
                                      "auto_widen_ms": _moved,
-                                     **_best})
+                                     **_only(_best)})
         except Exception as exc:
             swallow("cli_calc.py:b47-widen", exc)
 
