@@ -88,34 +88,30 @@ export function createFrameView(opts) {  var appendTx = opts.appendTx;
   }
 
   /** 清空之后重新允许载入（1.59）。 */
-  /** B72：来源过滤（两个按钮：显示本页面 / 显示全部）—— 放状态轨道标题栏 */
+  /** B72：来源过滤 —— 一个按钮，点一下在两个模式间切换 */
   function buildFilter() {
     var host = document.querySelector('#timeline .tl-actions');
     if (!host || document.getElementById('frameFilter')) return;
-    var box = document.createElement('span');
-    box.id = 'frameFilter';
-    box.className = 'frame-filter';
-    var options = [['page', '显示本页面'], ['all', '显示全部']];
-    var buttons = [];
-    options.forEach(function (pair) {
-      var btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'ghost frame-filter-btn' + (filter === pair[0] ? ' on' : '');
-      btn.textContent = pair[1];
-      btn.title = pair[0] === 'page'
-        ? '只看这个页面自己的收发（默认）'
-        : '连 AI / CLI / 补采的收发一起看';
-      btn.addEventListener('click', function () {
-        filter = pair[0];
-        try { localStorage.setItem('whale.frameFilter', filter); } catch (e) {}
-        buttons.forEach(function (b) { b.classList.toggle('on', b === btn); });
-        if (onClear) onClear();
-        loadHistory(50, {});
-      });
-      buttons.push(btn);
-      box.appendChild(btn);
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.id = 'frameFilter';
+    btn.className = 'ghost frame-filter-btn';
+    function paint() {
+      btn.textContent = filter === 'page' ? '显示本页面' : '显示全部';
+      btn.title = filter === 'page'
+        ? '当前只显示本页面的收发；点一下改成显示全部（含 AI / CLI / 补采）'
+        : '当前显示全部（含 AI / CLI / 补采）；点一下改回只看本页面';
+      btn.classList.toggle('on', filter !== 'page');
+    }
+    btn.addEventListener('click', function () {
+      filter = filter === 'page' ? 'all' : 'page';
+      try { localStorage.setItem('whale.frameFilter', filter); } catch (e) {}
+      paint();
+      if (onClear) onClear();
+      loadHistory(50, {});
     });
-    host.appendChild(box);
+    paint();
+    host.insertBefore(btn, host.firstChild);   // 放在「载入历史」左边；清空仍在最右
   }
 
   function reset() {

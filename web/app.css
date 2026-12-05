@@ -602,7 +602,7 @@
   /* 1.21：「读一次」「清空」是高频操作，原来套了 .tiny（3px 8px / 11px），
      点起来要瞄准。放大到常规尺寸（≥28px 高），清空带个图标好认。 */
   .tl-actions button { padding: 2px 9px; font-size: 11.5px; min-height: 22px; }
-  .frame-filter { display: inline-flex; gap: 4px; margin-left: 4px; }
+  .frame-filter-btn { margin-right: 6px; }
   .frame-filter-btn.on { border-color: var(--accent); color: var(--accent); }
   #timelineList { overflow-y: auto; padding: 4px 8px; font-size: 12px; line-height: 1.6; }
   .tl-item { color: var(--muted); white-space: normal; word-break: break-word; }
