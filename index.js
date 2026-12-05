@@ -621,5 +621,5 @@ registerSceneTools(toolCtx);
   registerSceneCheckTools(toolCtx);
 
   // 设置页那一个开关的后端入口（没有 webServer 的宿主里自动跳过）。
-  registerPrefsApi(ctx, { runCli });
+  registerPrefsApi(ctx, { runCli, runtimeRoot });
 }

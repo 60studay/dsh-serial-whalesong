@@ -115,6 +115,132 @@ window.__ModuleLoader__.load({
         );
       }
 
+      // ── T2：DSH 设置页里的「鲸歌」一节 ─────────────────────────────
+      function Section() {
+        const readScene = () => {
+          try { return window.localStorage.getItem('dsh-whalesong.scene') || ''; } catch { return ''; }
+        };
+        const [scene, setScene] = React.useState(readScene);
+        const [data, setData] = React.useState(null);
+        const [busy, setBusy] = React.useState('');
+        const [error, setError] = React.useState('');
+
+        const refresh = async (name) => {
+          try {
+            const json = await jget('/overview' + (name ? '?scene=' + encodeURIComponent(name) : ''));
+            if (!json || !json.ok) { setError((json && json.error) || '读不到鲸歌状态'); return; }
+            setError('');
+            setData(json);
+            if (!name && Array.isArray(json.scenes) && json.scenes.length) {
+              const pick = json.scenes.find((item) => item.enabled) || json.scenes[0];
+              setScene(pick.name);
+              refresh(pick.name);
+            }
+          } catch (err) {
+            setError(String(err?.message || err));
+          }
+        };
+
+        React.useEffect(() => { refresh(scene); }, []);
+        React.useEffect(() => {
+          const timer = setInterval(() => refresh(scene), 5000);
+          return () => clearInterval(timer);
+        }, [scene]);
+
+        const choose = (name) => {
+          setScene(name);
+          try { window.localStorage.setItem('dsh-whalesong.scene', name); } catch { /* 隐私模式 */ }
+        };
+
+        const act = async (what) => {
+          if (!scene) { setError('先选一个场景'); return; }
+          setBusy(what);
+          setError('');
+          try {
+            const json = await jpost('/' + what, { scene });
+            if (!json || !json.ok) {
+              setError((json && json.error) || (what === 'open' ? '起页面失败' : '停页面失败'));
+            } else {
+              await refresh(scene);
+            }
+          } catch (err) {
+            setError(String(err?.message || err));
+          } finally {
+            setBusy('');
+          }
+        };
+
+        const copyUrl = async () => {
+          const url = data && data.page && data.page.url;
+          if (!url) { setError('页面还没起来，没有可复制的地址'); return; }
+          try {
+            await navigator.clipboard.writeText(url);
+            setError('');
+          } catch {
+            setError('复制失败（浏览器没给剪贴板权限）');
+          }
+        };
+
+        const status = (data && data.status) || null;
+        const state = (status && status.state) || {};
+        const polls = (data && data.polls) || null;
+        const page = (data && data.page) || null;
+        const stateText = state.state === 'ai' ? 'AI 托管'
+          : (state.state === 'human' ? '人工' : (state.state ? state.state : '—'));
+        const scenes = (data && data.scenes) || [];
+
+        return h('div', { 'data-ws-page': '' },
+          h('div', { 'data-ws-title': '' }, '鲸歌'),
+          h('div', { 'data-ws-note': '' }, '串口网页的状态与开关；详细内容去网页里看。'),
+          h('div', { 'data-ws-row': '' },
+            h('span', { 'data-ws-label': '' }, '场景'),
+            h('select', {
+              'data-ws-select': '',
+              value: scene,
+              disabled: busy !== '',
+              onChange: (event) => choose(event.target.value),
+            }, scenes.map((item) => h('option', { key: item.name, value: item.name },
+              item.name + (item.com ? '（' + item.com + '）' : '')))),
+          ),
+          h('div', { 'data-ws-row': '' },
+            h('span', { 'data-ws-label': '' }, '端口'),
+            h('span', { 'data-ws-value': '' },
+              page || (data && data.status && data.status.state && data.status.state.port)
+                ? ((data.status.state.port || '—') + ' @ ' + (data.status.state.baud || '—'))
+                : '—'),
+            h('span', { 'data-ws-label': '' }, '控制权'),
+            h('span', { 'data-ws-value': '' }, stateText),
+          ),
+          h('div', { 'data-ws-row': '' },
+            h('span', { 'data-ws-label': '' }, '补采'),
+            h('span', { 'data-ws-value': '' },
+              polls ? ((polls.active ? '运行中' : '未运行') + ' · ok ' + (polls.ok ?? '—')
+                + ' / fail ' + (polls.fail ?? '—')) : '—'),
+            h('span', { 'data-ws-label': '' }, '页面'),
+            h('span', { 'data-ws-value': '' },
+              page ? ('pid ' + (page.pid ?? '?') + (data.page.url ? ' · ' + data.page.url : '')) : '未启动'),
+          ),
+          h('div', { 'data-ws-row': '' },
+            h('button', {
+              'data-ws-btn': '', type: 'button',
+              disabled: busy !== '' || !scene,
+              onClick: () => act('open'),
+            }, busy === 'open' ? '正在启动…' : '打开页面'),
+            h('button', {
+              'data-ws-btn': '', type: 'button',
+              disabled: busy !== '' || !scene,
+              onClick: () => act('stop'),
+            }, busy === 'stop' ? '正在停止…' : '停止页面'),
+            h('button', {
+              'data-ws-btn': '', type: 'button',
+              disabled: busy !== '',
+              onClick: copyUrl,
+            }, '复制地址'),
+          ),
+          error ? h('div', { 'data-ws-error': '' }, error) : null,
+        );
+      }
+
       return {
         inject: ['slots'],
         apply(ctx) {
@@ -147,6 +273,11 @@ window.__ModuleLoader__.load({
             slots.inject('plugins.bundle.config', () => slots.register(
               { name: 'plugins.bundle.config', key: PKG },
               Panel,
+            ));
+            // T2：DSH 设置页左侧多一节「鲸歌」（状态 + 开关）
+            slots.inject('settings.section', () => slots.register(
+              { name: 'settings.section', id: 'whalesong', order: 40, label: () => '鲸歌' },
+              Section,
             ));
           } catch (err) {
             console.warn('[dsh-whalesong] 设置页注册失败（串口功能不受影响）：', err);
