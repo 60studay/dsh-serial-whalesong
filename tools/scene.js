@@ -15,7 +15,7 @@ export function register(ctx) {
   register({
     name: 'serial_scene_create',
     description:
-      'Create a scene from what the user told you (name, baud, port, commands) so you never re-ask. Pitfall: same-name is refused; pass overwrite to replace.',
+      'Create a scene (name/baud/port/commands). Same-name refused; overwrite to replace.',
     parameters: {
       name: { type: 'string', required: true, description: 'Scene name, e.g. "示例设备".' },
       baud: { type: 'integer', required: true, description: 'Baud rate, e.g. 115200.' },
@@ -130,7 +130,7 @@ export function register(ctx) {
   register({
     name: 'serial_scene_decline',
     description:
-      'Remember "don\'t create a scene" for this device; suggest() then skips it 7 days.',
+      'Remember skip-this-device 7 days.',
     // 同上：入参只认 parameters，不能写 input.schema。
     parameters: {
       name: { type: 'string', required: true, description: 'Device / scene name' },
@@ -158,8 +158,8 @@ export function register(ctx) {
   register({
     name: 'serial_scene_set',
     description:
-      'B65：改场景设置（every_ms / baud / ack_pattern / command_acks.X / auto_cmds 等白名单键）。' +
-      'Conflict on stale --rev returns {conflict:true, rev}; re-read then retry once. Never blocks.',
+      'Set scene config keys (every_ms/baud/ack_pattern/command_acks.X/auto_cmds). ' +
+      'Stale rev -> {conflict:true,rev}; re-read and retry once. Never blocks.',
     parameters: {
       scene: { type: 'string', required: true, description: 'Scene name' },
       changes: {
