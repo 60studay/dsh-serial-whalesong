@@ -15,6 +15,7 @@ var AI_SOURCES = { ai: 1, agent: 1, session: 1, cli: 1, external: 1 };
 /** B72：把帧的 source 归成 page / ai / poll 三类（未知当页面）。 */
 export function sourceKind(src) {
   var key = String(src || '').toLowerCase();
+  if (key === 'log') return 'page';   // 磁盘历史：原始来源已丢，按设备线显示（清空后能载回）
   if (PAGE_SOURCES[key]) return 'page';
   if (AI_SOURCES[key]) return 'ai';
   if (key) return 'poll';

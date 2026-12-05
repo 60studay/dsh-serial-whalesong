@@ -6,19 +6,28 @@
 """
 import threading
 import time
+import urllib.error
 import urllib.request
 
 INTERVAL_S = 5.0
-MISSES = 2
+MISSES = 3
 
 
 def _alive(port):
+    """True=活着（含超时/忙）；只有连接被拒绝才判定服务已死。"""
     try:
         with urllib.request.urlopen("http://127.0.0.1:%d/status" % int(port),
-                                    timeout=1.5) as resp:
+                                    timeout=3.0) as resp:
             return resp.status == 200
-    except Exception:
+    except urllib.error.HTTPError:
+        return True          # 服务在，只是这个请求出错
+    except urllib.error.URLError as exc:
+        reason = getattr(exc, "reason", None)
+        return not isinstance(reason, ConnectionRefusedError)
+    except ConnectionRefusedError:
         return False
+    except Exception:
+        return True          # 超时/忙：别误杀
 
 
 def start(port, on_dead, interval=INTERVAL_S, misses=MISSES):
