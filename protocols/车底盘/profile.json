@@ -13,25 +13,24 @@
       "fields": [
         {
           "index": 1,
-          "name": "f1",
-          "kind": "constant",
-          "source": "inferred"
+          "name": "x",
+          "type": "position",
+          "unit": "mm"
         },
         {
           "index": 2,
-          "name": "f2",
-          "kind": "constant",
-          "source": "inferred"
+          "name": "y",
+          "type": "position",
+          "unit": "mm"
         },
         {
           "index": 3,
-          "name": "f3",
-          "kind": "constant",
-          "source": "inferred"
+          "name": "th",
+          "type": "angle",
+          "unit": "0.1deg"
         }
       ],
-      "samples": 20,
-      "source": "inferred"
+      "source": "user"
     },
     {
       "match": {
@@ -40,39 +39,47 @@
       "fields": [
         {
           "index": 1,
-          "name": "f1",
-          "kind": "constant",
-          "source": "inferred"
+          "name": "pitch",
+          "type": "angle",
+          "unit": "0.1deg"
         },
         {
           "index": 2,
-          "name": "f2",
-          "kind": "constant",
-          "source": "inferred"
+          "name": "roll",
+          "type": "angle",
+          "unit": "0.1deg"
         },
         {
           "index": 3,
-          "name": "f3",
-          "kind": "changing",
-          "source": "inferred"
+          "name": "yaw",
+          "type": "angle",
+          "unit": "0.1deg"
         }
       ],
-      "samples": 20,
-      "source": "inferred"
+      "source": "user"
+    },
+    {
+      "match": {
+        "tag": "$S"
+      },
+      "fields": [
+        {
+          "index": 1,
+          "name": "state",
+          "type": "state"
+        }
+      ],
+      "source": "user"
     }
   ],
   "provenance": {
-    "source": "inferred",
-    "by": "infer v1",
-    "at": "2026-11-19T20:01:47",
-    "sample_sha256": "9ab06bb0c0a695bb6a6dbc63283032a532dd278519d56739f2ef9d0d7e73c5b0",
-    "sample_head_hex": "24 50 2c 30",
-    "lines": 49,
-    "confidence": 0.75
+    "decided_by": "tester",
+    "evidence": "protocol.md:44-46（$S/$P/$M 的上报帧说明）",
+    "at": "2026-11-24T09:10"
   },
   "confirmed": {
     "by": "human",
-    "at": "2026-11-19T20:05:06",
-    "note": "测试方临时激活，跑完流水线请用户确认是否保留"
+    "at": "2026-11-22T13:43:32",
+    "note": "真机测试用"
   }
 }
