@@ -86,7 +86,7 @@ export function initNotes(deps) {
       pushEventRaw(done);
       return;
     }
-    pushEvent(note.target === 'ai' ? '💬→AI' : '💬注释', note.text);
+    // B2：对话只进底栏，不进状态轨道
   }
 
   function send() {

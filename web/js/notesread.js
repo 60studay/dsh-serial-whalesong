@@ -29,9 +29,7 @@ export function initNotesRead(deps) {
           if (pushEvent) pushEvent('bad', '没发出去：' + (errLine ? errLine(data.error) : ''));
           return;
         }
-        if (pushEvent) {
-          pushEvent('', (target === 'ai' ? '💬→AI ' : '💬注释 ') + body);
-        }
+        // B2：对话只在底栏显示，不再推到状态轨道（状态轨道只放系统事件）
       })
       .catch(function (exc) {
         if (pushEvent) pushEvent('bad', '没发出去：' + ((exc && exc.message) || exc));
