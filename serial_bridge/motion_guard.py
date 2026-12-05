@@ -135,14 +135,6 @@ class Guard(object):
         text = "已自动停车（%d 秒未收到后续命令）" % int(waited)
         if error:
             text += "（发送失败：%s）" % error
-        if by_sender:
-            try:
-                from . import send_tx as _st
-                _st.write({"runtime_root": cfg.get("_runtime_root") or ""},
-                          via="watchdog", actor="ai", source="watchdog",
-                          command=command[:40], total_ms=0.0)
-            except Exception:
-                pass
         try:
             from . import events as events_mod
             events_mod.append(str(self.paths.get("runtime_root") or ""), "motion-stop",
@@ -161,15 +153,27 @@ class Guard(object):
             try:
                 path = self._state()
                 if os.path.isfile(path):
-                    with open(path, encoding="utf-8-sig") as handle:
-                        payload = json.load(handle)
-                    if time.time() - float(payload.get("ts") or 0) > \
-                            float(payload.get("max_ms") or 10000) / 1000.0:
+                    claim = path + ".firing"
+                    try:
+                        os.replace(path, claim)     # 一次性闩：只有一个线程能改名成功
+                    except OSError:
+                        continue
+                    fired = False
+                    try:
+                        with open(claim, encoding="utf-8-sig") as handle:
+                            payload = json.load(handle)
+                        if time.time() - float(payload.get("ts") or 0) > \
+                                float(payload.get("max_ms") or 10000) / 1000.0:
+                            self._fire(payload)
+                            fired = True
+                    finally:
                         try:
-                            os.remove(path)
+                            if fired:
+                                os.remove(claim)
+                            else:
+                                os.replace(claim, path)   # 还没到期：放回去，下一拍再看
                         except OSError:
                             pass
-                        self._fire(payload)
             except Exception:
                 pass
             self.stop_event.wait(_POLL_S)
