@@ -64,3 +64,9 @@ _*.log
 _*.log.*
 !_需求文档/结构账本.md
 !_webapi_http.py
+
+# 场景删除后的回收目录（运行时产物）
+protocols/.trash/
+
+# 带后缀的备份（*.bak 匹配不到 .bak-150 这种）
+*.bak-*
