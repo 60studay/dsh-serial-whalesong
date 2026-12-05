@@ -51,8 +51,7 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
         from .cli import Logger  # 延迟导入避免循环
         self.logger = Logger(paths["log_root"], scene_name)
         self.chan = Channel(paths["log_root"])
-        self.mode = mode if mode in ("light", "watch") else "light"
-        self.port = int(port or self.scene.cfg.get("web_port") or DEFAULT_PORT)
+        self.mode = mode if mode in ("light", "watch") else "light"; self.port = int(port or self.scene.cfg.get("web_port") or DEFAULT_PORT)
         self.httpd = None
         self._started_at = time.time()
         try:
@@ -369,6 +368,8 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
                 if resp.status == 200:
                     return url
         except Exception as exc:  swallow("supervisor.py:369", exc)
+        try: from . import web_instances; return web_instances.find_existing(self.scene_name, url)
+        except Exception as exc:  swallow("supervisor.py:b4", exc)   # B4：实例文件没写成时再扫端口
         return ""
 
     def _write_instance(self, url):
@@ -630,7 +631,6 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
 
     def static_stamp(self):
         """静态文件（index.html / app.js / app.css）的 mtime 指纹。
-
         1.61：实例不再缓存 HTML，但**已经加载到浏览器里的 JS** 仍是旧的；
         页面拿它和自己的加载时间比一下，就能提示"实例/页面已过期，刷一下"。
         """

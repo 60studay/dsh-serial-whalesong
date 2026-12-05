@@ -18,6 +18,8 @@ export function initAiChat(deps) {
   if (!box) return null;
 
   let lastSeq = 0;
+  const seenSeq = {};   // B3：按 seq 去重（同一句只画一次）
+  let polling = false;   // B3：轮询不并发
   // 16:6x（用户选 2）：**只有最新那条问题的按钮可点**，旧的按钮变灰但**留着**
   const rows = [];
   let timer = null;
@@ -134,16 +136,22 @@ export function initAiChat(deps) {
   }
 
   function poll() {
+    if (polling) return;
+    polling = true;
     api('/notes?since=' + lastSeq).then(function (data) {
       if (!data || !data.ok) return;
       (data.notes || []).forEach(function (note) {
         lastSeq = Math.max(lastSeq, note.seq || 0);
+        if (note.seq) {
+          if (seenSeq[note.seq]) return;
+          seenSeq[note.seq] = true;
+        }
         const _fromAI = note.actor === 'ai' && note.target === 'human';
         const _fromMe = note.actor === 'human' && note.target === 'ai';
         if (!_fromAI && !_fromMe) return;
         bubble(note);
       });
-    }).catch(function () { /* 轮询失败不吵人 */ });
+    }).catch(function () { /* 轮询失败不吵人 */ }).then(function () { polling = false; });
   }
 
   poll();
