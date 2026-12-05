@@ -5,7 +5,7 @@
   "parity": "N",
   "stopbits": 1,
   "timeout_read_ms": 300,
-  "wait_first_byte_ms": 500,
+  "wait_first_byte_ms": 300,
   "quiet_ms": 200,
   "newline": "\\r\\n",
   "web_port": 8898,
