@@ -34,6 +34,31 @@ const MAP = {
   '外观设置': 'Appearance',
   '其他设置': 'Settings',
   '⚙ 其他设置': '⚙ Settings',
+  '没写死口号也能用；选过的只存运行期状态（重启仍在），不改 config.json。':
+    'No hard-coded port needed; selections are runtime-only (survive restart) and do not touch config.json.',
+  '场景配置 = 这个设备用哪个口、多少波特率、发什么命令、回什么算正常。不启用也能用：直接选端口 + 波特率发。':
+    'Scene = which port, baud, command, and what a healthy reply looks like. Optional: you can just pick a port and send.',
+  '点输入框时弹出该场景的命令列表（可增量过滤、双击直发）。 关掉后输入框就是普通输入框，不会自动弹层。':
+    'Click the input to pop the scene command list (type to filter, double-click to send). Turn off for a plain input.',
+  '十六进制模式下输入也按 hex 解析（如 AA 55 01）':
+    'In Hex mode, input is parsed as hex too (e.g. AA 55 01)',
+  '文字模式下收发都按这个编码；十六进制模式不受影响':
+    'Text mode uses this encoding both ways; Hex mode is unaffected.',
+  '轻模式不占口，可与 AI、串口助手共存；监视模式占口但能看连续数据流。':
+    'Light mode holds no port lock (works alongside AI / your serial tool). Watch mode locks the port but streams data.',
+  '按间隔自动发一条命令，与「异常判定」互不影响':
+    'Sends one command on an interval; independent of Rules.',
+  '收到数据时按规则检查，出错只记日志，不影响收发':
+    'Checks data against rules when received; errors are logged only.',
+  '规则保存在场景 config.json；规则出错只记日志，不影响收发':
+    'Rules live in the scene config.json; rule errors are logged only.',
+  '白名单为空 = 禁止一切自动命令。': 'Empty whitelist = all auto commands blocked.',
+  '退出会停服务并关闭串口，之后网页无法访问。':
+    'Quitting stops the service and closes the port; this page will stop working.',
+  '— 未启用': '— not enabled',
+  '改': 'Edit',
+  '如：R, X, Z': 'e.g. R, X, Z',
+  '观测：—': 'Watch: —',
   '取消': 'Cancel',
   '保存': 'Save',
   '清空读取预算': 'Clear budget',
