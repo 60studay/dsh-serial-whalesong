@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 /* 16:2x：输入框下面那块，从「接了的端口」改成**你和我对话的位置**。
  *
  * 用户的设想：
@@ -39,7 +40,7 @@ export function initAiChat(deps) {
     if (box.querySelector('.ai-chat-empty')) return;
     const hint = document.createElement('div');
     hint.className = 'ai-chat-empty';
-    hint.textContent = EMPTY_HINT;
+    hint.textContent = tr(EMPTY_HINT);
     box.appendChild(hint);
   }
 

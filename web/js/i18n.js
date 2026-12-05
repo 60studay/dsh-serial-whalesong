@@ -77,7 +77,7 @@ const MAP = {
 const KEY = 'whale.lang';
 const BRAND = { zh: '鲸歌', en: BRAND_EN };
 const original = new WeakMap();
-const CONTAINERS = ['header', 'aside', '#tabs', '#timeline', '.tl-head', '.composer',
+const CONTAINERS = ['header', 'aside', '#tabs', '#timeline', '.tl-head', '.composer', '#guardBox',
                     '#themeModal', '#otherModal', '.hint-rows'];
 
 function current() {
@@ -154,6 +154,11 @@ export function setLang(lang) {
 export function initI18n() {
   applyLang();
   return current();
+}
+
+export function tr(text) {
+  const hit = MAP[String(text || '').trim()];
+  return hit && current() === 'en' ? hit : text;
 }
 
 export function getLang() {
