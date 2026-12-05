@@ -124,7 +124,7 @@ export function initOtherSettings(deps) {
     button.addEventListener('click', function () { show(true); load(); });
   }
   $('btnRetClose')?.addEventListener('click', close);
-  const langSel = document.getElementById('uiLang');
+  const langSel = $('uiLang');
   if (langSel) {
     langSel.value = getLang();
     langSel.addEventListener('change', function () { setLang(langSel.value); });
