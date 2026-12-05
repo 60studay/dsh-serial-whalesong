@@ -107,8 +107,12 @@ export function createFrameView(opts) {  var appendTx = opts.appendTx;
       filter = filter === 'page' ? 'all' : 'page';
       try { localStorage.setItem('whale.frameFilter', filter); } catch (e) {}
       paint();
-      if (onClear) onClear();
-      loadHistory(50, {});
+      // T1（对面 10:10）：切过滤不清空、不重置 seen —— 已显示的历史保留，
+      // 只对之后的数据生效；想看历史请再点「载入历史」（会按当前过滤补）。
+      if (pushEvent) {
+        pushEvent('', '过滤已切到「' + (filter === 'page' ? '显示本页面' : '显示全部') +
+          '」，只对之后的数据生效；已显示的历史保留');
+      }
     });
     paint();
     host.insertBefore(btn, host.firstChild);   // 放在「载入历史」左边；清空仍在最右
@@ -129,6 +133,7 @@ export function createFrameView(opts) {  var appendTx = opts.appendTx;
       // 串口回显区的 appendNote 是另一种东西（对回显的淡色说明），不能拿来装对话。
       if (f.kind === 'note') return;
       if (f.kind === 'system') return;
+      if (!keepSource(f.source || 'auto')) return;   // 按当前过滤显示
       appendTx(f.source || 'auto', f.tx, f.ts);
       remember({ kind: 'tx', who: f.source || 'auto', cmd: f.tx, ts: f.ts });
       if (dispMode() === 'hex') {
@@ -181,6 +186,8 @@ export function createFrameView(opts) {  var appendTx = opts.appendTx;
     var added = 0;
     var firstLogRow = null;
     frames.forEach(function (f) {
+      // 过滤掉的帧**不要**标记 seen：切到「显示全部」再载入时还能补出来
+      if (!keepSource(f.source || 'auto')) return;
       if (frameSeen(f)) return;
       // 2026-11-15：note / system 帧不进串口回显区（历史重放也一样）
       if (f.kind === 'note') return;   // 对话内容不进串口区
