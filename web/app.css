@@ -697,3 +697,4 @@
                white-space: nowrap; overflow: hidden; }
 .gate-name { display: inline-block; max-width: 12em; overflow: hidden;
              text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
+  html[lang="en"] .brand-name { letter-spacing: .06em; font-weight: 600; }

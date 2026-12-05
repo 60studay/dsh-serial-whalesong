@@ -2,6 +2,8 @@
  * 做法：遍历这些容器里的文本节点，命中字典就替换；切回中文时用 WeakMap 还原原文。
  * 不做：运行时拼出来的文案（状态、告警、错误、hint 长句）—— 那些要全量 t() 化，已列待办。
  */
+const BRAND_EN = 'WhaleSong';   // 想换名字只改这一处
+
 const MAP = {
   '串口设置': 'Serial',
   '串口': 'Port',
@@ -31,6 +33,7 @@ const MAP = {
   '自动命令白名单（逗号分隔）': 'Auto commands (comma)',
   '外观设置': 'Appearance',
   '其他设置': 'Settings',
+  '⚙ 其他设置': '⚙ Settings',
   '暂停并释放串口': 'Release port',
   '彻底退出': 'Quit',
   '串口收发': 'Console',
@@ -72,6 +75,7 @@ const MAP = {
 };
 
 const KEY = 'whale.lang';
+const BRAND = { zh: '鲸歌', en: BRAND_EN };
 const original = new WeakMap();
 const CONTAINERS = ['header', 'aside', '#tabs', '#timeline', '.tl-head', '.composer',
                     '#themeModal', '#otherModal', '.hint-rows'];
@@ -110,7 +114,16 @@ function translate(root) {
   });
 }
 
+function applyBrand() {
+  const node = document.getElementById('brandName');
+  if (node) node.textContent = BRAND[current()];
+  const mark = document.querySelector('.brand-mark');
+  if (mark) mark.setAttribute('aria-label', BRAND[current()]);
+  document.title = BRAND[current()];
+}
+
 export function applyLang() {
+  applyBrand();
   CONTAINERS.forEach(function (sel) {
     document.querySelectorAll(sel).forEach(function (root) {
       translate(root);
