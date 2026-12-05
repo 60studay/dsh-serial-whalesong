@@ -18,7 +18,7 @@ import { initComposer } from './js/composer.js';
 import { initCommandPalette } from './js/cmdpalette.js';
 import { initSceneGate, initSceneSwitch } from './js/scenegate.js';
 import { initNotesRead } from './js/notesread.js';
-import { initI18n } from './js/i18n.js';
+import { initI18n, tr } from './js/i18n.js';
 import { initPortChips } from './js/portchips.js';
 import { initPending, startWaiting } from './js/pending.js';
 import { initAiChat } from './js/aichat.js';
@@ -110,7 +110,7 @@ var frames = createFrameView({
   }
 
   var // 用户 11-13：人类接管 = 暂停（AI 停在这一步，不会自己重试）
-  STATE_LABEL = { human: '暂停中（AI 已停）', ai: 'AI 托管', paused: '已暂停' };
+  STATE_LABEL = { human: tr('暂停中（AI 已停）'), ai: tr('AI 托管'), paused: tr('已暂停') };
 
   /* 12:50：出错不拖垮整页 —— 具体包装在 web/js/renderguard.js */
   function renderStatus(data) {
@@ -150,7 +150,7 @@ var frames = createFrameView({
       $('portPill').textContent = kindLabel + ' ' + (data.port || '未连接') + ' @ ' + (data.baud || '?');
     }
     $('portPill').title = tp.frame ? (kindLabel + ' ' + (tp.frame || '')) : kindLabel;
-    $('modePill').textContent = data.mode === 'watch' ? '监视模式（占口）' : '轻模式（不占口）';
+    $('modePill').textContent = data.mode === 'watch' ? tr('监视模式（占口）') : tr('轻模式（不占口）');
     document.querySelector('input[name=wmode][value=' + (data.mode || 'light') + ']').checked = true;
 
     var lock = $('portLock');
@@ -191,7 +191,7 @@ var frames = createFrameView({
     var owner = data.port_owner || {};
     refreshWaitButton(data.port_owner);
     var oe = $('portOwner');
-    var OWNER_LABEL = { ours: '被本网页占用', other: '被其他程序占用', free: '可用', unknown: '轻模式（不占口）' };
+    var OWNER_LABEL = { ours: tr('被本网页占用'), other: tr('被其他程序占用'), free: tr('可用'), unknown: tr('轻模式（不占口）') };
     var shown = owner;
     if (probeResult && (Date.now() - probeResult.at) < 8000) shown = probeResult;
     oe.dataset.owner = shown.owner || 'unknown';
@@ -228,7 +228,7 @@ var frames = createFrameView({
 
     // 暂停/恢复按钮
     var running = !!data.watch_running;
-    $('btnPausePort').textContent = running ? '暂停并释放串口' : '恢复占用';
+    $('btnPausePort').textContent = tr(running ? '暂停并释放串口' : '恢复占用');
     $('btnPausePort').disabled = false;
     $('pauseHint').textContent = data.hold_released_reason
       ? '已释放：' + data.hold_released_reason
@@ -307,7 +307,7 @@ var frames = createFrameView({
     }
     var ow = owner.owner || 'unknown';
     if (lastStatus.owner !== null && lastStatus.owner !== ow) {
-      var OWNER_TEXT = { ours: '被本网页占用', other: '被其他程序占用', free: '可用', unknown: '轻模式（不占口）' };
+      var OWNER_TEXT = { ours: tr('被本网页占用'), other: tr('被其他程序占用'), free: tr('可用'), unknown: tr('轻模式（不占口）') };
       pushEvent(ow === 'other' ? 'bad' : '', '串口' + (OWNER_TEXT[ow] || ow));
     }
     var alertCount = alerts.length;

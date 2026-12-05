@@ -34,6 +34,15 @@ const MAP = {
   '外观设置': 'Appearance',
   '其他设置': 'Settings',
   '⚙ 其他设置': '⚙ Settings',
+  '取消': 'Cancel',
+  '保存': 'Save',
+  '清空读取预算': 'Clear budget',
+  '立即清理': 'Prune now',
+  '删除外观图片': 'Remove background',
+  '原始数据上限（MB，默认 100）': 'Raw data cap (MB, default 100)',
+  '常驻监听（一直听串口，默认关）': 'Always listen (off by default)',
+  '开启': 'On',
+
   '串口收发内容会显示在这里…': 'Serial output appears here…',
   '这句话发给谁': 'Who gets this',
   '值守多少分钟（中途有人说话不会重置总时长）': 'Guard minutes (talking does not reset the total)',
@@ -127,17 +136,30 @@ function applyBrand() {
   document.title = BRAND[current()];
 }
 
+function applyRootAttrs(root) {
+  if (!root || !root.getAttribute) return;
+  ['placeholder', 'aria-label', 'title'].forEach(function (attr) {
+    const raw = root.getAttribute(attr);
+    if (!raw) return;
+    if (!original.has(root)) original.set(root, raw);
+    const hit = MAP[String(raw).trim()];
+    if (hit) root.setAttribute(attr, current() === 'en' ? hit : original.get(root));
+  });
+}
+
 export function applyLang() {
   applyBrand();
   CONTAINERS.forEach(function (sel) {
     document.querySelectorAll(sel).forEach(function (root) {
+      applyRootAttrs(root);
       translate(root);
-      root.querySelectorAll('[aria-label]').forEach(function (node) {
-        const text = node.getAttribute('aria-label');
+      root.querySelectorAll('[aria-label], [title]').forEach(function (node) {
+        const attr = node.hasAttribute('aria-label') ? 'aria-label' : 'title';
+        const text = node.getAttribute(attr);
         if (!original.has(node)) original.set(node, text);
         const hit = MAP[text.trim()];
         if (!hit) return;
-        node.setAttribute('aria-label', current() === 'en' ? hit : original.get(node));
+        node.setAttribute(attr, current() === 'en' ? hit : original.get(node));
       });
       root.querySelectorAll('[placeholder]').forEach(function (node) {
         const text = node.getAttribute('placeholder');

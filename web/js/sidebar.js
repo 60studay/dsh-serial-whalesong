@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 /**
  * 侧栏控件（1.26：从 app.js 摘出来，app.js 只剩 105 行余量，再涨 5 行就踩线）
  *
@@ -154,13 +155,13 @@ export function initSidebar(opts) {
   var extendBtn = document.getElementById('guardExtendBtn');
     if (extendBtn) {
       extendBtn.hidden = !info.active;
-      if (info.active) extendBtn.textContent = '续 ' + minutesWanted() + ' 分';
+      if (info.active) extendBtn.textContent = tr('续时');
     }
     // 2026-11-15（用户）：值守中不靠"再点同一个开关"，而是显示一个明确的「立即结束值守」
     var stopBtn = document.getElementById('guardStopBtn');
     if (stopBtn) { stopBtn.hidden = !info.active; }
     btn.hidden = !!info.active;
-    btn.textContent = '开始值守';
+    btn.textContent = tr('开始值守');
     btn.title = '点一下：你跟我说话时自动进入值守模式';
     btn.classList.toggle('on', !!info.active);
   }
