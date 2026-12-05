@@ -526,3 +526,15 @@ body.hint-tall .hint-foot {
   padding: 4px 8px; text-align: center; border-bottom: 1px dashed var(--line);
 }
 .ai-chat-more:hover { color: var(--fg); }
+
+/* R1：AI 标识 / 需要动作 / 长消息折叠 */
+.ai-chat-who { flex: 0 0 auto; font-size: 11px; font-weight: 600; color: var(--accent); }
+.ai-chat-row.mine .ai-chat-who { color: var(--muted); }
+.ai-chat-need { flex: 0 0 auto; font-size: 11px; padding: 1px 7px; border-radius: 9px;
+  background: color-mix(in srgb, #d99a2b 18%, transparent); color: #b3761a;
+  border: 1px solid color-mix(in srgb, #d99a2b 45%, transparent); }
+.ai-chat-row.clamped .ai-chat-text { display: -webkit-box; -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical; overflow: hidden; }
+.ai-chat-expand { flex: 0 0 auto; font-size: 11px; padding: 0 4px; border: 0;
+  background: transparent; color: var(--accent); cursor: pointer; }
+.ai-chat-expand:hover { text-decoration: underline; }

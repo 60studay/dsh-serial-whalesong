@@ -71,11 +71,24 @@ export function initAiChat(deps) {
       ' ' + p2(when.getHours()) + ':' + p2(when.getMinutes()) + ':' + p2(when.getSeconds());
     row.appendChild(stamp);
 
+    // R1-A：谁说的一眼能看出来（你：右对齐灰底；AI：左侧标签 + 色条）
+    const who = document.createElement('span');
+    who.className = 'ai-chat-who';
+    who.textContent = mine ? tr('你') + '：' : 'AI：';
+    row.appendChild(who);
+
+    // R1-B：需要动作 ≠ 出错。只给"等你做点什么"用「❗需要你操作」，⚠ 留给真错误
+    if (note.need === 'action' && !old) {
+      const need = document.createElement('span');
+      need.className = 'ai-chat-need';
+      need.textContent = '❗需要你操作';
+      need.title = '这条消息在等你做点什么（不是报错）';
+      row.appendChild(need);
+    }
+
     const text = document.createElement('span');
     text.className = 'ai-chat-text';
-    // 旧消息不再打 ⚠（它不是"现在等你回答"），只留文字
-    text.textContent = (note.need === 'action' && !old ? '⚠ ' : '') +
-      (mine ? tr('你') + '：' : '') + (note.text || '') + (old ? tr('（较早）') : '');
+    text.textContent = (note.text || '') + (old ? tr('（较早）') : '');
     row.appendChild(text);
 
     (mine ? [] : (note.options || [])).forEach(function (option) {
@@ -99,6 +112,30 @@ export function initAiChat(deps) {
       });
       row.appendChild(btn);
     });
+
+    // R1-C：超过两行折叠 + 「…展开」。行内 span 量不准，临时 display:block 量全文
+    try {
+      requestAnimationFrame(function () {
+        const prev = text.style.display;
+        text.style.display = 'block';
+        const full = text.scrollHeight;
+        text.style.display = prev;
+        const line = parseFloat(getComputedStyle(text).lineHeight) || 18;
+        if (full > line * 2.4) {
+          row.classList.add('clamped');
+          const more = document.createElement('button');
+          more.type = 'button';
+          more.className = 'ai-chat-expand';
+          more.textContent = tr('…展开');
+          more.title = '点开看全文';
+          more.addEventListener('click', function () {
+            const on = row.classList.toggle('clamped');
+            more.textContent = on ? tr('…展开') : tr('收起');
+          });
+          row.appendChild(more);
+        }
+      });
+    } catch (e) { /* 量不到就全显示 */ }
 
     rows.push({ el: row, hasOptions: !mine && Boolean((note.options || []).length) && !old });
     box.appendChild(row);
