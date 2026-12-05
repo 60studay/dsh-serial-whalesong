@@ -88,7 +88,7 @@
            现在还没到用的时候，标签藏起来、页面里也不再轮询它。
            恢复办法：删掉下面这个 hidden，并把 app.js 的 CHANNEL_ENABLED 改成 true。
            接口与自检都还在（/channel 那几条照常过），只是界面上看不见。 -->
-      <button class="tab" data-pane="channel" title="AI 协作：声明 / 证据 / 未验证（不同于底栏的对话与值守）" data-i18n="tabAI">AI 协作<span id="chanBadge" hidden>0</span></button>
+      <button class="tab" data-pane="channel" style="display:none" title="AI 协作：声明 / 证据 / 未验证（不同于底栏的对话与值守）" data-i18n="tabAI">AI 协作<span id="chanBadge" hidden>0</span></button>
     </div>
 
     <div id="paneSerial" class="pane">
@@ -313,7 +313,7 @@
          真正的设置在下面那个弹窗里。 -->
     <!-- 用户 20:50：这一横分成两个按钮，杂项一律进「其他设置」 -->
     <div class="row" style="gap:8px">
-      <button class="ghost" id="btnOpenTheme" style="flex:1" data-i18n="theme">🎨 外观设置</button>
+      <button class="ghost" id="btnOpenTheme" style="flex:1" data-i18n="theme">外观设置</button>
       <button class="ghost" id="btnOpenOther" style="flex:1" data-i18n="other">⚙ 其他设置</button>
     </div>
 

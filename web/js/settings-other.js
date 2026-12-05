@@ -30,7 +30,7 @@ const TEMPLATE = `
           <option value="zh">中文</option>
           <option value="en">English (preview)</option>
         </select>
-        <span class="hint" style="flex:1">英文目前只翻译了主要标签，属于样张</span>
+        <span class="hint" style="flex:1">英文覆盖侧栏/顶栏/底栏/弹窗的静态标签；运行时文案仍在补（全量 i18n 已列待办）</span>
       </div></div>
     <div class="hint" id="retUsage">占用读取中…</div>
     <div class="hint" id="budgetLine">读取预算读取中…</div>
@@ -61,7 +61,7 @@ const FIELDS = {
   retHistoryMb: 'retention_history_max_mb',
 };
 
-import { setLang, getLang } from './i18n.js';
+import { setLang, getLang, applyLang } from './i18n.js';
 
 export function initOtherSettings(deps) {
   const { $, api, post, pushEvent } = deps;
@@ -72,7 +72,7 @@ export function initOtherSettings(deps) {
   document.body.appendChild(modal);
 
   // 弹窗用 .modal.show 控制显隐（和 themeModal 同一套 CSS），不是 hidden 属性
-  const show = (value) => { modal.classList.toggle('show', !!value); };
+  const show = (value) => { modal.classList.toggle('show', !!value); if (value) applyLang(); };
   const close = () => show(false);
   modal.addEventListener('click', function (ev) {
     if (ev.target === modal) close();

@@ -1,57 +1,145 @@
-/* 语言试点（2026-12-05）：只翻译带 data-i18n 的静态标签 —— 用来"看看英文什么样子"。
- * 真正的全量 i18n（含运行时拼的文案）工作量大，列进待办，不在这里假装做完。
+/* 语言（2026-12-05 试点扩展）：把顶栏 / 侧栏 / 底栏 / 弹窗里的**静态中文**整句换成英文。
+ * 做法：遍历这些容器里的文本节点，命中字典就替换；切回中文时用 WeakMap 还原原文。
+ * 不做：运行时拼出来的文案（状态、告警、错误、hint 长句）—— 那些要全量 t() 化，已列待办。
  */
-const DICT = {
-  zh: {
-    tabSerial: '串口收发',
-    tabAI: 'AI 协作',
-    timeline: '状态轨道',
-    history: '载入历史',
-    clear: '清空',
-    send: '发送',
-    theme: '🎨 外观设置',
-    other: '⚙ 其他设置',
-  },
-  en: {
-    tabSerial: 'Console',
-    tabAI: 'AI Board',
-    timeline: 'Status',
-    history: 'History',
-    clear: 'Clear',
-    send: 'Send',
-    theme: '🎨 Appearance',
-    other: '⚙ Settings',
-  },
+const MAP = {
+  '串口设置': 'Serial',
+  '串口': 'Port',
+  '波特率': 'Baud',
+  'AI 自动选择': 'Auto-detect',
+  '场景配置': 'Scenes',
+  '命令面板': 'Command palette',
+  '显示模式': 'Display',
+  '文字': 'Text',
+  '十六进制': 'Hex',
+  '编码': 'Encoding',
+  '自动（先 UTF-8，失败才退 GBK）': 'Auto (UTF-8, fallback GBK)',
+  '连接模式': 'Mode',
+  '轻模式': 'Light',
+  '监视': 'Watch',
+  '轻模式（不占口）': 'Light (no lock)',
+  '定时发送': 'Timed send',
+  '命令': 'Command',
+  '间隔 (ms)': 'Interval (ms)',
+  '异常判定': 'Rules',
+  '判定来源': 'Source',
+  '仅定时轮询': 'Timed polls',
+  '仅手动命令': 'Manual only',
+  '全部': 'All',
+  '规则': 'Rules',
+  '+ 添加规则': '+ Add rule',
+  '自动命令白名单（逗号分隔）': 'Auto commands (comma)',
+  '外观设置': 'Appearance',
+  '其他设置': 'Settings',
+  '暂停并释放串口': 'Release port',
+  '彻底退出': 'Quit',
+  '串口收发': 'Console',
+  'AI 协作': 'AI Board',
+  '状态轨道': 'Status',
+  '载入历史': 'History',
+  '清空': 'Clear',
+  '发送': 'Send',
+  '人工': 'Human',
+  'AI 托管': 'AI',
+  '控制权': 'Control',
+  '设备': 'Device',
+  '发给 AI': 'To AI',
+  '注释': 'Note',
+  '叫醒谁': 'Wake list',
+  '输入指令，回车发送（Shift+回车换行）': 'Type a command; Enter sends (Shift+Enter = newline)',
+  '显示本页面': 'This page',
+  '显示全部': 'All sources',
+  '值守': 'Guard',
+  '续时': 'Extend',
+  '立即结束值守': 'Stop guard',
+  '恢复占用': 'Resume port',
+  '开始值守': 'Start guard',
+  '暂停并释放串口': 'Release port',
+  '网页仍可用，只是把串口让给串口助手。': 'Page stays usable; the port goes to your serial tool.',
+  '这里是你和我的对话：我发给你的话、带选项的问题都会出现在这里。':
+    'This is our chat: what I send you and questions with options appear here.',
+
+  '分钟': 'min',
+  '续时': 'Extend',
+  '立即结束值守': 'Stop guard',
+  '叫醒谁': 'Wake who',
+  '收起': 'Collapse',
+  'AI 正在看': 'AI watching',
+  '这里是你和我的对话：我发给你的话、带选项的问题都会出现在这里。':
+    'This is our chat: what I send you and questions with options appear here.',
+  '人工控制：AI 不能发命令，你可以直接用串口助手':
+    'Human control: the AI cannot send; you can use the port directly.',
 };
 
 const KEY = 'whale.lang';
+const original = new WeakMap();
+const CONTAINERS = ['header', 'aside', '#tabs', '#timeline', '.tl-head', '.composer',
+                    '#themeModal', '#otherModal', '.hint-rows'];
 
 function current() {
-  try {
-    return localStorage.getItem(KEY) === 'en' ? 'en' : 'zh';
-  } catch (e) {
-    return 'zh';
-  }
+  try { return localStorage.getItem(KEY) === 'en' ? 'en' : 'zh'; } catch (e) { return 'zh'; }
 }
 
-function apply(lang) {
-  const table = DICT[lang === 'en' ? 'en' : 'zh'];
-  document.querySelectorAll('[data-i18n]').forEach(function (node) {
-    const key = node.getAttribute('data-i18n');
-    const text = table[key];
-    if (text) node.textContent = text;
+function walk(root, fn) {
+  const nodes = [];
+  const kids = root.childNodes || [];
+  for (let i = 0; i < kids.length; i += 1) {
+    const node = kids[i];
+    if (node.nodeType === 3) nodes.push(node);
+    else if (node.nodeType === 1 && !['SCRIPT', 'STYLE', 'OPTION', 'TEXTAREA'].includes(node.tagName)) {
+      nodes.push(...[]);
+      walk(node, fn);
+    }
+  }
+  nodes.forEach(fn);
+}
+
+function translate(root) {
+  walk(root, function (node) {
+    const raw = node.nodeValue;
+    const text = raw.trim();
+    if (!text) return;
+    if (!original.has(node)) original.set(node, raw);
+    if (current() === 'en') {
+      const hit = MAP[text];
+      if (hit) node.nodeValue = raw.replace(text, hit);
+    } else {
+      const before = original.get(node);
+      if (before !== undefined) node.nodeValue = before;
+    }
   });
-  document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
+}
+
+export function applyLang() {
+  CONTAINERS.forEach(function (sel) {
+    document.querySelectorAll(sel).forEach(function (root) {
+      translate(root);
+      root.querySelectorAll('[placeholder]').forEach(function (node) {
+        const text = node.getAttribute('placeholder');
+        if (!original.has(node)) original.set(node, text);
+        const hit = MAP[text.trim()];
+        if (!hit) return;
+        node.setAttribute('placeholder', current() === 'en' ? hit : original.get(node));
+      });
+      root.querySelectorAll('option').forEach(function (opt) {
+        const text = opt.textContent.trim();
+        const hit = MAP[text];
+        if (!hit) return;
+        if (!original.has(opt)) original.set(opt, opt.textContent);
+        opt.textContent = current() === 'en' ? hit : original.get(opt);
+      });
+    });
+  });
+  document.documentElement.lang = current() === 'en' ? 'en' : 'zh-CN';
 }
 
 export function setLang(lang) {
-  const value = lang === 'en' ? 'en' : 'zh';
-  try { localStorage.setItem(KEY, value); } catch (e) {}
-  apply(value);
+  try { localStorage.setItem(KEY, lang === 'en' ? 'en' : 'zh'); } catch (e) {}
+  applyLang();
 }
 
 export function initI18n() {
-  apply(current());
+  applyLang();
   return current();
 }
 
