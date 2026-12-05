@@ -1,0 +1,606 @@
+{
+  "generated_at": "2026-11-16 18:53:09",
+  "port": "COM7",
+  "baud": 115200,
+  "board": "stc8g-lab v5",
+  "tool": "hw_matrix.py",
+  "results": [
+    {
+      "id": "T1",
+      "desc": "一问一答",
+      "cmd": "V",
+      "expect": [
+        "OK VER"
+      ],
+      "hit": true,
+      "ok": true,
+      "elapsed_ms": 56.1,
+      "stats": {
+        "bytes": 21,
+        "lines": 1,
+        "frames_est": 0,
+        "ascii_ratio": 1.0,
+        "max_gap_ms": 0.0,
+        "duration_ms": 0.0,
+        "b_per_s": null
+      },
+      "head_hex": "4f 4b 20 56 45 52 20 73 74 63 38 67 2d 6c 61 62 20 76 35 0d 0a",
+      "head_text": "OK VER stc8g-lab v5\\r\\n"
+    },
+    {
+      "id": "T2",
+      "desc": "超短回包",
+      "cmd": "A",
+      "expect": [
+        "ERR CMD"
+      ],
+      "hit": true,
+      "ok": true,
+      "elapsed_ms": 66.5,
+      "stats": {
+        "bytes": 11,
+        "lines": 1,
+        "frames_est": 0,
+        "ascii_ratio": 1.0,
+        "max_gap_ms": 0.0,
+        "duration_ms": 0.0,
+        "b_per_s": null
+      },
+      "head_hex": "45 52 52 20 43 4d 44 20 41 0d 0a",
+      "head_text": "ERR CMD A\\r\\n"
+    },
+    {
+      "id": "T2b",
+      "desc": "超短回包(P)",
+      "cmd": "P",
+      "expect": [
+        "OK PONG"
+      ],
+      "hit": true,
+      "ok": true,
+      "elapsed_ms": 57.8,
+      "stats": {
+        "bytes": 9,
+        "lines": 1,
+        "frames_est": 0,
+        "ascii_ratio": 1.0,
+        "max_gap_ms": 0.0,
+        "duration_ms": 0.0,
+        "b_per_s": null
+      },
+      "head_hex": "4f 4b 20 50 4f 4e 47 0d 0a",
+      "head_text": "OK PONG\\r\\n"
+    },
+    {
+      "id": "T3",
+      "desc": "三条粘连",
+      "cmd": "C",
+      "expect": [
+        "OK NEG"
+      ],
+      "hit": true,
+      "ok": true,
+      "elapsed_ms": 66.0,
+      "stats": {
+        "bytes": 22,
+        "lines": 1,
+        "frames_est": 0,
+        "ascii_ratio": 1.0,
+        "max_gap_ms": 0.0,
+        "duration_ms": 0.0,
+        "b_per_s": null
+      },
+      "head_hex": "4f 4b 20 4e 45 47 20 2d 31 30 30 20 2d 31 33 33 36 20 2d 31 0d 0a",
+      "head_text": "OK NEG -100 -1336 -1\\r\\n"
+    },
+    {
+      "id": "T3b",
+      "desc": "粘连(专测)",
+      "cmd": "O",
+      "expect": [
+        "OK O"
+      ],
+      "hit": true,
+      "ok": true,
+      "elapsed_ms": 55.8,
+      "stats": {
+        "bytes": 28,
+        "lines": 1,
+        "frames_est": 0,
+        "ascii_ratio": 1.0,
+        "max_gap_ms": 0.0,
+        "duration_ms": 0.0,
+        "b_per_s": null
+      },
+      "head_hex": "4f 4b 20 4f 20 22 6e 6f 74 65 2c 77 69 74 68 2c 63 6f 6d 6d 61 22 2c 31 2c 32 0d 0a",
+      "head_text": "OK O \"note,with,comma\",1,2\\r\\n"
+    },
+    {
+      "id": "T4",
+      "desc": "长回包 2200B",
+      "cmd": "Z",
+      "expect": [
+        "OK LONG END"
+      ],
+      "hit": true,
+      "ok": true,
+      "elapsed_ms": 284.5,
+      "stats": {
+        "bytes": 2338,
+        "lines": 42,
+        "frames_est": 40,
+        "ascii_ratio": 1.0,
+        "max_gap_ms": 65.8,
+        "duration_ms": 260.0,
+        "b_per_s": 8991.5
+      },
+      "head_hex": "4f 4b 20 4c 4f 4e 47 20 42 45 47 49 4e 0d 0a 24 4c 2c 30 2c 30 31 32 33 34 35 36 37 38 39 41 42 43 44 45 46 2c 30 31 32 33 34 35 36 37 38 39 41",
+      "head_text": "OK LONG BEGIN\\r\\n$L,0,0123456789ABCDEF,0123456789ABCDEF,0123456789ABCDEF\\r\\n$L,1,0123456789ABCDEF,0123456789ABCDEF,012345678"
+    },
+    {
+      "id": "T5",
+      "desc": "回显 开",
+      "cmd": "E1",
+      "expect": [
+        "OK ECHO 1"
+      ],
+      "hit": true,
+      "ok": true,
+      "elapsed_ms": 58.2,
+      "stats": {
+        "bytes": 11,
+        "lines": 1,
+        "frames_est": 0,
+        "ascii_ratio": 1.0,
+        "max_gap_ms": 0.0,
+        "duration_ms": 0.0,
+        "b_per_s": null
+      },
+      "head_hex": "4f 4b 20 45 43 48 4f 20 31 0d 0a",
+      "head_text": "OK ECHO 1\\r\\n"
+    },
+    {
+      "id": "T5b",
+      "desc": "回显 关",
+      "cmd": "E0",
+      "expect": [
+        "OK ECHO 0"
+      ],
+      "hit": true,
+      "ok": true,
+      "elapsed_ms": 57.6,
+      "stats": {
+        "bytes": 15,
+        "lines": 2,
+        "frames_est": 0,
+        "ascii_ratio": 1.0,
+        "max_gap_ms": 0.0,
+        "duration_ms": 0.0,
+        "b_per_s": null
+      },
+      "head_hex": "45 30 0d 0a 4f 4b 20 45 43 48 4f 20 30 0d 0a",
+      "head_text": "E0\\r\\nOK ECHO 0\\r\\n"
+    },
+    {
+      "id": "T6",
+      "desc": "错误回包",
+      "cmd": "X",
+      "expect": [
+        "ERR CMD"
+      ],
+      "hit": true,
+      "ok": true,
+      "elapsed_ms": 61.7,
+      "stats": {
+        "bytes": 11,
+        "lines": 1,
+        "frames_est": 0,
+        "ascii_ratio": 1.0,
+        "max_gap_ms": 0.0,
+        "duration_ms": 0.0,
+        "b_per_s": null
+      },
+      "head_hex": "45 52 52 20 43 4d 44 20 58 0d 0a",
+      "head_text": "ERR CMD X\\r\\n"
+    },
+    {
+      "id": "T7",
+      "desc": "慢速 2s",
+      "cmd": "M1",
+      "expect": [
+        "OK SLOW 1"
+      ],
+      "hit": true,
+      "ok": true,
+      "elapsed_ms": 56.7,
+      "stats": {
+        "bytes": 11,
+        "lines": 1,
+        "frames_est": 0,
+        "ascii_ratio": 1.0,
+        "max_gap_ms": 0.0,
+        "duration_ms": 0.0,
+        "b_per_s": null
+      },
+      "head_hex": "4f 4b 20 53 4c 4f 57 20 31 0d 0a",
+      "head_text": "OK SLOW 1\\r\\n"
+    },
+    {
+      "id": "T7b",
+      "desc": "慢速下一条命令",
+      "cmd": "P",
+      "expect": [
+        "OK PONG"
+      ],
+      "hit": true,
+      "ok": true,
+      "elapsed_ms": 2265.3,
+      "stats": {
+        "bytes": 9,
+        "lines": 1,
+        "frames_est": 0,
+        "ascii_ratio": 1.0,
+        "max_gap_ms": 0.0,
+        "duration_ms": 0.0,
+        "b_per_s": null
+      },
+      "head_hex": "4f 4b 20 50 4f 4e 47 0d 0a",
+      "head_text": "OK PONG\\r\\n"
+    },
+    {
+      "id": "T7c",
+      "desc": "恢复常速",
+      "cmd": "M0",
+      "expect": [
+        "OK SLOW 0"
+      ],
+      "hit": true,
+      "ok": true,
+      "elapsed_ms": 2257.3,
+      "stats": {
+        "bytes": 11,
+        "lines": 1,
+        "frames_est": 0,
+        "ascii_ratio": 1.0,
+        "max_gap_ms": 0.0,
+        "duration_ms": 0.0,
+        "b_per_s": null
+      },
+      "head_hex": "4f 4b 20 53 4c 4f 57 20 30 0d 0a",
+      "head_text": "OK SLOW 0\\r\\n"
+    },
+    {
+      "id": "T8",
+      "desc": "CRC 二进制帧",
+      "cmd": "B",
+      "expect": [
+        "ªU"
+      ],
+      "hit": true,
+      "ok": true,
+      "elapsed_ms": 57.6,
+      "stats": {
+        "bytes": 14,
+        "lines": 0,
+        "frames_est": 0,
+        "ascii_ratio": 0.714,
+        "max_gap_ms": 0.0,
+        "duration_ms": 0.0,
+        "b_per_s": null
+      },
+      "head_hex": "aa 55 08 00 41 42 43 44 45 46 47 48 ef 21",
+      "head_text": "�U\b\u0000ABCDEFGH�!"
+    },
+    {
+      "id": "T9",
+      "desc": "长度前缀帧",
+      "cmd": "U",
+      "expect": [
+        "$LP"
+      ],
+      "hit": true,
+      "ok": true,
+      "elapsed_ms": 55.9,
+      "stats": {
+        "bytes": 12,
+        "lines": 1,
+        "frames_est": 1,
+        "ascii_ratio": 1.0,
+        "max_gap_ms": 0.0,
+        "duration_ms": 0.0,
+        "b_per_s": null
+      },
+      "head_hex": "09 24 4c 50 2c 68 65 6c 6c 6f 0d 0a",
+      "head_text": "\t$LP,hello\\r\\n"
+    },
+    {
+      "id": "T10",
+      "desc": "负数/定点",
+      "cmd": "C",
+      "expect": [
+        "OK NEG"
+      ],
+      "hit": true,
+      "ok": true,
+      "elapsed_ms": 56.7,
+      "stats": {
+        "bytes": 22,
+        "lines": 1,
+        "frames_est": 0,
+        "ascii_ratio": 1.0,
+        "max_gap_ms": 0.0,
+        "duration_ms": 0.0,
+        "b_per_s": null
+      },
+      "head_hex": "4f 4b 20 4e 45 47 20 2d 31 30 30 20 2d 31 33 33 36 20 2d 31 0d 0a",
+      "head_text": "OK NEG -100 -1336 -1\\r\\n"
+    },
+    {
+      "id": "T11",
+      "desc": "含逗号字段",
+      "cmd": "O",
+      "expect": [
+        "note,with,comma"
+      ],
+      "hit": true,
+      "ok": true,
+      "elapsed_ms": 58.6,
+      "stats": {
+        "bytes": 28,
+        "lines": 1,
+        "frames_est": 0,
+        "ascii_ratio": 1.0,
+        "max_gap_ms": 0.0,
+        "duration_ms": 0.0,
+        "b_per_s": null
+      },
+      "head_hex": "4f 4b 20 4f 20 22 6e 6f 74 65 2c 77 69 74 68 2c 63 6f 6d 6d 61 22 2c 31 2c 32 0d 0a",
+      "head_text": "OK O \"note,with,comma\",1,2\\r\\n"
+    },
+    {
+      "id": "T12",
+      "desc": "半包(20ms)",
+      "cmd": "Q",
+      "expect": [
+        "SECOND-HALF"
+      ],
+      "hit": true,
+      "ok": true,
+      "elapsed_ms": 85.1,
+      "stats": {
+        "bytes": 21,
+        "lines": 1,
+        "frames_est": 0,
+        "ascii_ratio": 1.0,
+        "max_gap_ms": 0.0,
+        "duration_ms": 0.0,
+        "b_per_s": null
+      },
+      "head_hex": "4f 4b 20 48 41 4c 46 20 53 45 43 4f 4e 44 2d 48 41 4c 46 0d 0a",
+      "head_text": "OK HALF SECOND-HALF\\r\\n"
+    },
+    {
+      "id": "T13",
+      "desc": "10Hz 遥测 3 秒",
+      "cmd": "T1",
+      "expect": [
+        "OK TELEM 1"
+      ],
+      "hit": true,
+      "ok": true,
+      "elapsed_ms": 3260.7,
+      "stats": {
+        "bytes": 3840,
+        "lines": 264,
+        "frames_est": 264,
+        "ascii_ratio": 1.0,
+        "max_gap_ms": 229.7,
+        "duration_ms": 3056.6,
+        "b_per_s": 1256.3
+      },
+      "head_hex": "4f 4b 20 54 45 4c 45 4d 20 31 0d 0a 24 50 2c 31 34 30 2c 30 2c 2d 31 0d 0a 24 4d 2c 2d 31 2c 31 35 2c 2d 31 33 31 36 0d 0a 24 50 2c 31 34 37 2c",
+      "head_text": "OK TELEM 1\\r\\n$P,140,0,-1\\r\\n$M,-1,15,-1316\\r\\n$P,147,0,-1\\r\\n$M,-1,15,-1309\\r\\n$P,154,0,-1\\r\\n$M,-1,15,-1302\\r\\n$P,161,0,-1\\r\\n$M,-1,15"
+    },
+    {
+      "id": "T13b",
+      "desc": "停遥测",
+      "cmd": "T0",
+      "expect": [
+        "OK TELEM 0"
+      ],
+      "hit": true,
+      "ok": true,
+      "elapsed_ms": 64.0,
+      "stats": {
+        "bytes": 12,
+        "lines": 1,
+        "frames_est": 0,
+        "ascii_ratio": 1.0,
+        "max_gap_ms": 0.0,
+        "duration_ms": 0.0,
+        "b_per_s": null
+      },
+      "head_hex": "4f 4b 20 54 45 4c 45 4d 20 30 0d 0a",
+      "head_text": "OK TELEM 0\\r\\n"
+    },
+    {
+      "id": "T14",
+      "desc": "100Hz 高频 1 秒",
+      "cmd": "F1",
+      "expect": [
+        "OK FAST 1"
+      ],
+      "hit": true,
+      "ok": true,
+      "elapsed_ms": 1030.2,
+      "stats": {
+        "bytes": 3328,
+        "lines": 415,
+        "frames_est": 415,
+        "ascii_ratio": 1.0,
+        "max_gap_ms": 85.5,
+        "duration_ms": 956.3,
+        "b_per_s": 3480.0
+      },
+      "head_hex": "4f 4b 20 46 41 53 54 20 31 0d 0a 24 48 2c 32 39 39 0d 0a 24 48 2c 33 30 30 0d 0a 24 48 2c 33 30 31 0d 0a 24 48 2c 33 30 32 0d 0a 24 48 2c 33 30",
+      "head_text": "OK FAST 1\\r\\n$H,299\\r\\n$H,300\\r\\n$H,301\\r\\n$H,302\\r\\n$H,303\\r\\n$H,304\\r\\n$H,305\\r\\n$H,306\\r\\n$H,307\\r\\n$H,308\\r\\n$H,309\\r\\n$H,310\\r\\n$H,311\\r\\n$H,31"
+    },
+    {
+      "id": "T14b",
+      "desc": "停高频",
+      "cmd": "F0",
+      "expect": [
+        "OK FAST 0"
+      ],
+      "hit": true,
+      "ok": true,
+      "elapsed_ms": 63.6,
+      "stats": {
+        "bytes": 19,
+        "lines": 2,
+        "frames_est": 1,
+        "ascii_ratio": 1.0,
+        "max_gap_ms": 0.0,
+        "duration_ms": 0.0,
+        "b_per_s": null
+      },
+      "head_hex": "24 48 2c 38 31 35 0d 0a 4f 4b 20 46 41 53 54 20 30 0d 0a",
+      "head_text": "$H,815\\r\\nOK FAST 0\\r\\n"
+    },
+    {
+      "id": "T15",
+      "desc": "突发 500 行",
+      "cmd": "W",
+      "expect": [
+        "$B,499"
+      ],
+      "hit": true,
+      "ok": true,
+      "elapsed_ms": 648.9,
+      "stats": {
+        "bytes": 6018,
+        "lines": 500,
+        "frames_est": 500,
+        "ascii_ratio": 1.0,
+        "max_gap_ms": 83.7,
+        "duration_ms": 624.4,
+        "b_per_s": 9638.2
+      },
+      "head_hex": "24 42 2c 30 2c 30 0d 0a 24 42 2c 31 2c 33 0d 0a 24 42 2c 32 2c 36 0d 0a 24 42 2c 33 2c 39 0d 0a 24 42 2c 34 2c 31 32 0d 0a 24 42 2c 35 2c 31 35",
+      "head_text": "$B,0,0\\r\\n$B,1,3\\r\\n$B,2,6\\r\\n$B,3,9\\r\\n$B,4,12\\r\\n$B,5,15\\r\\n$B,6,18\\r\\n$B,7,21\\r\\n$B,8,24\\r\\n$B,9,27\\r\\n$B,10,30\\r\\n$B,11,33\\r\\n$B,12,36\\r\\n$B,1"
+    },
+    {
+      "id": "T16",
+      "desc": "丢帧模式 3 秒",
+      "cmd": "R1",
+      "expect": [
+        "OK DROP 1"
+      ],
+      "hit": true,
+      "ok": true,
+      "elapsed_ms": 3057.4,
+      "stats": {
+        "bytes": 11,
+        "lines": 1,
+        "frames_est": 0,
+        "ascii_ratio": 1.0,
+        "max_gap_ms": 0.0,
+        "duration_ms": 0.0,
+        "b_per_s": null
+      },
+      "head_hex": "4f 4b 20 44 52 4f 50 20 31 0d 0a",
+      "head_text": "OK DROP 1\\r\\n"
+    },
+    {
+      "id": "T16b",
+      "desc": "停丢帧",
+      "cmd": "R0",
+      "expect": [
+        "OK DROP 0"
+      ],
+      "hit": true,
+      "ok": true,
+      "elapsed_ms": 61.3,
+      "stats": {
+        "bytes": 11,
+        "lines": 1,
+        "frames_est": 0,
+        "ascii_ratio": 1.0,
+        "max_gap_ms": 0.0,
+        "duration_ms": 0.0,
+        "b_per_s": null
+      },
+      "head_hex": "4f 4b 20 44 52 4f 50 20 30 0d 0a",
+      "head_text": "OK DROP 0\\r\\n"
+    },
+    {
+      "id": "T17",
+      "desc": "设备复位",
+      "cmd": "*",
+      "expect": [
+        "OK RESET"
+      ],
+      "hit": true,
+      "ok": true,
+      "elapsed_ms": 67.0,
+      "stats": {
+        "bytes": 10,
+        "lines": 1,
+        "frames_est": 0,
+        "ascii_ratio": 1.0,
+        "max_gap_ms": 0.0,
+        "duration_ms": 0.0,
+        "b_per_s": null
+      },
+      "head_hex": "4f 4b 20 52 45 53 45 54 0d 0a",
+      "head_text": "OK RESET\\r\\n"
+    },
+    {
+      "id": "T18",
+      "desc": "PNG 头",
+      "cmd": "G",
+      "expect": [
+        "PNG"
+      ],
+      "hit": true,
+      "ok": true,
+      "elapsed_ms": 70.8,
+      "stats": {
+        "bytes": 44,
+        "lines": 4,
+        "frames_est": 1,
+        "ascii_ratio": 0.955,
+        "max_gap_ms": 0.0,
+        "duration_ms": 0.0,
+        "b_per_s": null
+      },
+      "head_hex": "89 50 4e 47 0d 0a 1a 0a 20 21 22 23 24 25 26 27 28 29 2a 2b 2c 2d 2e 2f 0d 0a 30 31 32 33 34 35 36 37 38 39 3a 3b 3c 3d 3e 3f 0d 0a",
+      "head_text": "�PNG\\r\\n\u001a\\n !\"#$%&'()*+,-./\\r\\n0123456789:;<=>?\\r\\n"
+    },
+    {
+      "id": "T19",
+      "desc": "高熵 256B",
+      "cmd": "Y",
+      "expect": [],
+      "hit": null,
+      "ok": true,
+      "elapsed_ms": 257.5,
+      "stats": {
+        "bytes": 258,
+        "lines": 3,
+        "frames_est": 1,
+        "ascii_ratio": 0.376,
+        "max_gap_ms": 57.6,
+        "duration_ms": 57.6,
+        "b_per_s": 4476.5
+      },
+      "head_hex": "ae 02 ae 2a df 21 3f e9 d0 80 90 e8 81 1f a1 27 f2 fe 72 a6 23 1d 03 65 14 7c 54 64 c5 1b 65 a3 36 fa 36 22 67 19 c7 e1 58 78 18 e0 09 17 29 1f",
+      "head_text": "�\u0002�*�!?�Ѐ��\u001f�'��r�#\u001d\u0003e\u0014|Td�\u001be�6�6\"g\u0019��Xx\u0018�\t\u0017)\u001fz����\u0015�]�t�\\M\u0013훾�\u001a�\u0011O��p�ؑ\u000f�\u0017\u00023\\r\u0013U$ldT�\u000bu�F�F\u0012w\t��hh(�\u0019\u00079\u000f��\\n��\u0005�M"
+    }
+  ],
+  "summary": {
+    "total": 27,
+    "pass": 27,
+    "fail": 0
+  }
+}
