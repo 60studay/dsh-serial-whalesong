@@ -164,9 +164,14 @@ var frames = createFrameView({
           lockText.textContent = '已锁定的 ' + lockedCom + ' 现在找不到了';
           lockText.title = '设备拔了或换了 USB 口。插上后重试，或点右边回到自动识别。';
         } else {
-          lockText.className = 'hint';
-          lockText.textContent = '已锁定 ' + lockedCom + '，重启后仍然生效';
-          lockText.title = '这是你在页面上选的，不是 config.json 里写的';
+          var scenePort = data.scene_port || '';
+          var differs = !!(scenePort && lockedCom && scenePort.toUpperCase() !== lockedCom.toUpperCase());
+          lockText.className = 'hint' + (differs ? ' warn' : '');
+          lockText.textContent = differs
+            ? ('本次用 ' + lockedCom + '（场景是 ' + scenePort + '）')
+            : ('已锁定 ' + lockedCom + '，重启后仍然生效');
+          lockText.title = differs ? '这是你在页面上选的；点「回到场景口」按场景配置来'
+            : '这是你在页面上选的，不是 config.json 里写的';
         }
       } else {
         lock.hidden = true;
@@ -607,7 +612,6 @@ var startedOnce = false;
       send();
     }
   });
-
   /* ── 选口那组动作（1.19 移进 js/pickport.js）──────────────
      那边只负责"点按钮之后发什么请求"；刷新下拉框和跑轮询留在这里，
      因为它们要读 lastState —— 那是本文件的状态，不该跨文件去拿。 */
@@ -619,29 +623,24 @@ var startedOnce = false;
     tick: tick,
     stopPolling: function () { if (pollTimer) clearInterval(pollTimer); }
   });
-
   initPortPicker({
     onPicked: function (port) { preferredPort = port; },
     onProbe: function (result) { probeResult = result; },
     refreshPorts: refreshPorts,
     tick: tick
   });
-
   /* ── 启动 ─────────────────────────────────────────────── */
   var CHANNEL_ENABLED = true;   // F4 打开；要再关掉：置 false（标签在 index.html 里）
-
   function startChannel() {
     if (!CHANNEL_ENABLED) return;
     bindShowAll();          // S4：勾「显示全部」时清空重拉
     pollChannel();
     setInterval(pollChannel, 2000);
   }
-
   // N6：两条链各自独立，互不拖累（tick 仍放在 countdown 之后，别提前）
   api('/status').then(function (data) {
     if (data && data.ok) { statusLoaded = true; renderStatus(data); }
   }).catch(function (error) { pushEvent('bad', '拿状态失败：' + errText(error)); });
-
   api('/ports').then(function (data) {
     if (data && data.ok) renderPorts({ ports: data.ports, bauds: data.bauds,
                                        port: lastState && lastState.port,

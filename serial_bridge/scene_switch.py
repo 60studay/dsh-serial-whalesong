@@ -87,8 +87,10 @@ def switch(server, name, mode="", actor="page"):
     server.override_com = ""
     server.override_baud = 0
     server.override_baud_forced = False
+    server._device_cache = None
     try:
-        server.state.update(port="", baud=0)
+        # 旧场景残留的"手动选口/波特率"不能带进新场景（否则 /status 会指到别的口）
+        server.state.update(port="", baud=0, override_com="", override_baud=0)
     except Exception as exc:  swallow("scene_switch.py:76", exc)
 
     # 切场景：旧场景的利率样本与计数清掉（否则 rate_1h 混着两个设备）

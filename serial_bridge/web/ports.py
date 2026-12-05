@@ -35,6 +35,7 @@ class PortMixin(object):
         config.json 放匹配规则（vid_pid / match_serial / match），state 放"这一次选谁"。
         """
         self.override_com = str(com or "")
+        self._device_cache = None
         try:
             self.override_baud = int(baud or 0)
         except (TypeError, ValueError):
@@ -270,6 +271,7 @@ class PortMixin(object):
             return {"ok": False, "error": {"kind": "config",
                                            "message": "要指定一个口号，例如 COM10"}}
         self.override_com = device
+        self._device_cache = None
         try:
             self.state.update(override_com=device)
         except Exception as exc:  swallow("ports.py:281", exc)
@@ -279,8 +281,7 @@ class PortMixin(object):
         try:
             hint = self.baud_hint(device)
             if hint:
-                resp["baud_hint"] = hint
-                resp["note"] = ("%s 之前用 %d，当前场景是 %d —— 用哪个？"
+                resp["baud_hint"] = hint; resp["note"] = ("%s 之前用 %d，当前场景是 %d —— 用哪个？"
                                 % (device, hint["last_baud"], hint["scene_baud"]))
         except Exception as exc:  swallow("ports.py:292", exc)
         return resp
@@ -449,7 +450,6 @@ class PortMixin(object):
 
     def auto_port(self):
         """「回到自动识别」：丢掉手动选的口，回到 config 的匹配规则（+ 猜）。
-
         只清 state 里的 override，**不动 config.json** —— 和 `_apply_override` 对称。
         清掉之后如果config也找不到口（拔了/换了口），**仍然算成功**：
         用户要的是"别再用我刚选的那个"，不是"必须马上找到一个"。
@@ -489,7 +489,6 @@ class PortMixin(object):
 
     def autodetect(self):
         """AI 自动选择：先按config解析，配不上时**真的去猜**。
-
         以前它只做"解析"：config写死 COM7、设备被 Windows 换成 COM10 时直接抛错，
         把正确的候选列在错误信息里却不去选。按钮叫「AI 自动选择」，
         用户期待的是"你帮我找找"——用户实测踩过（拔插 USB 换了口）。
@@ -521,6 +520,12 @@ class PortMixin(object):
             resolved["note"] = ("config里的串口已经不可用，%s 重新找到了它；"
                                 "建议把 config.json 改成 match_vid_pid 或 match_serial，"
                                 "以后换 USB 口就不用管了" % story)
+        # 对面 14:30 ③：自动选择找到了口，但页面还锁着另一个口 -> 清掉锁并说明
+        _prev = str(getattr(self, "override_com", "") or "")
+        if _prev and _prev.strip().upper() != resolved["device"].strip().upper():
+            self._apply_override("", 0)
+            _old_note = str(resolved.get("note") or "")
+            resolved["note"] = (_old_note + "；" if _old_note else "") + ("已改回场景口 %s（原来锁着 %s）" % (resolved["device"], _prev))
         result = {
             "ok": True,
             "port": resolved["device"],
@@ -539,7 +544,6 @@ class PortMixin(object):
 
     def probe_port(self):
         """显式探测一次"这个口有没有被别的程序占着"。
-
         只有用户主动点「检测」才走这里：探测要真的 open 一次串口，
         而 CH340 打开瞬间会拉 DTR/RTS —— 对接着复位电路的板子等于一次硬复位。
         """
@@ -574,7 +578,6 @@ class PortMixin(object):
             raise BridgeError("config", "模式只能是 light 或 watch")
         if mode == self.mode:
             return {"ok": True, "mode": self.mode}
-
         # 管家在跑：监视模式交给它，网页仍然不拿口（否则两边抢口）
         daemon_url = self._daemon_url()
         if daemon_url:
@@ -593,7 +596,6 @@ class PortMixin(object):
                 self.ports.hold_released_reason = "由管家持有（监视模式）"
                 return {"ok": True, "mode": self.mode, "watch_running": True,
                         "via": "daemon"}
-
         _start_error = ""
         if mode == "watch":
             # B74：切监视前先停补采并确认它真的放开句柄，否则 watch 起不来还不报错
@@ -678,7 +680,6 @@ class PortMixin(object):
 
     def wait_for_port(self, seconds=30.0):
         """等占用者松手，一松就接管（1.90）。
-
         只重试"打开"这一件事：**不杀任何进程**（占用者可能是烧录工具）。
         抢到就停、最多一个等待者、30 秒上限 —— 三条都在 waiter.wait_for_port 里。
         """

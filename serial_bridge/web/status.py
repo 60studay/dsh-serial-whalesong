@@ -342,6 +342,17 @@ class StatusMixin(object):
             _lap("observe", _t_obs)
             # 这个口是"我选的"还是"config匹配出来的"——页面上要能看出来（1.18）
             data["port_source"] = "override" if self.override_com else "auto"
+            # 场景配置"本应"用的口（不经过 override），页面据此提示"本次用 X（场景是 Y）"
+            try:
+                from ..ports import resolve_port as _resolve_scene
+                _scene_cfg = dict(self.scene.cfg or {})
+                _scene_cfg.pop("_override_com", None)
+                _scene_resolved = _resolve_scene(_scene_cfg)
+                data["scene_port"] = str(_scene_resolved.get("device") or "")
+                data["scene_baud"] = int(_scene_cfg.get("baud") or 0)
+            except Exception:
+                data["scene_port"] = ""
+                data["scene_baud"] = 0
             data["port_unresolved"] = False
             # 传输方式描述：网页侧边栏据此显示"串口 COM10 @115200"
             data["transport"] = transport_describe(
