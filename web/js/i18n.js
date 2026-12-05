@@ -34,6 +34,11 @@ const MAP = {
   '外观设置': 'Appearance',
   '其他设置': 'Settings',
   '⚙ 其他设置': '⚙ Settings',
+  '串口收发内容会显示在这里…': 'Serial output appears here…',
+  '这句话发给谁': 'Who gets this',
+  '值守多少分钟（中途有人说话不会重置总时长）': 'Guard minutes (talking does not reset the total)',
+  '切换当前场景（停监听/补采后按新场景重开）': 'Switch scene (stops listen/polls, then reopens)',
+
   '暂停并释放串口': 'Release port',
   '彻底退出': 'Quit',
   '串口收发': 'Console',
@@ -77,7 +82,7 @@ const MAP = {
 const KEY = 'whale.lang';
 const BRAND = { zh: '鲸歌', en: BRAND_EN };
 const original = new WeakMap();
-const CONTAINERS = ['header', 'aside', '#tabs', '#timeline', '.tl-head', '.composer', '#guardBox',
+const CONTAINERS = ['header', 'aside', '#tabs', '#timeline', '.tl-head', '.composer', '#guardBox', '#console',
                     '#themeModal', '#otherModal', '.hint-rows'];
 
 function current() {
@@ -127,6 +132,13 @@ export function applyLang() {
   CONTAINERS.forEach(function (sel) {
     document.querySelectorAll(sel).forEach(function (root) {
       translate(root);
+      root.querySelectorAll('[aria-label]').forEach(function (node) {
+        const text = node.getAttribute('aria-label');
+        if (!original.has(node)) original.set(node, text);
+        const hit = MAP[text.trim()];
+        if (!hit) return;
+        node.setAttribute('aria-label', current() === 'en' ? hit : original.get(node));
+      });
       root.querySelectorAll('[placeholder]').forEach(function (node) {
         const text = node.getAttribute('placeholder');
         if (!original.has(node)) original.set(node, text);
