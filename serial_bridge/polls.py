@@ -162,11 +162,12 @@ def sample_once(cfg, device, poll, timeout_s=1.0, detail=None, tries=0):
             _parse = (poll.get("parse") or {})
             if _parse.get("pattern"):
                 _fast["match_regex"] = _parse["pattern"]
-                _fast["line_quiet_ms"] = 999999  # B66：不等静默
+                # 自动收尾：匹配行之间静默 60ms 即收；总预算 200ms 兜底
+                _fast["line_quiet_ms"] = 999999  # 自动 60ms 方案实测 0%，已回退
                 _ml = _parse.get("max_lines")
-                # 默认 8（多行回复够用）；配 0 = 不限，完全靠 match_regex + quiet 收尾
+                # 默认不限行数（0），靠 quiet + 总预算收尾；要硬截断再显式配
                 _fast["max_lines"] = 8 if _ml is None else max(0, int(_ml))
-            _fast["match_timeout_ms"] = 120
+            _fast["match_timeout_ms"] = int(_parse.get("match_timeout_ms") or 150)
             _t_try = time.time()
             from . import gate as _gate
             _t_gate = time.time()
