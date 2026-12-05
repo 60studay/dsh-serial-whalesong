@@ -308,9 +308,9 @@ def _transact_inner(cfg, device, payload, baud=None, raw_bytes=None):
     读不到任何字节不算异常（很多命令本来就不回应），由上层决定是否报
     "no response from the device"——所以这里只回报事实。
     """
-    first_byte_ms = int(cfg.get("wait_first_byte_ms", 1500))
+    first_byte_ms = int(cfg.get("wait_first_byte_ms", 500))
     quiet_ms = int(cfg.get("quiet_ms", 200))
-    gap_ms = int(cfg.get("timeout_read_ms", 500))
+    gap_ms = int(cfg.get("timeout_read_ms", 300))
     newline = decode_newline(cfg.get("newline"), "\\r\\n")
     total_budget_ms = first_byte_ms + gap_ms
 
@@ -475,7 +475,7 @@ def _drain_impl(cfg, device, duration_ms=400, baud=None):
     网页"轻模式"的 /poll 用它——不长期占口，但也能捡到设备主动上报的数据
     （代价是两次 poll 之间的数据仍可能漏，这点在文档里已如实说明）。
     """
-    first_byte_ms = int(cfg.get("wait_first_byte_ms", 1500))
+    first_byte_ms = int(cfg.get("wait_first_byte_ms", 500))
     quiet_ms = int(cfg.get("quiet_ms", 200))
     budget_ms = max(int(duration_ms), first_byte_ms)
 
@@ -635,6 +635,7 @@ def transact(cfg, device, payload, baud=None, raw_bytes=None):
                        via=("poll" if _reason == "polls" else (_via or "direct")),
                        actor=_actor, source=_source,
                        command=str(payload or "")[:40],
+                       attempt=int(cfg.get("_attempt") or 1),
                        wait_owner_ms=_wait_owner_ms,
                        acquire_ms=_wait_owner_ms,
                        open_ms=_prof.get("open_ms"),

@@ -27,6 +27,8 @@ def write(paths, via="", total_ms=None, **segments):
                 row[key] = round(float(segments[key]), 1)
         if total_ms is not None:
             row["total_ms"] = round(float(total_ms), 1)
+        if segments.get("attempt") is not None:
+            row["attempt"] = int(segments.get("attempt") or 1)
         for key in ("actor", "source", "command"):
             value = segments.get(key)
             if value is not None and value != "":
