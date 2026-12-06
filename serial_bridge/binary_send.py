@@ -87,4 +87,10 @@ def maybe_send_binary(paths, scene, args, adhoc_com="", adhoc_baud=0):
                           hint=["AB CD 0D 0A 与 ABCD0D0A 都可以（偶数位十六进制）"])
     data = send(paths, scene, cfg, device, payload, reply_len=reply_len)
     data["command"] = getattr(args, "command", "") or data["tx_hex"]
+    if data.get("empty"):
+        # H6：二进制帧没回包不能报 ok=true（和文本路径一致）
+        raise BridgeError("no_response",
+                          "设备无回包（16 进制发送 %d 字节）" % len(payload),
+                          hint=["查波特率是否对（可以先 --auto-baud）",
+                                "确认设备会回包；只发不收的帧请用 --no-wait"])
     return data
