@@ -196,7 +196,14 @@ def _to_processed(payload, paths, scene):
     rows, pending = _rows_from_text(text, channel)
     summary = {"frames": len(rows), "parsed": len(rows)}
     # 预算：既守 600 上限，也守"至少压到 1/5"（短回包 600 就够不到 1/5）
-    budget = max(120, min(600, len(text) // 5))
+    # H7：默认上限 2000 字；场景 config 可用 view.max_chars 覆盖
+    _cap = 2000
+    try:
+        from .config import load_scene as _load_scene
+        _cfg = dict(_load_scene(paths["common_config"], paths["protocol_root"], scene).cfg or {})
+        _cap = int((_cfg.get("view") or {}).get("max_chars") or 2000)
+    except Exception as exc:  swallow("pipeline.py:view-cap", exc)
+    budget = max(120, min(_cap, 2000))
     view = window_mod.window(rows, summary, budget=budget)
     # 20:35 第 1 件：**先解析再压**。有 confirmed profile 就走字段摘要，
     # 解析失败写明 parse=failed + 原因，并保留"抽行"作为回退（不假装成功）。
@@ -217,7 +224,7 @@ def _to_processed(payload, paths, scene):
             stamps = [first_ms + i * step_ms for i in range(count)]
         stamped = [(stamps[i], r.get("raw") or "") for i, r in enumerate(rows)]
         sampled = view_mod.sample(stamped, must_keep=[0, max(0, len(stamped) - 1)],
-                                  max_chars=max(200, min(800, budget)))
+                                  max_chars=max(200, min(2000, budget)))
         if sampled.get("text"):
             view = {"text": sampled["text"], "mode": "view",
                     "lossy": True, "overflow": "",

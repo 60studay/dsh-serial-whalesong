@@ -148,7 +148,7 @@ def _condense(items, room, profile, has_scene):
     return out
 
 
-def render(rows, profile=None, has_scene=True, max_chars=800):
+def render(rows, profile=None, has_scene=True, max_chars=2000):
     """rows: [(ts_ms, line)] 或 [line]；返回 {text, changed, omitted, overflow}。"""
     items = []
     for row in rows or []:

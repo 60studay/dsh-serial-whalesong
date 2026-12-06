@@ -130,7 +130,7 @@ def _compose(blocks, keep_index, rows):
     return "\n".join(lines), spans, shown
 
 
-def sample(rows, must_keep=None, max_chars=800):
+def sample(rows, must_keep=None, max_chars=2000):
     """块状抽帧：返回 {text, blocks, omitted_spans, summary}。
 
     · 必取：首块 / 末块 / 变化块 / 断流前后 / 含错误词块
