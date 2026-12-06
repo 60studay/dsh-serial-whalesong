@@ -34,6 +34,7 @@ const TEMPLATE = `
       </div></div>
     <div class="hint" id="retUsage">占用读取中…</div>
     <div class="hint" id="budgetLine">读取预算读取中…</div>
+    <div class="hint" id="toolUsage">工具使用：读取中…</div>
     <div class="field" style="margin-top:10px"><span>常驻监听（一直听串口，默认关）</span>
       <div class="row" style="gap:8px;align-items:center">
         <label style="display:flex;gap:6px;align-items:center">
@@ -130,7 +131,7 @@ export function initOtherSettings(deps) {
 
   const button = $('btnOpenOther');
   if (button) {
-    button.addEventListener('click', function () { show(true); load(); loadTools(); });
+    button.addEventListener('click', function () { show(true); load(); loadTools(); loadToolUsage(); });
   }
   $('btnRetClose')?.addEventListener('click', close);
   const langSel = $('uiLang');
@@ -195,6 +196,21 @@ export function initOtherSettings(deps) {
       paintTools({ ...TOOL_INFO, profile: picked ? picked.value : 'core' });
     });
   });
+
+
+  function paintToolUsage(data) {
+    const line = $('toolUsage');
+    if (!line) return;
+    if (!data || !data.ok) { line.textContent = '工具使用：读取失败'; return; }
+    const top = data.top || [];
+    if (!top.length) { line.textContent = '工具使用：近 7 天还没有记录'; return; }
+    line.textContent = '工具使用（近 7 天，共 ' + data.total + ' 次）：'
+      + top.map((item) => item.tool + ' ' + item.count).join(' · ');
+  }
+
+  function loadToolUsage() {
+    return api('/tool-usage').then((data) => paintToolUsage(data)).catch(() => {});
+  }
 
   $('btnRetSave')?.addEventListener('click', function () {
     const patch = {};

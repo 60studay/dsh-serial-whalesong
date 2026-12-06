@@ -605,9 +605,47 @@ export function apply(ctx, config = {}) {
     if (toolProfile === 'custom') return checkedTools ? checkedTools.has(String(name || '')) : true;
     return CORE_TOOLS ? CORE_TOOLS.has(name) : true;
   };
+  // H11：工具使用埋点（先量后改）。写盘失败绝不影响工具返回。
+  const usageFile = path.join(runtimeRoot, 'state', 'tool-usage.jsonl');
+  const MAX_USAGE_LINES = 5000;
+  const appendUsage = (tool, scene, ok, ms) => {
+    try {
+      fsModule.mkdirSync(path.dirname(usageFile), { recursive: true });
+      fsModule.appendFileSync(usageFile,
+        JSON.stringify({ ts: Date.now(), tool, scene: String(scene || ''), ok: !!ok,
+                         ms: Math.round(Number(ms) || 0) }) + '\n', 'utf8');
+      const stat = fsModule.statSync(usageFile);
+      if (stat.size > 1024 * 1024) {
+        const rows = readFileSync(usageFile, 'utf8').trim().split('\n');
+        if (rows.length > MAX_USAGE_LINES) {
+          fsModule.writeFileSync(usageFile, rows.slice(-2000).join('\n') + '\n', 'utf8');
+        }
+      }
+    } catch (_) { /* 打点不能影响工具 */ }
+  };
+  const withUsage = (def) => {
+    const original = def?.execute;
+    if (typeof original !== 'function') return def;
+    return {
+      ...def,
+      async execute(...callArgs) {
+        const started = Date.now();
+        let ok = true;
+        try {
+          return await original.apply(this, callArgs);
+        } catch (error) {
+          ok = false;
+          throw error;
+        } finally {
+          const scene = callArgs[0] && callArgs[0].scene;
+          appendUsage(def.name, scene, ok, Date.now() - started);
+        }
+      },
+    };
+  };
   const registerTool = (def) => {
     if (!allowTool(def?.name)) return undefined;
-    return register(def);
+    return register(withUsage(def));
   };
 
   const toolCtx = { register: registerTool, runCli, sceneParam, logRoot, autoOpen };

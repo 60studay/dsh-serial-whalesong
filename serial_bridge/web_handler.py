@@ -42,6 +42,40 @@ def _tools_payload(paths, prefs_mod):
             "profile": prefs.get("tool_profile") or "full",
             "checked": prefs.get("tool_checked") or []}
 
+
+def _tool_usage(paths):
+    """H11：近 7 天工具使用 top10。读 state/tool-usage.jsonl（JS 埋点写的）。"""
+    import json as _json
+    import os as _os
+    import time as _time
+    root = str((paths or {}).get("runtime_root") or "")
+    path = _os.path.join(root, "state", "tool-usage.jsonl")
+    cutoff = (_time.time() - 7 * 86400) * 1000.0
+    counts = {}
+    total = 0
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    row = _json.loads(line)
+                except ValueError:
+                    continue
+                if float(row.get("ts") or 0) < cutoff:
+                    continue
+                tool = str(row.get("tool") or "")
+                if not tool:
+                    continue
+                counts[tool] = counts.get(tool, 0) + 1
+                total += 1
+    except OSError:
+        pass
+    top = sorted(counts.items(), key=lambda kv: -kv[1])[:10]
+    return {"ok": True, "days": 7, "total": total,
+            "top": [{"tool": name, "count": num} for name, num in top]}
+
 class BridgeHandler(BaseHTTPRequestHandler):
     server_version = "SerialBridge/2.0"
 
@@ -213,6 +247,8 @@ class BridgeHandler(BaseHTTPRequestHandler):
             if path == "/tools":
                 from . import uiprefs as _uiprefs
                 return self._json(_tools_payload(self.ctx["paths"], _uiprefs))
+            if path == "/tool-usage":
+                return self._json(_tool_usage(self.ctx["paths"]))
             if path == "/history":
                 # 1.80：页面关着时发生的收发，从**磁盘日志**补回来（内存环只留实时）
                 from .web.history import tail_frames, scene_log_path
