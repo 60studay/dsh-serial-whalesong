@@ -34,6 +34,7 @@ export function createFrameView(opts) {  var appendTx = opts.appendTx;
   var onClear = opts.onClear || function () {};
   var filter = 'page';
   try { filter = localStorage.getItem('whale.frameFilter') || 'page'; } catch (e) {}
+  var filteredCount = 0;   // G4：被过滤掉的帧数（给顶部提示用）
   function keepSource(src) {
     return filter === 'all' || sourceKind(src) === 'page';
   }
@@ -119,6 +120,34 @@ export function createFrameView(opts) {  var appendTx = opts.appendTx;
     host.insertBefore(btn, host.firstChild);   // 放在「载入历史」左边；清空仍在最右
   }
 
+
+  /** G4：被过滤的帧 >0 时，在收发区顶部放一行可点提示（点一下 = 切到显示全部 + 重载历史）。 */
+  function paintFilterHint() {
+    var box = document.getElementById('console');
+    if (!box) return;
+    var el = document.getElementById('frameFilterHint');
+    if (filter !== 'page' || filteredCount <= 0) {
+      if (el && el.parentNode) el.parentNode.removeChild(el);
+      return;
+    }
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'frameFilterHint';
+      el.className = 'frame-filter-hint';
+      el.title = '点这里改成显示全部（含 AI / CLI / 补采）';
+      el.addEventListener('click', function () {
+        filteredCount = 0;
+        var btn = document.getElementById('frameFilter');
+        if (btn) btn.click();          // 复用现有切换逻辑（持久化 + 按钮文案 + 状态轨道提示）
+        if (el.parentNode) el.parentNode.removeChild(el);
+        if (typeof loadHistory === 'function') loadHistory(50);
+      });
+      box.insertBefore(el, box.firstChild);
+    }
+    el.textContent = '当前只显示本页面的收发；AI/补采的 ' + filteredCount +
+      ' 条被过滤了 —— 点这里看全部';
+  }
+
   function reset() {
     seen = {};
   }
@@ -134,7 +163,7 @@ export function createFrameView(opts) {  var appendTx = opts.appendTx;
       // 串口回显区的 appendNote 是另一种东西（对回显的淡色说明），不能拿来装对话。
       if (f.kind === 'note') return;
       if (f.kind === 'system') { pushEvent('bad', f.tx || f.rx || ''); return; }
-      if (!keepSource(f.source || 'auto')) return;   // 按当前过滤显示
+      if (!keepSource(f.source || 'auto')) { filteredCount += 1; paintFilterHint(); return; }
       appendTx(f.source || 'auto', f.tx, f.ts);
       remember({ kind: 'tx', who: f.source || 'auto', cmd: f.tx, ts: f.ts });
       if (dispMode() === 'hex') {
@@ -188,7 +217,7 @@ export function createFrameView(opts) {  var appendTx = opts.appendTx;
     var firstLogRow = null;
     frames.forEach(function (f) {
       // 过滤掉的帧**不要**标记 seen：切到「显示全部」再载入时还能补出来
-      if (!keepSource(f.source || 'auto')) return;
+      if (!keepSource(f.source || 'auto')) { filteredCount += 1; paintFilterHint(); return; }
       if (frameSeen(f)) return;
       // 2026-11-15：note / system 帧不进串口回显区（历史重放也一样）
       if (f.kind === 'note') return;   // 对话内容不进串口区
