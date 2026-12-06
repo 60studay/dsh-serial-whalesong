@@ -392,7 +392,12 @@ class SerialMixin(object):
                         _src = str(source or "cli")
                         cfg["_via"] = "tool" if _src == "agent" else _src
                     # 收口 1：没有 command_acks 时用通用兜底（只做早停，不改〔响应〕）
-                    cfg["ack_pattern"] = _expect or r"^(OK|ERR|\+)"
+                    _cfg_ack = str((self.scene.cfg or {}).get("ack_pattern") or "")
+                    _has_acks = bool(_acks or (self.scene.cfg or {}).get("commands"))
+                    # H9-B：陌生设备（没 ack/命令表）用 ^[^$]（首行即应答），
+                    # 否则 "EXT9 v1" 这类回包不匹配 OK|ERR，read 会跑满整个窗口
+                    cfg["ack_pattern"] = _expect or _cfg_ack or (
+                        r"^(OK|ERR|\+)" if _has_acks else r"^[^$]")
                     cfg["_prefer_ack"] = True
                     _timing("path=fallback ack=%s" % cfg["ack_pattern"][:24])
                 except Exception as exc:
