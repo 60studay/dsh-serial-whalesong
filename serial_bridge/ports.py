@@ -218,6 +218,24 @@ def guess_port(cfg, ports=None):
 
 
 def resolve_port(cfg):
+    """H16-lite-2：先按原规则解析，再统一补“原口不在场”的说明（一条路管全部匹配分支）。"""
+    resolved = _resolve_port_impl(cfg)
+    try:
+        wanted = str(cfg.get("com") or "").strip()
+        device = str(resolved.get("device") or "")
+        if wanted and device and device.upper() != wanted.upper():
+            present = any(str(item.get("device") or "").strip().upper() == wanted.upper()
+                          for item in scan_ports())
+            if not present:
+                resolved = dict(resolved)
+                resolved["note"] = ("原口不在了：场景里写的 %s 当前不存在，已改用 %s（按 %s 匹配）"
+                                    % (wanted, device, resolved.get("source") or "自动"))
+    except Exception:
+        pass
+    return resolved
+
+
+def _resolve_port_impl(cfg):
     """按 3.1 的顺序解析出真正要用的串口。
 
     返回 dict：
@@ -518,7 +536,6 @@ def _resolved(port, source, wanted_com):
 
 def _narrow_by_com(hits, wanted_com):
     """同型号命中多块时，用config里写死的 `com` 再收窄一次。
-
     为什么需要它：错误提示一直让用户"把 com 写成其中一个具体串口号"，
     但 com 以前只在第 3 步查，而歧义在第 1/2 步就抛了 —— 用户照做仍然报同样的错。
     """
@@ -533,7 +550,6 @@ def _prefer_last_port(cfg, hits):
     if str(cfg.get("_last_location") or "").strip():
         return None
     """歧义时优先"这个场景上次成功的口"（1.71）。
-
     两块同型号 CH340 同时插着时，"按 match CH340"永远歧义 → 场景整个不能用
     （gcSTM32 那边就是被这个卡住的）。`last_port` 是这个场景上一次**真的发成功**的口，
     优先它不是猜，是"上次就这个口通的"。
@@ -603,7 +619,6 @@ def _ambiguous(value, field, hits, ports):
 
 def same_model_ports(device, ports=None):
     """和 `device` 同 VID:PID 的**其它**口（1.63）。
-
     为什么需要：两块 CH340 同时插着时，"场景落到 A 口、设备其实在 B 口"
     是最常见的坑。设备不回话时如果能点出"本机还有一个同型号口"，人一眼就懂了；
     只提示"波特率/接线"会让人去拆线。
@@ -630,7 +645,6 @@ def same_model_ports(device, ports=None):
 
 def match_candidates(scene, ports=None):
     """这个场景**按自己的匹配条件**能命中哪些口（1.64）。
-
     只用来给 serial_list 的"候选"一行：说"匹配到 2 个"就该只列那 2 个，
     把 8 个口（含蓝牙虚拟口）全列出来等于没说，还会误导人去选错口。
     """
@@ -658,7 +672,6 @@ def match_candidates(scene, ports=None):
 
 def same_model_with_locations(device, ports=None):
     """和 `device` 同型号的**其它**口，带 location（1.104 诊断用）。
-
     为什么需要：换 USB 口后，config里的位置指向一个空口 —— 用户看到的是
     "no response from the device"，而真正有板子的口可能就在旁边。要先能列出候选，
     才知道该探谁。
