@@ -16,10 +16,7 @@
     "command": "V",
     "interval_ms": 2000,
     "rules": [],
-    "allowed_auto_commands": [
-      "R",
-      "X"
-    ]
+    "allowed_auto_commands": []
   },
   "no_response_hint": [
     "这块板子可能只是被 D 命令故意拖慢了（D <ms>），把 wait_first_byte_ms 调大再试",
@@ -55,7 +52,7 @@
   "on_connect": [
     "T1"
   ],
-  "rev": 22,
-  "rev_at": 1796540235.3942533,
+  "rev": 24,
+  "rev_at": 1796550403.691,
   "auto_cmds": []
 }
