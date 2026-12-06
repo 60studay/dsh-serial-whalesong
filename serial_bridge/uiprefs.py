@@ -46,7 +46,7 @@ DEFAULTS = {"auto_open_browser": True, "human_hold_seconds": 3,
             "retention_history_days": 180, "retention_history_max_mb": 20,
               "scene_switch_take_control": True,
             # H10：AI 工具面（页面设置改这里；插件启动时读取）
-            "tool_profile": "core", "tool_checked": []}
+            "tool_profile": "full", "tool_checked": []}
 _BOOL_KEYS = frozenset(["auto_open_browser", "capture_enabled", "trend_enabled",
                         "cmdpalette_enabled", "listen_enabled"])
 # 1.89：显示/发送的字符集。只认这三档（GB18030 归在 gbk 名下）

@@ -112,6 +112,31 @@ window.__ModuleLoader__.load({
             saved && !busy ? h('span', { 'data-ws-saved': '' }, '已保存') : null,
           ),
           lastMsg ? h('div', { 'data-ws-value': '' }, '上次操作：' + lastMsg) : null,
+          h('div', { 'data-ws-row': '' },
+            h('span', { 'data-ws-label': '' }, '自动打开网页'),
+            h('input', { type: 'checkbox', 'data-ws-switch': '',
+              checked: !!(prefs && prefs.auto_open_browser),
+              onChange: (e) => savePref('auto_open_browser', e.target.checked) }),
+            h('span', { 'data-ws-label': '' }, '常驻监听'),
+            h('input', { type: 'checkbox', 'data-ws-switch': '',
+              checked: !!(prefs && prefs.listen_enabled),
+              onChange: (e) => savePref('listen_enabled', e.target.checked) }),
+          ),
+          h('div', { 'data-ws-row': '' },
+            h('span', { 'data-ws-label': '' }, 'AI 工具面'),
+            h('select', {
+              'data-ws-select': '',
+              value: (tools && tools.profile) || 'full',
+              onChange: (e) => saveProfile(e.target.value),
+            },
+              h('option', { value: 'core' }, '精简（10 个）'),
+              h('option', { value: 'full' }, '全部（' + ((tools && tools.all && tools.all.length) || 30) + ' 个）'),
+              h('option', { value: 'custom' }, '自定义')),
+            h('span', { 'data-ws-value': '' },
+              '当前：' + ((tools && tools.profile) === 'full' ? '全部'
+                : ((tools && tools.profile) === 'custom' ? '自定义' : '精简'))
+              + ' · 改完要重启 DSH 会话'),
+          ),
           error ? h('div', { 'data-ws-error': '' }, error) : null,
         );
       }

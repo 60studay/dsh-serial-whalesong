@@ -39,7 +39,7 @@ def _tools_payload(paths, prefs_mod):
     except OSError:
         pass
     return {"ok": True, "core": core, "all": sorted(all_tools),
-            "profile": prefs.get("tool_profile") or "core",
+            "profile": prefs.get("tool_profile") or "full",
             "checked": prefs.get("tool_checked") or []}
 
 class BridgeHandler(BaseHTTPRequestHandler):
