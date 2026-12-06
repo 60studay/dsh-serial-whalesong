@@ -523,6 +523,21 @@ python selfcheck_watch.py          # 15 项：双开关独立性 / check_source 
 前七个不需要串口，拔掉设备也能跑；`selfcheck_daemon.py` / `selfcheck_watch.py` 找不到设备时会打印 SKIP 并以 0 退出。
 
 
+
+## 独立窗口（无地址栏，可选）
+
+不想被浏览器标签/缓存牵着走，可以用 Edge/Chrome 的 `--app` 模式开一个独立窗口：
+
+```
+python bridge.py webctl --action open --scene 你的场景 --open-browser --app
+```
+
+- 无地址栏/标签/菜单，就是一个工具窗口；最小可以缩到 ~400 宽
+- 独立 userData：`%LOCALAPPDATA%\dsh-whalesong\window`，清浏览器缓存不影响鲸歌的偏好
+- 关掉窗口不会停页面服务；要停服务用 `webctl --action close`（或 DSH 设置里的「停止页面」）
+- 想做桌面快捷方式：快捷方式目标填
+  `"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" --app=http://127.0.0.1:8898 --user-data-dir="%LOCALAPPDATA%\dsh-whalesong\window"`
+
 ## 工具面与设置入口
 
 - **默认全部 30 个工具**（`serial_*`）；想省 token 可在两处切「精简 10 个」或「自定义」：

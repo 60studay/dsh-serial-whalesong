@@ -300,13 +300,44 @@ def _claim_open_slot(paths, url):
     return True
 
 
-def _open_browser(url, paths=None):
+def _app_browser():
+    """找一个 Edge/Chrome 可执行文件（--app 模式用）；找不到返回空串。"""
+    import os as _os
+    candidates = [
+        _os.path.expandvars(r"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe"),
+        _os.path.expandvars(r"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe"),
+        _os.path.expandvars(r"%LocalAppData%\Microsoft\Edge\Application\msedge.exe"),
+        _os.path.expandvars(r"%ProgramFiles%\Google\Chrome\Application\chrome.exe"),
+    ]
+    for item in candidates:
+        if item and _os.path.isfile(item):
+            return item
+    return ""
+
+
+def _open_browser(url, paths=None, app_mode=False):
     """把 URL 丢给系统浏览器。失败不影响服务本身（只是用户需要自己点链接）。
 
     传了 `paths` 就走 60 秒去重；不传（内部/测试调用）照旧直接开。
+    app_mode=True：用 Edge/Chrome 的 --app 开无地址栏窗口，userData 独立目录。
     """
     if paths is not None and not _claim_open_slot(paths, url):
         return False
+    if app_mode:
+        exe = _app_browser()
+        if exe:
+            try:
+                import os as _os
+                import subprocess
+                root = str((paths or {}).get("runtime_root") or "")
+                user_data = _os.path.join(_os.path.expandvars(r"%LocalAppData%") or root,
+                                          "dsh-whalesong", "window")
+                _os.makedirs(user_data, exist_ok=True)
+                subprocess.Popen([exe, "--app=%s" % url, "--user-data-dir=%s" % user_data],
+                                 close_fds=True)
+                return True
+            except Exception:
+                pass
     try:
         import webbrowser
         return webbrowser.open(str(url))
@@ -383,7 +414,7 @@ class _OpenLock:
             pass
 
 
-def open_web(paths, scene, port=0, mode="light", open_browser=False,
+def open_web(paths, scene, port=0, mode="light", open_browser=False, app_mode=False,
              force_window=False, reopen_if_idle=False, wait_s=12.0):
     """对外的入口：串行化 + 转给真正的实现（避免并发 open 各起一个实例）。"""
     lock = _OpenLock(paths, scene)
@@ -396,7 +427,7 @@ def open_web(paths, scene, port=0, mode="light", open_browser=False,
         lock.release()
 
 
-def _open_web_impl(paths, scene, port=0, mode="light", open_browser=False,
+def _open_web_impl(paths, scene, port=0, mode="light", open_browser=False, app_mode=False,
                    force_window=False, reopen_if_idle=False, wait_s=12.0):
     """起一个后台网页实例并返回它的 URL。已经在跑就直接返回现有的。
 
@@ -430,7 +461,7 @@ def _open_web_impl(paths, scene, port=0, mode="light", open_browser=False,
         if not should_pop and reopen_if_idle and url:
             should_pop = _viewer_idle(url)
         if should_pop and url:
-            _open_browser(url, paths)
+            _open_browser(url, paths, app_mode)
             _mark_viewer_seen(url)
         return {
             "running": True,

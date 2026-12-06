@@ -89,7 +89,8 @@ def cmd_webctl(paths, args):
             mode=args.mode,
             open_browser=bool(getattr(args, "open_browser", False)),
             force_window=bool(getattr(args, "force_window", False)),
-            reopen_if_idle=bool(getattr(args, "reopen_if_idle", False))))
+            reopen_if_idle=bool(getattr(args, "reopen_if_idle", False)),
+            app_mode=bool(getattr(args, "app_mode", False))))
     if action == "close":
         return _ok(web_service.close_web(paths, scene))
     return _ok(web_service.status_web(paths, scene))
@@ -152,6 +153,8 @@ def add_parsers(sub):
                         help="页面已经在跑也弹一次——只有用户亲口说要才传")
     webctl.add_argument("--session", default="", help="这次打开页面所属的 DSH 会话 id")
     webctl.add_argument("--by", default="", help="谁在操作：human 可越过值守拦截")
+    webctl.add_argument("--app", dest="app_mode", action="store_true",
+                        help="用 Edge/Chrome 的 --app 模式开无地址栏独立窗口（独立 userData）")
     webctl.add_argument("--reopen-if-idle", dest="reopen_if_idle", action="store_true",
                         help="页面在跑但浏览器窗口已关（看客心跳断了）→ 再弹一次；给自动路径用")
 
