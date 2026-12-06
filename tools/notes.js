@@ -10,7 +10,7 @@ export function register(ctx) {
   // ── serial_say ────────────────────────────────────────────────────────────
   register({
     name: 'serial_say',
-    description: 'Say one line to the HUMAN (this never touches the serial port).\nUse i…',
+    description: 'Say one line to the HUMAN (this never touches the serial port).\nUse it for EVERY reply while a guard is active: the human only sees serial_say content, DSH text is not visible on the plugin page.\nUse i…',
     parameters: {
       scene: sceneParam,
       text: { type: 'string', required: true, description: 'What to tell the human (one line).' },

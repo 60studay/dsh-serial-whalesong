@@ -31,6 +31,7 @@ export function register({ register, runCli, sceneParam }) {
           merged: { type: 'number' },
           text: { type: 'string' },
           hint: { type: 'string' },
+          sayNote: { type: 'string' },
         },
       },
       render: (_args, value) => [{
@@ -38,9 +39,11 @@ export function register({ register, runCli, sceneParam }) {
         // 22:35（省钱三件之二）：超时只回 no-message，不附任何提示文案 ——
         // 那多半是"没人说话"，多写一句等于每轮多付一次上下文钱。
         text: value.timeout
-          ? `<wait scene="${value.scene}" timeout="true" waited_ms="${value.waitedMs}"/>`
+          ? `<wait scene="${value.scene}" timeout="true" waited_ms="${value.waitedMs}"/>` +
+            (value.sayNote ? `\n<say_note>${value.sayNote}</say_note>` : '')
           : `<wait scene="${value.scene}" waited_ms="${value.waitedMs}" merged="${value.merged || 1}"/>\n` +
-            `<user>${value.text || ''}</user>`,
+            `<user>${value.text || ''}</user>` +
+            (value.sayNote ? `\n<say_note>${value.sayNote}</say_note>` : ''),
       }],
     },
     isConcurrencySafe: () => true,
@@ -61,6 +64,7 @@ export function register({ register, runCli, sceneParam }) {
       if (data.merged !== undefined) result.merged = Number(data.merged);
       if (data.text) result.text = String(data.text);
       if (data.hint) result.hint = String(data.hint);
+      if (data.say_note) result.sayNote = String(data.say_note);
       return result;
     },
   });

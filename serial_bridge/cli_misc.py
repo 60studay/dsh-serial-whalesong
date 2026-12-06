@@ -167,15 +167,19 @@ def cmd_wait(paths, args):
         _time.sleep(0.08)
 
     waited = int((_time.time() - started) * 1000)
+    _say_note = ("值守中：用户只看到 serial_say 的内容，DSH 文本用户看不到"
+                 " —— 回话必须用 serial_say" if guarding else "")
     if not picked:
         return _ok({"timeout": True, "waited_ms": waited, "scene": scene.name,
-                    "hint": "他还没说话；可以再等一轮，或先做别的"})
+                    "hint": "他还没说话；可以再等一轮，或先做别的",
+                    "say_note": _say_note})
     try:
         notes_mod.mark_read(root, scene.name, max(int(r.get("seq") or 0) for r in picked))
     except Exception as exc:  swallow("cli_misc.py:178", exc)
     text = "\n".join(str(r.get("text") or "") for r in picked)
     return _ok({"timeout": False, "waited_ms": waited, "scene": scene.name,
-                "seq": picked[-1].get("seq"), "merged": len(picked), "text": text})
+                "seq": picked[-1].get("seq"), "merged": len(picked), "text": text,
+                "say_note": _say_note})
 
 def cmd_guard(paths, args):
     """值守的开关与状态（AI 也用它：serial_guard -> bridge.py guard）。"""
@@ -599,10 +603,8 @@ def cmd_scene_update(paths, args):
     from . import commands_table
     from .config import load_scene
     from .errors import BridgeError
-
     scene = load_scene(paths["common_config"], paths["protocol_root"], args.scene)
     scene_dir = scene.dir
-
     rows = None
     if getattr(args, "command_set", ""):
         import json as _json
@@ -614,7 +616,6 @@ def cmd_scene_update(paths, args):
     delete = None
     if getattr(args, "command_delete", ""):
         delete = [part.strip() for part in args.command_delete.split(",") if part.strip()]
-
     action = ""
     if rows is not None or upsert or delete:
         current, action = commands_table.update_commands(

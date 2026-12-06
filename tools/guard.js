@@ -87,7 +87,8 @@ export function register({ register, runCli }) {
       if (action === 'start') {
         result.note = result.degraded
           ? '值守开了，但是**降级**的（页面没起来）：跟用户说清"页面起不来，这个值守 90 秒后自己结束"。'
-          : '值守已开：保持端口、别收工；跟用户说一句"我开了 N 分钟值守，说停我就停"';
+          : '值守已开：保持端口、别收工；先跟用户说一句"我开了 N 分钟值守，说停我就停"。'
+            + '值守中：用户只能看到 serial_say 的内容，DSH 文本用户看不到 —— 每条回复都要用 serial_say';
       }
       if (action === 'defer' || action === 'deferred') {
         const items = Array.isArray(data.deferred) ? data.deferred : [];
