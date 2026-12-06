@@ -192,11 +192,6 @@ def sample_once(cfg, device, poll, timeout_s=1.0, detail=None, tries=0):
             info["reply"] = str(exc)[:120]
             continue
         text = result.get("rx_text") or result.get("response") or ""
-        try:   # T3：原始行进旁观缓冲（只写盘，不碰串口）
-            from . import tapbuf
-            tapbuf.append(str((cfg or {}).get("_runtime_root") or ""), str((cfg or {}).get("_scene") or ""), text)
-        except Exception:   # noqa: BLE001 - 旁观缓冲绝不能影响补采
-            pass
         last_text = last_text or str(text).strip()[:120]
         rows = []
         _t_parse = time.time()

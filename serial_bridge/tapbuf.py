@@ -26,6 +26,17 @@ def path(root, scene):
     return os.path.join(str(root), "state", "tap-%s.jsonl" % safe)
 
 
+def kind_of(line):
+    """原始行的类型：E=补采计数 / P=位置 / M=姿态 / S=状态 / STATUS=OK/ERR / other。"""
+    s = str(line or "").strip()
+    for prefix, name in (("$P", "P"), ("$M", "M"), ("$S", "S"), ("E", "E")):
+        if s.startswith(prefix):
+            return name
+    if s.startswith(("OK", "ERR")):
+        return "STATUS"
+    return "other"
+
+
 def append(root, scene, text, cap=CAP):
     """把一段原始回包按行追加进缓冲；超过 CAP 行只留最后 CAP 行。"""
     target = path(root, scene)
@@ -37,7 +48,8 @@ def append(root, scene, text, cap=CAP):
         ts = round(time.time(), 3)
         with io.open(target, "a", encoding="utf-8", newline="\n") as handle:
             for line in lines:
-                handle.write(json.dumps({"ts": ts, "line": line}, ensure_ascii=False) + "\n")
+                handle.write(json.dumps({"ts": ts, "kind": kind_of(line), "line": line},
+                                        ensure_ascii=False) + "\n")
         count = _count(target)
         if count > int(cap):
             _keep_tail(target, int(cap))
@@ -81,6 +93,7 @@ def read(root, scene, since_seq=0, limit=200, cap=CAP):
     out = []
     for index, row in enumerate(picked):
         out.append({"seq": start + index, "ts": row.get("ts"),
+                    "kind": row.get("kind") or kind_of(row.get("line")),
                     "line": row.get("line") or ""})
     return {"ok": True, "scene": scene, "lines": out,
             "next_seq": start + len(picked), "total": len(rows)}

@@ -578,7 +578,6 @@ def _pending_path(cfg):
     if not root:
         return ""
     return _os.path.join(root, "state", "send-pending.json")
-
 def _mark_pending(cfg):
     """B：写串口前留个标记，补采看到就跳过这一拍（保守版，不改调度）。"""
     path = _pending_path(cfg)
@@ -594,7 +593,6 @@ def _mark_pending(cfg):
         return path
     except Exception:
         return ""
-
 def _clear_pending(path):
     if not path:
         return
@@ -603,7 +601,6 @@ def _clear_pending(path):
         _os.unlink(path)
     except OSError:
         pass
-
 def transact(cfg, device, payload, baud=None, raw_bytes=None):
     """发一条命令并读回显（实现见 _transact_impl，这里只加跨进程锁）。
 
@@ -646,8 +643,13 @@ def transact(cfg, device, payload, baud=None, raw_bytes=None):
                        total_ms=(time.time() - _t_tx) * 1000.0)
     except Exception:
         pass
+    try:  # F4：把这一拍收到的原始行写进旁观缓冲（E/$P/$M/$S 全收，带 kind）
+        from . import tapbuf
+        tapbuf.append(cfg.get("_runtime_root") or "", cfg.get("_scene") or "",
+                      result.get("rx_text") or result.get("response") or "")
+    except Exception:
+        pass
     return result
-
 def send_only(cfg, device, payload, baud=None, raw_bytes=None):
     """只发不收（实现见 _send_only_impl，这里只加跨进程锁）。"""
     from .registry import for_cfg
@@ -656,7 +658,6 @@ def send_only(cfg, device, payload, baud=None, raw_bytes=None):
         result = _send_only_impl(cfg, device, payload, baud, raw_bytes)
     capture_result(cfg, device, result)
     return result
-
 def drain(cfg, device, duration_ms=400, baud=None):
     """只读不发（实现见 _drain_impl，这里只加跨进程锁）。
 
@@ -669,7 +670,6 @@ def drain(cfg, device, duration_ms=400, baud=None):
     return result
 
 from .io_port import _flush_tx   # 纯搬运：实现见 io_port.py
-
 def _decode_rx(cfg, raw):
     """把收到的字节解成文字（1.89）。
 
@@ -681,7 +681,6 @@ def _decode_rx(cfg, raw):
     from . import codec
     text, used = codec.decode_all(raw, cfg.get("encoding", "auto"))
     return text
-
 def parse_hex_text(text):
     """把 "AA 55 01" 这种十六进制写法解析成字节；不合法返回 None。
 
