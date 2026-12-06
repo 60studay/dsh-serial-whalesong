@@ -8,6 +8,8 @@ self.ports 和拆之前完全一样，行为零变化。
 
 import os
 import time
+import io
+import json
 
 from ..channel import run_evidence
 from ..config import load_scene
@@ -335,7 +337,8 @@ class SerialMixin(object):
                 from .. import notes as notes_mod
                 notes_mod.append(self.paths["runtime_root"], self.scene.name,
                                  "%s（未发出：%s）" % (command, _brief_error(exc)),
-                                 actor="human", target="ai", need="info",
+                                 actor="human" if from_page else "ai", target="human" if not from_page else "ai",
+                                 need="info",
                                  source="page-user" if from_page else "page-script")
             except Exception as exc:
                 swallow("serial.py:307", exc)
@@ -346,6 +349,13 @@ class SerialMixin(object):
         # 拿不到锁就**说清楚**，不要无限等：一个卡死的发送（比如串口在但对面不说话、
         # 驱动把 open 挂住）会把 port_lock 一直握着，后面每个命令都排队到天荒地老
         # —— 用户看到的是"整页发不动"，我 11-09 现场就撞上了。
+        try:   # F3：手动发送前写让口标记，补采下一拍会跳过
+            _pending = os.path.join(self.paths["runtime_root"], "state", "send-pending.json")
+            os.makedirs(os.path.dirname(_pending), exist_ok=True)
+            with io.open(_pending, "w", encoding="utf-8") as handle:
+                handle.write(json.dumps({"ts": time.time()}))
+        except Exception as exc:  swallow("serial.py:send-pending", exc)
+
         if not self.loop.port_lock.acquire(timeout=15):
             raise BridgeError(
                 "port_busy",
@@ -432,7 +442,8 @@ class SerialMixin(object):
                 from .. import notes as notes_mod
                 notes_mod.append(self.paths["runtime_root"], self.scene.name,
                                  "%s（未发出：%s）" % (command, _brief_error(exc)),
-                                 actor="human", target="ai", need="info",
+                                 actor="human" if from_page else "ai", target="human" if not from_page else "ai",
+                                 need="info",
                                  source="page-user" if from_page else "page-script")
             except Exception as exc:
                 swallow("serial.py:362", exc)
