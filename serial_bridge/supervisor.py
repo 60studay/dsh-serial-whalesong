@@ -462,7 +462,7 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
         from . import scene_switch
         return scene_switch.switch(self, name, mode, actor)
 
-    def serve(self, open_browser=False):
+    def serve(self, open_browser=False, app_mode=False):
         # 单实例守卫：同一场景只允许一个网页实例，否则两个进程会互相抢串口。
         existing = self._existing_instance()
         if existing:
@@ -695,6 +695,6 @@ def _load_asset(name):
     except OSError:
         return None
 
-def run_web(paths, scene_name, port, mode, open_browser):
+def run_web(paths, scene_name, port, mode, open_browser, app_mode=False):
     server = WebServer(paths, scene_name, port, mode)
-    return server.serve(open_browser=open_browser)
+    return server.serve(open_browser=open_browser, app_mode=app_mode)

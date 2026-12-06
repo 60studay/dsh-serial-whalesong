@@ -99,7 +99,8 @@ def cmd_webctl(paths, args):
 def cmd_web(paths, args):
     from .supervisor import run_web
     return run_web(paths, args.scene, args.port, args.mode,
-                   bool(getattr(args, "open_browser", False)))
+                   bool(getattr(args, "open_browser", False)),
+                   bool(getattr(args, "app_mode", False)))
 
 
 def cmd_prefs(paths, args):
@@ -134,6 +135,8 @@ def add_parsers(sub):
     web.add_argument("--mode", default="light", choices=["light", "watch"])
     web.add_argument("--open-browser", dest="open_browser", action="store_true", default=None,
                      help="强制打开浏览器（压过设置页的开关）")
+    web.add_argument("--app", dest="app_mode", action="store_true",
+                     help="配合 --open-browser：用 Edge/Chrome --app 开独立窗口")
     web.add_argument("--no-browser", dest="open_browser", action="store_false",
                      help="强制不打开浏览器（压过设置页的开关）")
 

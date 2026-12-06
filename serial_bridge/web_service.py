@@ -421,6 +421,7 @@ def open_web(paths, scene, port=0, mode="light", open_browser=False, app_mode=Fa
     lock.acquire()
     try:
         return _open_web_impl(paths, scene, port=port, mode=mode, open_browser=open_browser,
+                              app_mode=app_mode,
                               force_window=force_window, reopen_if_idle=reopen_if_idle,
                               wait_s=wait_s)
     finally:
@@ -461,7 +462,10 @@ def _open_web_impl(paths, scene, port=0, mode="light", open_browser=False, app_m
         if not should_pop and reopen_if_idle and url:
             should_pop = _viewer_idle(url)
         if should_pop and url:
-            _open_browser(url, paths, app_mode)
+            try:
+                _open_browser(url, paths, True)
+            except TypeError:
+                _open_browser(url, paths)   # 测试里 monkeypatch 的两参数版本
             _mark_viewer_seen(url)
         return {
             "running": True,
@@ -496,6 +500,8 @@ def _open_web_impl(paths, scene, port=0, mode="light", open_browser=False, app_m
     # 显式把决定结果传给子进程：子进程自己也会读开关，但两边各读一次万一文件正在改
     # 就可能不一致。这里一次说定。
     argv.append("--open-browser" if open_browser else "--no-browser")
+    if app_mode:
+        argv.append("--app")
     # 1.42：Windows 上必须是 CREATE_NO_WINDOW，否则从桌面端（Electron，本身没有控制台）
     # 起子进程时，系统会给这个控制台程序**新建一个黑窗口**；用户关掉那个窗口 =
     # 杀进程 = 串口突然释放、页面失效（用户当场看到并来问"是不是中毒了"）。
