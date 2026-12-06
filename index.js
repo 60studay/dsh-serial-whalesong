@@ -597,7 +597,8 @@ export function apply(ctx, config = {}) {
       return JSON.parse(readFileSync(path.join(runtimeRoot, 'state', 'tool-profile.json'), 'utf8')) || {};
     } catch (_) { return {}; }
   })();
-  const toolProfile = String(uiPrefs.tool_profile || config.toolProfile || 'full').toLowerCase();
+  // H10：config 手写的 toolProfile 优先（页面镜像只在没手写时生效）
+  const toolProfile = String(config.toolProfile || uiPrefs.tool_profile || 'full').toLowerCase();
   const checkedTools = Array.isArray(uiPrefs.tool_checked) ? new Set(uiPrefs.tool_checked) : null;
   const allowTool = (name) => {
     if (toolProfile === 'full') return true;

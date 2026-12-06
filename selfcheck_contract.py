@@ -105,7 +105,8 @@ const ctx = {
   tools: { register(def) { names.push(def?.name || ''); return () => {}; } },
   effect(fn) { try { const d = fn(); return typeof d === 'function' ? d : () => {}; } catch (_) { return () => {}; } },
   on() { return () => {}; }, use() {}, inject() {}, get() { return undefined; },
-  config: mode === 'full' ? { toolProfile: 'full' } : {},
+  config: mode === 'full' ? { toolProfile: 'full' }
+    : (mode === 'core' ? { toolProfile: 'core' } : {}),
   log: () => {}, logger: { info() {}, warn() {}, error() {}, debug() {} },
 };
 await mod.apply(ctx, ctx.config);
@@ -135,15 +136,20 @@ def _registered(mode):
             pass
 
 
+_default_run = _registered("default")
 _core_run = _registered("core")
 _full_run = _registered("full")
-if _core_run is None or _full_run is None:
+if _default_run is None or _core_run is None or _full_run is None:
     WARN("② 跑一次 index.js 核对注册数（没找到 node，跳过）")
 else:
-    check("② 默认模式注册数 == core 名单长度",
+    # H10：默认（无配置）= 全部工具；显式 toolProfile=core 才是 10 个
+    check("② 默认（无配置）注册数 == 全部工具数",
+          _default_run["count"] == len(unique_names),
+          "%s vs %s" % (_default_run["count"], len(unique_names)))
+    check("② 显式 core 注册数 == core 名单长度",
           _core_run["count"] == len(_core),
           "%s vs %s" % (_core_run["count"], len(_core)))
-    check("② 默认模式注册的就是 core 名单",
+    check("② 显式 core 注册的就是 core 名单",
           sorted(_core_run["names"]) == sorted(_core), _core_run["names"])
     check("③ full 模式注册数 == 全部工具数",
           _full_run["count"] == len(unique_names),
