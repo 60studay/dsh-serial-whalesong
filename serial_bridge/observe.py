@@ -60,13 +60,32 @@ def bandwidth(paths, channel, seconds=WINDOW_S):
 
 
 def last_alert(paths, scene):
-    """最近一条规则告警（没有就空）。"""
+    """G3：最近一条**值得摘要**的告警（notify!=false 且 10 分钟内）；更旧的只报条数。"""
+    import time as _time
+    now = _time.time()
     try:
         from .state import SharedState
-        rows = SharedState(paths["runtime_root"], scene).read_alerts(1, scene=scene)
+        rows = SharedState(paths["runtime_root"], scene).read_alerts(50, scene=scene)
         if not rows:
             return {}
-        row = rows[-1]
+        fresh, older = [], 0
+        for row in rows:
+            if row.get("notify") is False:   # AI/CLI 发的失败：不占状态行
+                continue
+            try:
+                ts = float(row.get("ts") or 0)
+            except (TypeError, ValueError):
+                ts = 0.0
+            if ts and (now - ts) <= 600:
+                fresh.append(row)
+            else:
+                older += 1
+        if not fresh:
+            if older:
+                return {"at": "", "text": "更早还有 %d 条告警（设置里看）" % older,
+                        "stale": True, "older": older}
+            return {}
+        row = fresh[-1]
         # 只留"规则名 + 一句原因"：整条 JSON 塞进观测行会把那一行撑得没法看
         rule = str(row.get("rule") or row.get("name") or "").strip()
         reason = str(row.get("reason") or row.get("text") or "").strip()
@@ -126,5 +145,5 @@ def render_line(data):
         parts.append("%.0f B/s" % bw["bps"])
     alert = data.get("alert") or {}
     if alert.get("text"):
-        parts.append("最近告警：%s" % alert["text"])
+        parts.append(alert["text"] if alert.get("stale") else "最近告警：%s" % alert["text"])
     return " · ".join(parts)

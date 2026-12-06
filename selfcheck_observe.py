@@ -63,10 +63,19 @@ def main():
         # ⑤ 告警存在时出现在一行里
         alerts = os.path.join(root, "alerts.jsonl")
         os.makedirs(os.path.dirname(alerts), exist_ok=True)
+        import time as _time
         with open(alerts, "w", encoding="utf-8") as handle:
-            handle.write(json.dumps({"at": 1, "text": "连续 3 次无回显"}, ensure_ascii=False) + "\n")
+            handle.write(json.dumps({"ts": _time.time(), "rule": "无回显",
+                                     "reason": "连续 3 次无回显", "notify": True},
+                                    ensure_ascii=False) + "\n")
         row = observe.last_alert(paths, "测试场")
         check("⑤ 读到最近告警", "无回显" in (row.get("text") or ""), row)
+        with open(alerts, "w", encoding="utf-8") as handle:
+            handle.write(json.dumps({"ts": _time.time() - 3600, "rule": "无回显",
+                                     "reason": "旧告警", "notify": True},
+                                    ensure_ascii=False) + "\n")
+        row = observe.last_alert(paths, "测试场")
+        check("⑤-b 旧告警只报条数", bool(row.get("stale")) and "更早还有" in (row.get("text") or ""), row)
 
         # ⑥ 记住时缺字段不炸
         observe.remember(paths, {})
