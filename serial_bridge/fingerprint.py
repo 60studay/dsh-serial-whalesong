@@ -61,7 +61,7 @@ def score_attempts(texts, signature):
     return (max(per_attempt) if per_attempt else 0.0), per_attempt
 
 
-def identify(candidates, probe_reader):
+def identify(candidates, probe_reader, deadline=None):
     """按指纹识别设备。
 
     candidates: [{"scene": "示例板测试板", "signature": {...}}]
@@ -69,9 +69,13 @@ def identify(candidates, probe_reader):
     返回 {"scene": 名字或 "", "confidence": 0..1, "evidence": [...],
           "ambiguous": bool, "candidates": [{scene, score}]}
     """
+    import time as _time
     results = []
     evidence = []
     for item in candidates or []:
+        if deadline and _time.time() > deadline:
+            evidence.append("预算用尽，剩余候选未探测")
+            break
         signature = item.get("signature") or {}
         baud = int(signature.get("baud") or 0)
         command = signature.get("probe") or DEFAULT_PROBE
@@ -80,6 +84,10 @@ def identify(candidates, probe_reader):
         except Exception as exc:
             results.append({"scene": item.get("scene"), "score": 0.0,
                             "note": "probe failed: %r" % (exc,)})
+            _msg = str(exc).lower()
+            if "busy" in _msg or "占用" in _msg:
+                evidence.append("端口被占用，停止继续探测")
+                break
             continue
         hit, per_attempt = score_attempts(texts, signature)
         last = texts[-1] if isinstance(texts, list) and texts else texts
