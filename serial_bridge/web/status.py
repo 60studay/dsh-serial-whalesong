@@ -305,6 +305,14 @@ class StatusMixin(object):
             # 1.18：页面上手动选的串口存这儿，重启后仍然生效；空串 = 走 config 的匹配规则
             # N17：同一个物理口还有别的页面在跑（多页面抢口会导致乱码）
             "shared_with": _shared_pages(self, current.get("port") or ""),
+            # H9-3：实际补采间隔（配置值 + 实际值都给出）
+            "polls": (lambda: (lambda st: {
+                "active": bool(st.get("active")),
+                "configured_ms": st.get("configured_ms"),
+                "actual_interval_ms": st.get("actual_interval_ms"),
+                "avg_interval_ms": st.get("avg_interval_ms"),
+                "wait_owner_ms": st.get("wait_owner_ms"),
+            })(__import__("serial_bridge.polls", fromlist=["polls"]).read_state(self.paths)))(),
             "readonly": bool(getattr(self, "readonly", False)),
             "override_com": self.override_com,
             "override_baud": self.override_baud,

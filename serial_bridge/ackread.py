@@ -7,7 +7,7 @@ DEFAULT_ACK = r"^\s*(OK|ERR|VER|\+)"
 TAIL_S = 0.12
 
 
-def read_until_ack(ser, cfg, first_byte_ms, quiet_ms, total_budget_ms, pattern=None):
+def read_until_ack(ser, cfg, first_byte_ms, quiet_ms, total_budget_ms, pattern=None, stop_file=None):
     """读到"确认句"就收；返回 (bytes, matched)。"""
     pattern = str(pattern or DEFAULT_ACK)
     first_line = pattern.strip() == "@first"
@@ -31,6 +31,13 @@ def read_until_ack(ser, cfg, first_byte_ms, quiet_ms, total_budget_ms, pattern=N
     out = b""
     matched = False
     while time.time() < deadline:
+        if stop_file:
+            try:
+                import os as _os
+                if _os.path.isfile(stop_file):   # H9-C：有人在等口 -> 立刻收手
+                    break
+            except OSError:
+                pass
         try:
             chunk = ser.read(256)
         except Exception:

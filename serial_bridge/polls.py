@@ -49,7 +49,6 @@ def _log(paths, message):
             handle.write("%s %s\n" % (_t.strftime("%H:%M:%S"), message))
     except OSError:
         pass
-
 def polls_of(cfg):
     """从场景配置里取 extra_polls（做范围夹紧 + 过滤非法项）。"""
     out = []
@@ -60,8 +59,7 @@ def polls_of(cfg):
         try:
             every = int(item.get("every_ms") or DEFAULT_MS)
         except (TypeError, ValueError):
-            every = DEFAULT_MS
-        every = max(MIN_MS, min(MAX_MS, every))
+            every = DEFAULT_MS; every = max(MIN_MS, min(MAX_MS, every))
         parse = item.get("parse") or {}
         rule = {}
         if str(parse.get("type") or "regex") == "regex" and parse.get("pattern"):
@@ -164,6 +162,7 @@ def sample_once(cfg, device, poll, timeout_s=1.0, detail=None, tries=0):
             _root = str((cfg or {}).get("_runtime_root") or "")
             _pending_path = (os.path.join(_root, "state", "send-pending.json")
                              if _root else "")
+            if _pending_path: _fast["_stop_file"] = _pending_path   # H9-C：手动发送能打断这一拍
             if _pending_path and os.path.isfile(_pending_path):
                 try:
                     if time.time() - os.path.getmtime(_pending_path) < 1.0:
@@ -171,6 +170,11 @@ def sample_once(cfg, device, poll, timeout_s=1.0, detail=None, tries=0):
                         continue
                 except OSError:
                     pass
+            try:   # H9-A：刚有人等锁 -> 这一拍让出去
+                _waiter = os.path.join(_root or "", "state", "wait-owner.json")
+                if _root and time.time() - os.path.getmtime(_waiter) < 0.6:
+                    info["skipped"] = "waiter"; continue
+            except OSError: pass
             info["stage"] = "gate"
             with _gate.priority(1):
                 info["stage"] = "transact"; info["gate_wait_ms"] = round((time.time() - _t_gate) * 1000.0, 1)
@@ -439,8 +443,7 @@ def start(paths, cfg, device, scene=""):
                 _wait_ms = max(0.0, _interval_ms - (time.time() - _done) * 1000.0)
                 _avg_tx = float(stats.get("tx_ms") or 0)
                 stats["tx_ms"] = round(_tx_ms if not _avg_tx else _avg_tx * 0.8 + _tx_ms * 0.2, 1)
-                stats["wait_ms"] = round(_wait_ms, 1)
-                stats["wait_owner_ms"] = round(
+                stats["wait_ms"] = round(_wait_ms, 1); stats["wait_owner_ms"] = round(
                     float(stats.get("wait_owner_ms") or 0) * 0.8 + _wait_owner * 1000.0 * 0.2, 1)
                 try:
                     write_state(paths, avg_interval_ms=stats.get("avg_interval_ms"),
@@ -457,8 +460,12 @@ def start(paths, cfg, device, scene=""):
                     if list(_state_now.get("shared_with") or []) != _others:
                         write_state(paths, shared_with=_others, readonly=False)
                 except Exception as exc:  swallow("polls.py:262", exc)
-                _wait = poll["every_ms"] / 1000.0 - (time.time() - _done)
-                event.wait(max(0.0, _wait))
+                _every_ms = int(poll["every_ms"] or 300); _total_ms = (time.time() - _done) * 1000.0; _now = time.time()
+                _target_ms = max(_every_ms, _total_ms + 30.0) if _total_ms > _every_ms else _every_ms
+                _last = stats.get("last_start")
+                stats["actual_interval_ms"] = round((_now - float(_last)) * 1000.0, 1) if _last else stats.get("actual_interval_ms")
+                stats["last_start"] = _now; write_state(paths, actual_interval_ms=stats.get("actual_interval_ms"))
+                event.wait(max(0.0, _target_ms / 1000.0 - (_now - _done)))
         stats["active"] = False
 
     thread = threading.Thread(target=run, name="polls", daemon=True)
@@ -504,8 +511,6 @@ def stop(paths=None, wait_s=5.0):
     return {"active": False, "line": "补采已停"}
 def _state_path(paths):
     return os.path.join(str((paths or {}).get("runtime_root") or "."), "state", "polls.json")
-
-
 def _scene_state_path(paths, scene):
     import re as _re
     safe = _re.sub(r"[^\w.-]+", "_", str(scene or "").strip())

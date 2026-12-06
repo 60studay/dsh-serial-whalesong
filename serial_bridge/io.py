@@ -357,7 +357,8 @@ def _transact_inner(cfg, device, payload, baud=None, raw_bytes=None):
             if _ack and raw_bytes is None:
                 from . import ackread
                 out, _matched = ackread.read_until_ack(ser, cfg, first_byte_ms, quiet_ms,
-                                                       total_budget_ms, _ack)
+                                                       total_budget_ms, _ack,
+                                                       stop_file=cfg.get("_stop_file"))
                 cfg["_ack_matched"] = _matched
             else:
                 out = _read_window(ser, first_byte_ms, quiet_ms, total_budget_ms,
