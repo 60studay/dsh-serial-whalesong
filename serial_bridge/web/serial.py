@@ -41,7 +41,6 @@ def _decorate_for_page(payload, server, raw_text):
         return out
     except Exception:
         return payload
-
 def _brief_error(exc):
     """BridgeError -> one short phrase (<=20 chars). Spec 6: body keeps the user's words."""
     kind = str(getattr(exc, "kind", "") or "")
@@ -162,6 +161,8 @@ class SerialMixin(object):
                                    _said_note.get("seq"), "（未发出：%s）" % brief)
             except Exception as exc:
                 swallow("serial.py:160", exc)
+        if getattr(self, "paused", False):
+            raise BridgeError("paused", "串口已暂停并释放，恢复后才能发送", hint=["恢复后才能发"])
         danger_warning = ""
         rule = danger_match(self.scene.cfg, command)
         if rule is not None:

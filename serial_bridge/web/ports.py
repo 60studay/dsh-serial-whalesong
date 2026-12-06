@@ -184,7 +184,6 @@ class PortMixin(object):
         """改场景（组 2 第 7）：整表替换命令表 / 追加说明。"""
         from .. import commands_table
         from ..config import load_scene
-
         scene = load_scene(self.paths["common_config"], self.paths["protocol_root"],
                            str(body.get("scene") or ""))
         rows = body.get("commands")
@@ -203,26 +202,20 @@ class PortMixin(object):
         with _io2.open(os.path.join(scene.dir, "protocol.md"), encoding="utf-8") as handle:
             commands = commands_table.commands_of(handle.read())
         return {"ok": True, "scene": scene.name, "action": action, "commands": commands}
-
     def delete_scene(self, body):
         """删场景（组 2 第 5）。"""
         from .. import cli_misc
-
         class _Args(object):
             pass
-
         args = _Args()
         args.scene = str(body.get("scene") or "")
         args.force = bool(body.get("force"))
         return cli_misc.cmd_scene_delete(self.paths, args)
-
     def create_scene(self, body):
         """页面上的「+ 新建场景…」（20:30 四）。"""
         from .. import cli_misc
-
         class _Args(object):
             pass
-
         args = _Args()
         args.scene = str(body.get("name") or "").strip()
         # N26：场景名最长 30 字符（前端提示是第一道，API/CLI 也要拦）
@@ -245,14 +238,11 @@ class PortMixin(object):
         args.force_sample = False
         result = cli_misc.cmd_scene_create(self.paths, args)
         return result
-
     def guard_action(self, action, minutes=30):
         """值守开关（页面按钮 / 脚本都走这里）。人点的，一律按 by=human 放行。
-
         action: start / stop / extend（extend = 从"现在"再续 minutes 分钟）
         """
         from .. import guard
-
         root = self.paths["runtime_root"]
         action = str(action or "start").strip().lower()
         if action in ("stop", "end"):
@@ -260,10 +250,8 @@ class PortMixin(object):
         if action == "extend":
             return {"ok": True, "guard": guard.start(root, minutes, "human")}
         return {"ok": True, "guard": guard.start(root, minutes, "human")}
-
     def select_port(self, com):
         """选一个物理口（L1）：只改选择，不立刻重开。
-
         脚本/AI 常常是"先选口，下一次发送再用"；页面上的 [AI 自动选择] 走 `auto_port()`。
         """
         device = str(com or "").strip().upper()
@@ -285,12 +273,10 @@ class PortMixin(object):
                                 % (device, hint["last_baud"], hint["scene_baud"]))
         except Exception as exc:  swallow("ports.py:292", exc)
         return resp
-
     def remember_baud(self, device, baud):
         """记"这个口这次连的是什么波特率"（下次换口时用来提示）。"""
         import json
         import os
-
         device = str(device or "").strip().upper()
         baud = int(baud or 0)
         if not device or not baud:
@@ -313,12 +299,10 @@ class PortMixin(object):
             os.replace(tmp, path)
         except OSError:
             pass
-
     def baud_hint(self, device, requested_baud=0):
         """这个口"上次用的波特率"和"这次要用的"不一致时返回提示（否则 None）。"""
         import json
         import os
-
         from ..config import list_scenes
         device = str(device or "").strip().upper()
         scene_cfg = getattr(self.scene, "cfg", {}) or {}
@@ -362,7 +346,6 @@ class PortMixin(object):
                 "last_scene": last_scene,
                 "options": [{"label": "用 %d（上次）" % last_baud, "baud": last_baud},
                             {"label": "改成 %d（当前）" % wanted, "baud": wanted}]}
-
     def reconnect(self, com, baud):
         # 选的口号**现在不存在**就不记（用户 22:5x："选不出来的问题不该锁死，要问人"）。
         # 选的口号**现在不存在**就不记（用户 22:5x："选不出来的问题不该锁死，要问人"）。
@@ -438,16 +421,13 @@ class PortMixin(object):
 
     def _align_control_on_port(self):
         """【已停用 · 2026-11-14 用户取消】换口不再对齐控制权。
-
         原来的行为：切到一个口之后，按"该口上最严格的控制权"（paused > human > ai）
         把当前场景的控制权也改过去。副作用就是用户说的"改一下右侧的 COM 口，
         托管权限自己变成人类"。
-
         现在没有任何地方调用它（`reconnect()` 里那行已删）。留着只为兼容可能的
         第三方调用；**不要再接回切口路径**。
         """
         return
-
     def auto_port(self):
         """「回到自动识别」：丢掉手动选的口，回到 config 的匹配规则（+ 猜）。
         只清 state 里的 override，**不动 config.json** —— 和 `_apply_override` 对称。
@@ -656,9 +636,23 @@ class PortMixin(object):
 
     # ── 暂停（网页留着） vs 退出（网页也关）───────────────────────────────
     def pause_port(self):
-        """暂停：释放串口，但网页继续可访问。想临时用串口助手时点这个。"""
+        """暂停：释放串口，但网页继续可访问。想临时用串口助手时点这个。
+        H17：必须连补采线程一起停，并立刻放掉保活句柄 —— 否则 12 秒内外部打不开口。
+        """
         if self.loop.running:
             self.loop.stop()
+        try:
+            from .. import polls as _polls
+            _polls.stop(self.paths, wait_s=2.0)
+        except Exception:
+            pass
+        try:
+            from .. import io as _io
+            with _io._keep_lock:
+                _io._keep_drop_locked()
+        except Exception:
+            pass
+        self.paused = True
         self.ports.hold_released_reason = "已手动暂停，串口已释放"
         return {"ok": True, "paused": True, "watch_running": self.loop.running,
                 "port_owner": self.ports.owner()}
@@ -666,6 +660,12 @@ class PortMixin(object):
 
     def resume_port(self):
         """从"暂停"恢复占用（只有控制权在 AI 且是 watch 模式才真的占口）。"""
+        self.paused = False
+        try:
+            from .. import polls as _polls3
+            _polls3.boot(self.paths, self.scene.name, self.current_device().get("device") or "")
+        except Exception:
+            pass
         self.ports.hold_released_reason = ""
         acquired = False
         if self.ports.should_hold():
@@ -677,7 +677,6 @@ class PortMixin(object):
     def request_shutdown(self):
         self.shutdown_event.set()
         threading.Thread(target=self._shutdown_worker, name="shutdown", daemon=True).start()
-
     def wait_for_port(self, seconds=30.0):
         """等占用者松手，一松就接管（1.90）。
         只重试"打开"这一件事：**不杀任何进程**（占用者可能是烧录工具）。
