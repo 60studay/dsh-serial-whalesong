@@ -1,5 +1,5 @@
 {
-  "com": "COM10",
+  "com": "COM7",
   "match": "",
   "match_vid_pid": "1A86:7523",
   "baud": 115200,
@@ -11,23 +11,11 @@
   "quiet_ms": 80,
   "watch": {
     "send_enabled": false,
-    "check_enabled": true,
+    "check_enabled": false,
     "check_source": "all",
     "command": "V",
     "interval_ms": 2000,
-    "rules": [
-      {
-        "name": "测试规则2",
-        "when": {
-          "type": "contains",
-          "value": "YYY"
-        },
-        "then": {
-          "send": ""
-        },
-        "notify": true
-      }
-    ],
+    "rules": [],
     "allowed_auto_commands": [
       "R",
       "X"
@@ -67,6 +55,7 @@
   "on_connect": [
     "T1"
   ],
-  "rev": 20,
-  "rev_at": 1796434522.075
+  "rev": 22,
+  "rev_at": 1796540235.3942533,
+  "auto_cmds": []
 }
