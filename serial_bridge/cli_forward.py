@@ -146,7 +146,7 @@ def send_with_release_wait(cfg, device, command, retry_busy=False):
     也不静默：等到就告诉调用方"等了 X 秒"，等不到就把原错误抛出去。
     """
     waited = 0.0
-    step = 0.2
+    step = 0.25
     while True:
         try:
             result = serial_io.transact(cfg, device, command)
@@ -155,7 +155,7 @@ def send_with_release_wait(cfg, device, command, retry_busy=False):
                 result["release_wait_s"] = round(waited, 1)
             return result
         except BridgeError as exc:
-            if exc.kind != "port_busy" or not retry_busy or waited >= 2.0:
+            if exc.kind != "port_busy" or not retry_busy or waited >= 3.5:
                 raise
             time.sleep(step)
             waited += step

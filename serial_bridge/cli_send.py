@@ -360,7 +360,7 @@ def _cmd_send_inner(paths, args):
             cfg, resolved["device"], args.command,
             budget_s=float(getattr(args, "send_budget", 0) or 0) or None,
             retry_once=bool(getattr(args, "retry_once", False)),
-            dangerous=(_danger is not None), retry_busy=stale_page)
+            dangerous=(_danger is not None), retry_busy=True)
         _prof("send_call=%.0fms" % ((_pt3.time() - _t_send) * 1000.0))
         if getattr(args, "retry_once", False) is False and isinstance(result, dict):
             result.pop("retry_note", None)
