@@ -18,7 +18,7 @@
 
 ## 第一次用（四步）
 
-1. **装**：`npm i dsh-whalesong`（或把插件目录放进 DSH 插件路径）；支持 Windows 10+ / Python 3.8+（也可用 DSH 自带 runtime）。
+1. **装**：`npm i dsh-whalesong`（或把插件目录放进 DSH 插件路径）；支持 Windows 10+，需要 Python 3.8+（**已在 3.8.10 / 3.9.13 / 3.12 上实测通过自检与收发**；DSH 自带的 runtime 可直接用）。
 2. **自检**：`python serial_selfcheck.py` —— 五项全 PASS 就说明环境没问题（会提示没插设备，那不算失败）。
 3. **建/启用场景**：`python bridge.py scene-create --scene 我的板子 --baud 115200 --com COM7`
    已经有的场景用 `python bridge.py scene-enable --scene 车底盘`。
