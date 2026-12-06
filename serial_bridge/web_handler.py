@@ -15,6 +15,33 @@ from .errors import BridgeError
 from .ports import BAUD_CHOICES, scan_ports
 
 
+
+def _tools_payload(paths, prefs_mod):
+    """H10：工具面当前值 + 工具名单（core 来自 tool-profile.json，all 扫 tools/*.js）。"""
+    import os as _os
+    import re as _re
+    import json as _json
+    prefs = prefs_mod.read_prefs(paths)
+    repo = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))
+    core, all_tools = [], []
+    try:
+        with open(_os.path.join(repo, "tools", "tool-profile.json"), encoding="utf-8-sig") as fh:
+            core = list((_json.load(fh) or {}).get("core") or [])
+        tools_dir = _os.path.join(repo, "tools")
+        for name in _os.listdir(tools_dir):
+            if not name.endswith(".js"):
+                continue
+            with open(_os.path.join(tools_dir, name), encoding="utf-8") as fh:
+                body = fh.read()
+            for hit in _re.finditer(r"name:\s*'(serial_[a-z_]+)'", body):
+                if hit.group(1) not in all_tools:
+                    all_tools.append(hit.group(1))
+    except OSError:
+        pass
+    return {"ok": True, "core": core, "all": sorted(all_tools),
+            "profile": prefs.get("tool_profile") or "core",
+            "checked": prefs.get("tool_checked") or []}
+
 class BridgeHandler(BaseHTTPRequestHandler):
     server_version = "SerialBridge/2.0"
 
@@ -183,6 +210,9 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     since = 0
                 target = str(query.get("target", [""])[0] or "")
                 return self._json(self.ctx["list_notes"](since, target))
+            if path == "/tools":
+                from . import uiprefs as _uiprefs
+                return self._json(_tools_payload(self.ctx["paths"], _uiprefs))
             if path == "/history":
                 # 1.80：页面关着时发生的收发，从**磁盘日志**补回来（内存环只留实时）
                 from .web.history import tail_frames, scene_log_path
@@ -369,6 +399,20 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 return self._json(self.ctx["retention"](body))
             if path in ("/retention/usage",):
                 return self._json(self.ctx["retention"]({}))
+            if path == "/tools":
+                # H10：工具面（core/full/custom）+ 实际工具名单
+                from . import uiprefs as _uiprefs
+                if self.command == "POST":
+                    profile = str(body.get("profile") or "").strip().lower()
+                    if profile not in ("core", "full", "custom"):
+                        raise BridgeError("config", "profile 只能是 core / full / custom")
+                    patch = {"tool_profile": profile}
+                    if isinstance(body.get("checked"), list):
+                        patch["tool_checked"] = [str(item) for item in body["checked"] if str(item).strip()]
+                    return self._json({"ok": True,
+                                       "prefs": _uiprefs.write_prefs(self.ctx["paths"], patch),
+                                       "note": "改完要重启 DSH 会话才生效"})
+                return self._json(_tools_payload(self.ctx["paths"], _uiprefs))
             if path == "/prefs":
                 # 2026-11-18 08:25：页面要能改偏好（命令面板开关等）。
                 # 以前页面 post('/prefs') 一直 404 —— 字符集那个开关其实没生效过。

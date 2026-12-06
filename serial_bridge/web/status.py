@@ -203,7 +203,10 @@ class StatusMixin(object):
         from .. import uiprefs
         patch = {}
         if isinstance(body, dict):
-            for key in ("cmdpalette_enabled", "text_encoding"):
+            for key in ("cmdpalette_enabled", "text_encoding",
+                    "retention_capture_max_mb", "retention_window_days",
+                    "retention_window_max", "retention_trend_days",
+                    "retention_history_days", "retention_history_max_mb"):
                 if key in body:
                     patch[key] = body[key]
         if not patch:

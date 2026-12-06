@@ -42,6 +42,15 @@ const TEMPLATE = `
         <span class="hint" id="listenState" style="flex:1">—</span>
       </div>
     </div>
+    <div class="field" style="margin-top:10px"><span>AI 工具面（改完要重启 DSH 会话）</span>
+      <div class="row" style="gap:10px;align-items:center">
+        <label><input type="radio" name="toolProfile" value="core"> 精简（默认）</label>
+        <label><input type="radio" name="toolProfile" value="full"> 全部</label>
+        <label><input type="radio" name="toolProfile" value="custom"> 自定义</label>
+        <span class="hint" id="toolProfileNow" style="flex:1">—</span>
+      </div>
+      <div class="hint" id="toolChecks" style="max-height:150px;overflow:auto;margin-top:6px"></div>
+    </div>
     <div class="row" style="justify-content:flex-end;gap:8px;margin-top:10px">
       <button class="ghost" id="btnBudgetReset">清空读取预算</button>
       <button class="ghost" id="btnRetPrune">立即清理</button>
@@ -121,7 +130,7 @@ export function initOtherSettings(deps) {
 
   const button = $('btnOpenOther');
   if (button) {
-    button.addEventListener('click', function () { show(true); load(); });
+    button.addEventListener('click', function () { show(true); load(); loadTools(); });
   }
   $('btnRetClose')?.addEventListener('click', close);
   const langSel = $('uiLang');
@@ -137,6 +146,56 @@ export function initOtherSettings(deps) {
     });
   });
 
+
+  let TOOL_INFO = null;
+  function paintTools(info) {
+    TOOL_INFO = info;
+    const profile = String(info.profile || 'core');
+    document.querySelectorAll('input[name="toolProfile"]').forEach((node) => {
+      node.checked = node.value === profile;
+    });
+    const now = $('toolProfileNow');
+    if (now) now.textContent = profile === 'full'
+      ? `当前：全部（${info.all.length} 个）`
+      : (profile === 'custom'
+        ? `当前：自定义 ${info.checked.length} 个`
+        : `当前：精简 ${info.core.length} 个`);
+    const box = $('toolChecks');
+    if (!box) return;
+    box.textContent = '';
+    info.all.forEach((name) => {
+      const label = document.createElement('label');
+      label.style.display = 'inline-flex';
+      label.style.alignItems = 'center';
+      label.style.gap = '4px';
+      label.style.marginRight = '10px';
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.value = name;
+      cb.className = 'toolCheck';
+      cb.checked = profile === 'full' ? true
+        : (profile === 'custom' ? info.checked.includes(name) : info.core.includes(name));
+      cb.disabled = profile !== 'custom';
+      label.appendChild(cb);
+      label.appendChild(document.createTextNode(name));
+      box.appendChild(label);
+    });
+  }
+
+  function loadTools() {
+    return api('/tools').then((data) => {
+      if (data && data.ok) paintTools(data);
+    }).catch(() => {});
+  }
+
+  document.querySelectorAll('input[name="toolProfile"]').forEach((node) => {
+    node.addEventListener('change', function () {
+      if (!TOOL_INFO) return;
+      const picked = document.querySelector('input[name="toolProfile"]:checked');
+      paintTools({ ...TOOL_INFO, profile: picked ? picked.value : 'core' });
+    });
+  });
+
   $('btnRetSave')?.addEventListener('click', function () {
     const patch = {};
     Object.keys(FIELDS).forEach((id) => {
@@ -145,12 +204,22 @@ export function initOtherSettings(deps) {
       const value = Number(node.value);
       if (Number.isFinite(value) && value > 0) patch[FIELDS[id]] = Math.trunc(value);
     });
-    post('/prefs', patch).then((data) => {
-      if (data && data.ok) {
-        pushEvent('', '保留策略已保存');
+    const picked = document.querySelector('input[name="toolProfile"]:checked');
+    const profile = picked ? picked.value : 'core';
+    const checked = Array.from(document.querySelectorAll('.toolCheck'))
+      .filter((node) => node.checked).map((node) => node.value);
+    Promise.all([
+      post('/prefs', patch),
+      post('/tools', { profile, checked }),
+    ]).then(([prefsData, toolData]) => {
+      const okBoth = prefsData && prefsData.ok && toolData && toolData.ok;
+      if (okBoth) {
+        pushEvent('', '已保存（工具面改完要重启 DSH 会话才生效）');
         load();
+        loadTools();
       } else {
-        pushEvent('bad', '保存失败：' + ((data && data.error && data.error.message) || '未知'));
+        pushEvent('bad', '保存失败：' + ((prefsData && prefsData.error && prefsData.error.message)
+          || (toolData && toolData.error && toolData.error.message) || '未知'));
       }
     });
   });

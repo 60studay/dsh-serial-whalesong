@@ -591,10 +591,21 @@ export function apply(ctx, config = {}) {
       return null;      // 读不到就不限制（宁多勿缺）
     }
   })();
-  const toolProfile = String(config.toolProfile || 'core').toLowerCase();
-  const onlyCore = toolProfile !== 'full' && CORE_TOOLS && CORE_TOOLS.size > 0;
+  // H10：页面上选的工具面（Python 镜像到 state/tool-profile.json）优先于 config.toolProfile
+  const uiPrefs = (() => {
+    try {
+      return JSON.parse(readFileSync(path.join(runtimeRoot, 'state', 'tool-profile.json'), 'utf8')) || {};
+    } catch (_) { return {}; }
+  })();
+  const toolProfile = String(uiPrefs.tool_profile || config.toolProfile || 'core').toLowerCase();
+  const checkedTools = Array.isArray(uiPrefs.tool_checked) ? new Set(uiPrefs.tool_checked) : null;
+  const allowTool = (name) => {
+    if (toolProfile === 'full') return true;
+    if (toolProfile === 'custom') return checkedTools ? checkedTools.has(String(name || '')) : true;
+    return CORE_TOOLS ? CORE_TOOLS.has(name) : true;
+  };
   const registerTool = (def) => {
-    if (onlyCore && !CORE_TOOLS.has(def?.name)) return undefined;
+    if (!allowTool(def?.name)) return undefined;
     return register(def);
   };
 

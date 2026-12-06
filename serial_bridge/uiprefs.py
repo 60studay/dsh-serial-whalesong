@@ -44,12 +44,15 @@ DEFAULTS = {"auto_open_browser": True, "human_hold_seconds": 3,
             "retention_capture_max_mb": 100, "retention_window_days": 7,
             "retention_window_max": 500, "retention_trend_days": 30,
             "retention_history_days": 180, "retention_history_max_mb": 20,
-              "scene_switch_take_control": True}
+              "scene_switch_take_control": True,
+            # H10：AI 工具面（页面设置改这里；插件启动时读取）
+            "tool_profile": "core", "tool_checked": []}
 _BOOL_KEYS = frozenset(["auto_open_browser", "capture_enabled", "trend_enabled",
                         "cmdpalette_enabled", "listen_enabled"])
 # 1.89：显示/发送的字符集。只认这三档（GB18030 归在 gbk 名下）
 _CHOICE_KEYS = {"text_encoding": ("auto", "utf-8", "gbk"),
-                "pipeline_mode": ("legacy", "processed")}
+                "pipeline_mode": ("legacy", "processed"),
+                "tool_profile": ("core", "full", "custom")}
 # 场景级覆盖：`pipeline_mode.<场景名>`，白名单里放不下（场景名是用户建的），按前缀认
 _SCENE_PREFIXES = ("pipeline_mode.",)
 # 保留策略（对面 20:20 / 用户 20:35）：六个数字键，单位和默认值见 retention.DEFAULTS
@@ -133,6 +136,9 @@ def read_prefs(paths):
                 data[key] = number
             continue
         data[key] = _as_bool(raw[key], DEFAULTS[key])
+    # H10：勾选列表（字符串数组）
+    if isinstance(raw.get("tool_checked"), list):
+        data["tool_checked"] = [str(item) for item in raw["tool_checked"] if str(item).strip()]
     # 场景级覆盖（pipeline_mode.<场景>）：值必须是三档之一，否则忽略
     for key, value in raw.items():
         text = str(key or "")
@@ -185,6 +191,13 @@ def write_prefs(paths, patch):
                 )
             merged[key] = picked
             continue
+        if key == "tool_checked":
+            # H10：字符串数组（页面勾选的工具名）
+            if not isinstance(value, (list, tuple)):
+                raise BridgeError("config", "tool_checked 只能是工具名数组",
+                                  hint=['例如 --set tool_checked=["serial_send","serial_read"]'])
+            merged[key] = [str(item).strip() for item in value if str(item).strip()]
+            continue
         if key in _INT_KEYS:
             merged[key] = _coerce_int(key, value)
             continue
@@ -197,6 +210,20 @@ def write_prefs(paths, patch):
                 hint=["例如 --set %s=true" % key],
             )
         merged[key] = parsed
+
+    # H10：工具面镜像给 host（JS 侧不直接读 ui-prefs，单写者规矩照旧）
+    if "tool_profile" in merged or "tool_checked" in merged:
+        try:
+            state_dir = os.path.join(paths["runtime_root"], "state")
+            os.makedirs(state_dir, exist_ok=True)
+            mirror_path = os.path.join(state_dir, "tool-profile.json")
+            mtmp = mirror_path + ".tmp"
+            with open(mtmp, "w", encoding="utf-8", newline="\n") as fp:
+                json.dump({"profile": merged.get("tool_profile") or "core",
+                           "checked": merged.get("tool_checked") or []}, fp, ensure_ascii=False)
+            os.replace(mtmp, mirror_path)
+        except OSError:
+            pass
 
     path = prefs_path(paths)
     directory = os.path.dirname(path)

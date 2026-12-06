@@ -177,6 +177,53 @@ export function registerPrefsApi(ctx, { runCli, runtimeRoot = '' }) {
           }
         }
 
+        if (url.pathname === `${ROUTE}/tools`) {
+          // H10：工具面（core/all/custom）+ 实际注册名单
+          const root = path.join(runtimeRoot, '..');
+          if (req.method === 'GET') {
+            let core = [];
+            try {
+              core = JSON.parse(await fsp.readFile(path.join(root, 'tools', 'tool-profile.json'), 'utf8')).core || [];
+            } catch (error) { core = []; }
+            const all = [];
+            try {
+              const dir = path.join(root, 'tools');
+              for (const name of await fsp.readdir(dir)) {
+                if (!name.endsWith('.js')) continue;
+                const body = await fsp.readFile(path.join(dir, name), 'utf8');
+                for (const hit of body.matchAll(/name:\s*'(serial_[a-z_]+)'/g)) {
+                  if (!all.includes(hit[1])) all.push(hit[1]);
+                }
+              }
+            } catch (error) { /* 读不到就空 */ }
+            const prefs = await runCli(['prefs']).catch(() => ({}));
+            return send(res, 200, {
+              ok: true,
+              core,
+              all: all.sort(),
+              profile: String((prefs || {}).tool_profile || 'core'),
+              checked: Array.isArray((prefs || {}).tool_checked) ? prefs.tool_checked : [],
+            });
+          }
+          if (req.method !== 'POST') {
+            return send(res, 405, { ok: false, error: '只支持 GET / POST' });
+          }
+          const body = await readJsonBody(req);
+          if (body === undefined) {
+            return send(res, 400, { ok: false, error: '请求体必须是 JSON 对象' });
+          }
+          const profile = String(body.profile || '').toLowerCase();
+          if (!['core', 'full', 'custom'].includes(profile)) {
+            return send(res, 400, { ok: false, error: 'profile 只能是 core / full / custom' });
+          }
+          const sets = [`tool_profile=${profile}`];
+          if (Array.isArray(body.checked)) {
+            sets.push(`tool_checked=${JSON.stringify(body.checked)}`);
+          }
+          const data = await runCli(['prefs', '--set', ...sets]);
+          return send(res, 200, { ok: true, data });
+        }
+
         return send(res, 404, { ok: false, error: '没有这个接口' });
       } catch (error) {
         return send(res, 500, { ok: false, error: String(error?.message ?? error) });

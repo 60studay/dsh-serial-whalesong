@@ -116,7 +116,12 @@ def cmd_prefs(paths, args):
             raise BridgeError("config", "--set expects key=value, got: %s" % item,
                               hint=["e.g. --set auto_open_browser=true"])
         key, value = item.split("=", 1)
-        patch[key.strip()] = _coerce(value.strip())
+        key = key.strip()
+        if key == "tool_checked":
+            import json as _json
+            patch[key] = _json.loads(value.strip() or "[]")
+        else:
+            patch[key] = _coerce(value.strip())
     return _ok(uiprefs.write_prefs(paths, patch))
 
 
