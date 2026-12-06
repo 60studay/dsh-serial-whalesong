@@ -59,9 +59,9 @@ def polls_of(cfg):
         try:
             every = int(item.get("every_ms") or DEFAULT_MS)
         except (TypeError, ValueError):
-            every = DEFAULT_MS; every = max(MIN_MS, min(MAX_MS, every))
-        parse = item.get("parse") or {}
-        rule = {}
+            every = DEFAULT_MS
+        every = max(MIN_MS, min(MAX_MS, every))
+        parse = item.get("parse") or {}; rule = {}
         if str(parse.get("type") or "regex") == "regex" and parse.get("pattern"):
             try:
                 compiled = re.compile(str(parse["pattern"]))
