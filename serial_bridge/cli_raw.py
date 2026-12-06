@@ -98,7 +98,15 @@ def cmd_raw(paths, args):
             if real_time:
                 note = (note + "；" if note else "") + "时间取真实行时间（%d/%d 行有）" % (
                     real_time, len(rows))
-            sampled = view_mod.sample(stamped, max_chars=800)
+            # H7b：跟随全局默认 2000；场景 config 可用 view.max_chars 覆盖
+            _cap = 2000
+            try:
+                from .config import load_scene as _load_scene
+                _cfg = dict(_load_scene(paths["common_config"], paths["protocol_root"],
+                                        str(getattr(args, "scene", "") or "")).cfg or {})
+                _cap = int((_cfg.get("view") or {}).get("max_chars") or 2000)
+            except Exception as exc:  swallow("cli_raw.py:view-cap", exc)
+            sampled = view_mod.sample(stamped, max_chars=_cap)
             picked_text = sampled.get("text") or picked_text
             omitted_spans = sampled.get("omitted_spans") or []
             view_summary = sampled.get("summary") or ""
