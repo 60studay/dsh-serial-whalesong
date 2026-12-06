@@ -61,7 +61,6 @@ def _brief_error(exc):
         return text
     msg = str(getattr(exc, "message", "") or "未知原因").split("。")[0]
     return msg[:20]
-
 def _timing(line):
     """把一条打点追加到 runtime/state/send-timing.jsonl（页面各条路径都能用）。"""
     try:
@@ -77,12 +76,9 @@ def _timing(line):
                                     ensure_ascii=False) + "\n")
     except Exception:
         pass
-
 class SerialMixin(object):
-
     def _wait_echo(self, timeout_s, silence_s, ack_pattern=None):
         """从读线程的缓冲里凑一条回显：先等首字节，再等到静默/收到确认句。
-
         为什么不用 `transact()`：那个会 open/close 一次，而此刻口正被自家握着。
         这里只读缓冲（`loop.take()`），不动句柄。
         B55：给了 ack_pattern 时"匹配到确认句 + 40ms 尾巴"就返回，
@@ -124,14 +120,11 @@ class SerialMixin(object):
             else:
                 time.sleep(0.01)
         return out
-
     def send(self, text, mode="text", actor="human", source="web", from_page=False,
              com="", baud=0, encoding=""):
         """发一条命令。
-
         source 表示"谁发的"：web(页面按钮) / ai(插件 serial_send 转发过来)。
         AI 发起的会在 auto_frames 里记一帧，网页回显区就能看到（Bug 8）。
-
         管家在跑时**交给管家发**：它已经常驻持有连接，网页就不该再去开关口
         ——否则用户在网页上点一下，AI 的速度就从 0ms 掉回 1 秒（第 4 件核心目标）。
         """
@@ -143,12 +136,9 @@ class SerialMixin(object):
             pass
         if not command:
             raise BridgeError("config", "command cannot be empty")
-
         _said_note = None   # B1：设备命令不再写 note（对话才写）
-
         def _mark_failed(reason):
             """把"发送失败"补到那条 note 上（同一条，不重复）。
-
             2026-11-14 22:40：括号里只放**一句短原因**。以前把整段技术细节塞进去
             （"COM7 正被本进程（pid 1234）占用（已 2.5 秒）"），用户的原话被挤没了。
             现在正文永远是用户原话，括号里最多 20 字。
@@ -172,7 +162,6 @@ class SerialMixin(object):
                                    _said_note.get("seq"), "（未发出：%s）" % brief)
             except Exception as exc:
                 swallow("serial.py:160", exc)
-
         danger_warning = ""
         rule = danger_match(self.scene.cfg, command)
         if rule is not None:
@@ -184,14 +173,12 @@ class SerialMixin(object):
                     "dangerous_command", danger_explain(rule),
                     hint=["the page has no \"send anyway\" step; use the CLI: send --command ... --yes",
                           "或工具 serial_send({... confirm: true})"])
-
         try:
             return self._send_inner(command, mode, actor, source, from_page,
                                     com, baud, encoding, danger_warning, _mark_failed)
         except Exception as exc:
             _mark_failed(getattr(exc, "message", None) or str(exc)[:80] or "未知原因")
             raise
-
     def _send_inner(self, command, mode, actor, source, from_page,
                     com, baud, encoding, danger_warning, _mark_failed):
         _t_in = time.time()          # B55：打点用的起点（只在这个函数内用）
@@ -220,22 +207,27 @@ class SerialMixin(object):
         else:
             # 安全规则 1：人类命令永远优先，AI 托管立即让位。
             # 1.44：这是"临时接管"（带倒计时），不是永久 —— 时长可在偏好里改。
-            self.state.note_human_command(hold_s=self._human_hold_seconds())
-
+            # B：状态写盘（含 port_state.patch）在页面上要 ~295ms，放后台线程，
+            #    不挡发送；控制权仍在命令发出后立刻让位（只是落盘晚 ~300ms）。
+            try:
+                import threading as _th
+                _th.Thread(target=self.state.note_human_command,
+                           kwargs={"hold_s": self._human_hold_seconds()},
+                           daemon=True).start()
+            except Exception:
+                self.state.note_human_command(hold_s=self._human_hold_seconds())
         _timing("before_proxy %.0fms" % ((time.time() - _t_in) * 1000.0))
         proxied = self._proxy_send_to_daemon(command, mode, actor, source)
         _timing("after_proxy %.0fms（proxied=%s）"
                 % ((time.time() - _t_in) * 1000.0, proxied is not None))
         if proxied is not None:
             return proxied
-
         if mode == "hex":
             payload_bytes = _parse_hex(command)
             if payload_bytes is None:
                 raise BridgeError("config", "bad hex format, e.g. AA 55 01 00")
         else:
             payload_bytes = command.encode("utf-8")
-
         # 口被**自家**握着就用它写，别再 open 一次（1.31）。
         # 以前这里只判 `mode == "watch"`，而 1.8 尾巴让"轻模式定时期间也握口"，
         # 于是定时一开，AI 工具来发命令就会走 transact → 打开被自家句柄挡住 →
@@ -351,7 +343,6 @@ class SerialMixin(object):
             with io.open(_pending, "w", encoding="utf-8") as handle:
                 handle.write(json.dumps({"ts": time.time()}))
         except Exception as exc:  swallow("serial.py:send-pending", exc)
-
         _light = not (self.loop.running and self.loop.ser is not None)
         if not _light and not self.loop.port_lock.acquire(timeout=15):
             raise BridgeError(
@@ -443,11 +434,24 @@ class SerialMixin(object):
         finally:
             if not _light:
                 self.loop.port_lock.release()
-        self.logger.append("TX", command, self.current_device().get("device", ""))
-        if result["rx_text"]:
-            self.logger.append("RX", result["rx_text"])
+        _t_post = _t_in
+        _port_now = self.current_device().get("device", "")
+        _rx_now = result["rx_text"]
+        def _log_async():
+            try:
+                self.logger.append("TX", command, _port_now)
+                if _rx_now:
+                    self.logger.append("RX", _rx_now)
+            except Exception:
+                pass
+        try:
+            import threading as _th2
+            _th2.Thread(target=_log_async, daemon=True).start()
+        except Exception:
+            _log_async()
         self.state.update(port=resolved["device"], baud=int(cfg.get("baud") or 0))
-
+        _timing("after_log_state %.0fms" % ((time.time() - _t_post) * 1000.0))
+        _t_post = time.time()
         # 同步发送却一个字节都没收到 → 这是故障，不是"成功但回显为空"。
         # 理由同 cli._require_reply：空的成功结果最容易被当成"命令执行了"。
         #
@@ -458,10 +462,11 @@ class SerialMixin(object):
             self.loop.no_response_streak += 1
             self._maybe_check("", "manual")
             raise serial_io.describe_no_response(resolved, cfg)
-
         self.loop.no_response_streak = 0
         # Bug 7：手动发的回显也要跑判定，否则"设备回了 FAULT 但 alerts 是空的"
         self._maybe_check(result["rx_text"], "manual", result.get("rx_bytes"))
+        _timing("after_check %.0fms" % ((time.time() - _t_post) * 1000.0))
+        _t_post = time.time()
         # AI 发起的命令记一帧，网页才看得到（Bug 8）
         if source != "web" or not from_page:
             self.loop._push_frame(command, result["rx_text"], result["rx_hex"],
@@ -469,7 +474,9 @@ class SerialMixin(object):
                                   source if source != "web" else
                                   ("web" if from_page else "external"),
                                   str(resolved.get("device") or ""))
-        return _decorate_for_page({
+        _timing("after_push %.0fms" % ((time.time() - _t_post) * 1000.0))
+        _t_post = time.time()
+        _out = _decorate_for_page({
             "ok": True,
             "accepted": True,
             "mode": self.mode,
@@ -482,11 +489,12 @@ class SerialMixin(object):
             "elapsed_ms": result["elapsed_ms"],
             "note": resolved["note"],
         }, self, result["rx_text"])
+        _timing("after_decorate %.0fms" % ((time.time() - _t_post) * 1000.0))
+        return _out
 
 
     def _maybe_check(self, text, source, raw_bytes=None):
         """判定入口。**开关判断不在这里**——交给 RuleChecker 统一做。
-
         以前这里也抄了一份"读状态文件的 check_enabled/check_source"，
         结果和 RuleChecker 的分支不完全一样：config里写 check_source="both" 时，
         这里按状态文件的空值判成 watch_only，手动命令永远不判定。
@@ -501,7 +509,6 @@ class SerialMixin(object):
     def push_external_frame(self, tx, rx, source="external", port="",
                             error_kind="", error_message="", kind="serial"):
         """把"页面之外发出的命令"补进帧流（1.52）。
-
         调用方是会话进程 / CLI 直发：它们自己进程里没有这个 ring，
         但用户开着的页面应该看得见 —— 这是"人和 AI 共用一根线"的最低要求。
         """
@@ -518,10 +525,8 @@ class SerialMixin(object):
             return {"ok": True, "pushed": True}
         except Exception as exc:
             return {"ok": False, "error": {"kind": "internal", "message": str(exc)}}
-
     def _frame_port(self):
         """给帧用的口号（1.88）。
-
         页面自己发的帧也要带真实口号，否则前端只能回落"当前场景的口"，
         一旦场景解析变了，历史里显示的就是假的。
         解析失败返回空串 —— 宁可空，也不猜。
@@ -530,17 +535,14 @@ class SerialMixin(object):
             return str(self.current_device().get("device") or "")
         except Exception:
             return ""
-
     def _human_hold_seconds(self):
         try:
             from ..uiprefs import read_prefs
             return float(read_prefs(self.paths).get("human_hold_seconds") or 3)
         except Exception:
             return 3.0
-
     def _keep_port_seconds(self):
         """丙（20:5x）：页面轻模式把口保持多久 —— 跟 CLI 的 keep_ms 同一个偏好。
-
         为什么要这一步：轻模式原来每条命令 open/close 一次，连发 5 条就开关 5 次，
         CH340 每次开都拉 DTR/RTS，板子可能被反复复位。保持 3 秒可以让连发的
         几条只开一次口；到点由 io 里的看门狗放掉（`keep_port_s`）。
@@ -552,7 +554,6 @@ class SerialMixin(object):
             return float(ms) / 1000.0 if ms > 0 else 3.0
         except Exception:
             return 3.0
-
     def control(self, action, actor="human"):
         # 按"动作 + 源状态"校验：resume 的目标也是 ai，不能只看目标状态
         mapping = {
@@ -656,7 +657,6 @@ class SerialMixin(object):
             self.state.append_alert({"rule": "send-failed", "message": msg,
                                      "reason": msg, "notify": bool(notify)})
         except Exception as exc:  swallow("serial.py:report-alert", exc)
-
     def set_watch(self, body):
         current = self.state.read()
         merged = dict(current.get("watch") or {})

@@ -34,7 +34,7 @@ def read_until_ack(ser, cfg, first_byte_ms, quiet_ms, total_budget_ms, pattern=N
         if any(regex.match(line.strip()) for line in text.splitlines() if line.strip()):
             return True
         # H9-B 续：配了 ack 但设备回的东西不匹配（陌生设备）-> 150ms 后首行即应答
-        return bool(_first_body(text)) and (time.time() - started) > 0.15
+        return bool(_first_body(text)) and (time.time() - started) > 0.06
     deadline = time.time() + max(0.2, (total_budget_ms or 800) / 1000.0)
     out = b""
     matched = False

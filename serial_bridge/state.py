@@ -341,9 +341,13 @@ class SharedState(object):
             raise RuntimeError("state file is locked")
         try:
             current = self.read()
+            changed = False
             for key, value in fields.items():
+                if current.get(key) != value:
+                    changed = True
                 current[key] = value
-            self._write(current)
+            if changed:                 # B：值没变就别写盘（每次发送都写同一份 port/baud）
+                self._write(current)
             return current
         finally:
             self._release()
@@ -607,10 +611,8 @@ class SharedState(object):
             self.update(last_port=str(device or ""))
         except Exception as exc:
             swallow("state.py:625", exc)
-
     def read_alerts_with_streak(self, limit=5, window=10.0, scan=200):
         """返回最近 limit 条告警，每条带 streak（同类连续命中次数）。
-
         为什么要在服务端算：对面 2026-11-18 的判据是"连续 20 次命中要提示规则可能写错"，
         而 /status 只给 5 条 —— 前端怎么合并都到不了 20。这里把整条"命中链"数出来，
         再把结果挂到返回的每条上，前端直接用。
@@ -656,7 +658,6 @@ class SharedState(object):
             if info:
                 row["streak"] = info["count"]
         return rows[-max(1, int(limit)):] if rows else []
-
     def read_alerts(self, limit=20, scene=None):
         """最近告警。给 scene 就只回这个场景的（B28：alerts.jsonl 是全局文件）。"""
         try:
