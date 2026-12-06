@@ -52,6 +52,24 @@ async function findPage(runtimeRoot, scene) {
   return null;
 }
 
+
+/** 按 scene 找活的页面实例：先读 pages.json（记录最全），再退回 state/*.web.json。 */
+async function findInstance(runtimeRoot, scene) {
+  if (!runtimeRoot || !scene) return null;
+  const stateDir = path.join(runtimeRoot, 'state');
+  try {
+    const rows = await readJson(path.join(stateDir, 'pages.json'));
+    if (Array.isArray(rows)) {
+      const hit = rows.find((row) => row && row.scene === scene && row.url)
+        || rows.find((row) => row && row.url);
+      if (hit && hit.url) {
+        return { url: String(hit.url), pid: hit.pid ?? null, scene: hit.scene || scene };
+      }
+    }
+  } catch (error) { /* 读不到就退回 web.json */ }
+  return findPage(runtimeRoot, scene);
+}
+
 export function registerPrefsApi(ctx, { runCli, runtimeRoot = '' }) {
   if (typeof ctx.inject !== 'function') return;
 
@@ -113,7 +131,7 @@ export function registerPrefsApi(ctx, { runCli, runtimeRoot = '' }) {
             }
           }
           const safeScene = String(scene || '').replace(/[^0-9A-Za-z\u4e00-\u9fff._-]+/g, '_');
-          const pageInfo = await findPage(runtimeRoot, scene);
+          const pageInfo = await findInstance(runtimeRoot, scene);
           if (scene && pageInfo && pageInfo.url) {
             try {
               const resp = await fetch(pageInfo.url + '/status', { signal: AbortSignal.timeout(1500) });
@@ -163,6 +181,18 @@ export function registerPrefsApi(ctx, { runCli, runtimeRoot = '' }) {
           const scene = String(body.scene || '');
           if (!scene) return send(res, 400, { ok: false, error: '要指定场景' });
           const action = url.pathname.endsWith('/open') ? 'open' : 'close';
+          // H14：打开前先按实例记录看一眼（DSH 设置里连点两次不该报 500）
+          const known = await findInstance(runtimeRoot, scene);
+          if (action === 'open' && known) {
+            return send(res, 200, {
+              ok: true,
+              data: {
+                running: true, already_running: true,
+                pid: known.pid, url: known.url, scene,
+                note: '页面已在运行（pid ' + (known.pid ?? '?') + '），直接复用',
+              },
+            });
+          }
           const argv = ['webctl', '--action', action, '--scene', scene];
           if (action === 'open') {
             // 只负责起服务；浏览器标签由客户端 window.open 打开（否则会开两个）
@@ -170,6 +200,34 @@ export function registerPrefsApi(ctx, { runCli, runtimeRoot = '' }) {
           }
           try {
             const data = await runCli(argv);
+            if (action === 'close' && data && data.stopped === false) {
+              // H14：webctl 按 scene 没找到 -> 按实例记录兜底（页面可能切过场景）
+              const pageInfo = await findInstance(runtimeRoot, scene);
+              let alive = false;
+              if (pageInfo && pageInfo.url) {
+                try {
+                  const probe = await fetch(pageInfo.url + '/status', {
+                    signal: AbortSignal.timeout(800),
+                  });
+                  alive = probe.ok;
+                } catch (error) { alive = false; }
+              }
+              if (pageInfo && pageInfo.url && alive) {
+                try {
+                  await fetch(pageInfo.url + '/shutdown', {
+                    method: 'POST',
+                    headers: { 'content-type': 'application/json' },
+                    body: '{}',
+                    signal: AbortSignal.timeout(2000),
+                  });
+                } catch (error) { /* 已经退了也算成功 */ }
+                return send(res, 200, {
+                  ok: true,
+                  data: { running: false, stopped: true, scene,
+                          note: '按实例记录停掉了（页面实际场景可能已不同）' },
+                });
+              }
+            }
             return send(res, 200, { ok: true, data });
           } catch (error) {
             const msg = String(error?.message ?? error);
