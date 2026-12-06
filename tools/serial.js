@@ -169,11 +169,13 @@ register({
 });
 
 // ── serial_send ────────────────────────────────────────────────────────────
+
+
 register({
   name: 'serial_send',
   description:
         'Send one command and return the reply; pass `scene`, or `com` + `baud`. '
-    + 'Motion cmds: confirm the device is clear, then send stop.',
+    + 'Motion cmds: confirm the device is clear, then send stop. A must report RUNNING before S moves; A send is retried up to 3 times.',
   parameters: {
     scene: { ...sceneParam, required: false,
       description: 'Scene name (optional; use `com` to send without a scene).' },
@@ -248,6 +250,23 @@ register({
   },
   isConcurrencySafe: () => false,
   async execute(args) {
+    // F2：A 是使能命令，必须先确认 RUNNING；失败自动重试（最多 3 次）
+    const enable = /^A(\s|$)/i.test(String(args?.command ?? '').trim());
+    const max = enable ? 3 : 1;
+    let lastError;
+    for (let attempt = 1; attempt <= max; attempt += 1) {
+      try {
+        return await sendOnce(args);
+      } catch (err) {
+        lastError = err;
+        if (attempt < max) await new Promise((resolve) => setTimeout(resolve, 300));
+      }
+    }
+    throw lastError;
+  },
+});
+
+  async function sendOnce(args) {
     const scene = String(args?.scene ?? '').trim();
     const com = String(args?.com ?? '').trim();
     const baud = Number(args?.baud) || 0;
@@ -311,8 +330,7 @@ register({
       ...(Array.isArray(data.tried) ? { baudTried: data.tried } : {}),
       ...(data.warning ? { warning: data.warning } : {}),
     };
-  },
-});
+  }
 
 // ── serial_read ────────────────────────────────────────────────────────────
 register({
