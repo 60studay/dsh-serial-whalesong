@@ -8,6 +8,7 @@
 */
 import { alertKey, frequentHint, MERGE_WINDOW_MS } from './alerts.js';
 
+const OPEN_TS = Date.now() / 1000;   // 页面打开时间（告警水位）
 let shownKey = '';
 let shownAt = 0;
 let timer = null;
@@ -20,7 +21,15 @@ export function paintAlertBar(alerts, $) {
     bar.classList.remove('show');
     return;
   }
-  const a = alerts[alerts.length - 1];
+  // G2：只弹本次打开页面之后、且 notify 不为 false 的告警（历史告警不重播）
+  const fresh = (alerts || []).filter(function (item) {
+    return Number(item.ts || 0) > OPEN_TS - 1 && item.notify !== false;
+  });
+  const a = fresh[fresh.length - 1];
+  if (!a) {
+    bar.classList.remove('show');
+    return;
+  }
   const key = alertKey(a);
   const hint = frequentHint(a);
   if (text) {

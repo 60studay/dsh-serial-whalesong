@@ -332,7 +332,7 @@ class SerialMixin(object):
                 resolved = self.current_device()
         except BridgeError as exc:
             # G1：失败不进对话区 —— 状态轨道一条系统事件 + 告警区一条（AI 从工具返回看）
-            self._report_send_failed(command, _brief_error(exc))
+            self._report_send_failed(command, _brief_error(exc), notify=from_page)
             raise
         # 从这里往下是"真的动了硬件"：失败也必须在页面上留一行（1.33 判据 3）
         # Bug 11：hex 模式必须把解析出来的原始字节传下去，
@@ -427,7 +427,7 @@ class SerialMixin(object):
             if isinstance(frame, dict):
                 frame["note"] = "发送失败"
             # G1：同上 —— 只进状态轨道/告警，不进对话区
-            self._report_send_failed(command, _brief_error(exc))
+            self._report_send_failed(command, _brief_error(exc), notify=from_page)
             raise
         finally:
             self.loop.port_lock.release()
@@ -634,7 +634,7 @@ class SerialMixin(object):
         return result
 
 
-    def _report_send_failed(self, command, brief):
+    def _report_send_failed(self, command, brief, notify=False):
         """G1：发送失败 -> 状态轨道 + 告警；绝不写 notes（对话区只放人/AI 的话）。"""
         msg = "命令未发出：%s（%s）" % (command, brief)
         try:
@@ -642,7 +642,7 @@ class SerialMixin(object):
         except Exception as exc:  swallow("serial.py:report-frame", exc)
         try:
             self.state.append_alert({"rule": "send-failed", "message": msg,
-                                     "reason": msg, "notify": True})
+                                     "reason": msg, "notify": bool(notify)})
         except Exception as exc:  swallow("serial.py:report-alert", exc)
 
     def set_watch(self, body):

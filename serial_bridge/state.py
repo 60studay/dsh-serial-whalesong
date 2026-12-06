@@ -47,7 +47,7 @@ DEFAULT_HUMAN_HOLD_S = 3.0
 def _now():
     return time.time()
 PRESENCE_TTL_S = 30
-ALERT_KEEP = 500
+ALERT_KEEP = 200
 def _load_dict(path):
     """读一个 json 文件；不是 dict（例如 pages.json 是数组）或读失败都返回 None。
 
