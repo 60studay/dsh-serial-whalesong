@@ -1,5 +1,5 @@
 {
-  "com": "COM7",
+  "com": "COM10",
   "match": "",
   "match_vid_pid": "1A86:7523",
   "baud": 115200,
@@ -52,7 +52,8 @@
   "on_connect": [
     "T1"
   ],
-  "rev": 24,
-  "rev_at": 1796550403.691,
-  "auto_cmds": []
+  "rev": 37,
+  "rev_at": 1796554574.578963,
+  "auto_cmds": [],
+  "match_location": ""
 }

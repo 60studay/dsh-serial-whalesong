@@ -1,5 +1,5 @@
 {
-  "com": "COM10",
+  "com": "COM7",
   "baud": 38400,
   "newline": "\r\n",
   "origin": "user",
@@ -42,12 +42,14 @@
     "F0": "^OK FRAMES OFF"
   },
   "retry_on_no_ack": true,
-  "rev": 10,
+  "rev": 11,
   "motion": {
     "commands": [
       "S"
     ],
     "stop_command": "X",
     "max_run_ms": 8000
-  }
+  },
+  "match_location": "",
+  "rev_at": 1796554574.578963
 }
