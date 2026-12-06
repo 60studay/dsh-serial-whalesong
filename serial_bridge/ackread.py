@@ -16,17 +16,25 @@ def read_until_ack(ser, cfg, first_byte_ms, quiet_ms, total_budget_ms, pattern=N
     except re.error:
         regex = re.compile(DEFAULT_ACK)
 
+    started = time.time()
+
+    def _first_body(text):
+        for line in text.splitlines(True):
+            if not line.endswith(("\n", "\r")):
+                continue
+            body = line.strip()
+            if body and not body.startswith("$"):
+                return body
+        return ""
+
     def _hit(text):
-        """@first：已经出现完整行（带换行）且该行不是 "$" 开头。"""
+        """@first：出现完整行（非 $）就算；普通 pattern：匹配算，超 150ms 后首行也算。"""
         if first_line:
-            for line in text.splitlines(True):
-                if not line.endswith(("\n", "\r")):
-                    continue
-                body = line.strip()
-                if body and not body.startswith("$"):
-                    return True
-            return False
-        return any(regex.match(line.strip()) for line in text.splitlines() if line.strip())
+            return bool(_first_body(text))
+        if any(regex.match(line.strip()) for line in text.splitlines() if line.strip()):
+            return True
+        # H9-B 续：配了 ack 但设备回的东西不匹配（陌生设备）-> 150ms 后首行即应答
+        return bool(_first_body(text)) and (time.time() - started) > 0.15
     deadline = time.time() + max(0.2, (total_budget_ms or 800) / 1000.0)
     out = b""
     matched = False
@@ -44,7 +52,14 @@ def read_until_ack(ser, cfg, first_byte_ms, quiet_ms, total_budget_ms, pattern=N
             break
         if not chunk:
             if out and not matched:
-                # 已经收到东西但停在半行，稍等下一批
+                # H9-B 续：没新数据也要重判一次（首行兜底是时间条件，不能只在收包时评估）
+                try:
+                    _txt = out.decode("utf-8", "replace")
+                except Exception:
+                    _txt = ""
+                if _txt and _hit(_txt):
+                    matched = True
+                    break
                 time.sleep(0.02)
             elif not out and time.time() > deadline - 0.001:
                 break

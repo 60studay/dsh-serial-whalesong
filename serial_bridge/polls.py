@@ -165,6 +165,10 @@ def sample_once(cfg, device, poll, timeout_s=1.0, detail=None, tries=0):
                 try:
                     if time.time() - os.path.getmtime(_pending_path) < 1.0:
                         info["skipped"] = "send-pending"
+                        try:   # H9-B：手动发送在等口 -> 放保活句柄
+                            from . import io as _io_pend
+                            with _io_pend._keep_lock: _io_pend._keep_drop_locked()
+                        except Exception: pass
                         continue
                 except OSError:
                     pass

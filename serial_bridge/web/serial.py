@@ -71,8 +71,7 @@ def _timing(line):
         root = os.environ.get("SERIAL_BRIDGE_LOG_DIR") or ""
         if not root:
             return
-        path = os.path.join(root, ".runtime", "state", "send-timing.jsonl")
-        os.makedirs(os.path.dirname(path), exist_ok=True)
+        path = os.path.join(root, ".runtime", "state", "send-timing.jsonl"); os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "a", encoding="utf-8") as handle:
             handle.write(json.dumps({"t": round(time.time(), 3), "line": line},
                                     ensure_ascii=False) + "\n")
@@ -353,7 +352,8 @@ class SerialMixin(object):
                 handle.write(json.dumps({"ts": time.time()}))
         except Exception as exc:  swallow("serial.py:send-pending", exc)
 
-        if not self.loop.port_lock.acquire(timeout=15):
+        _light = not (self.loop.running and self.loop.ser is not None)
+        if not _light and not self.loop.port_lock.acquire(timeout=15):
             raise BridgeError(
                 "port_busy",
                 "上一个命令还没结束（超过 15 秒），这条没发出去。",
@@ -441,7 +441,8 @@ class SerialMixin(object):
             self._report_send_failed(command, _brief_error(exc), notify=from_page)
             raise
         finally:
-            self.loop.port_lock.release()
+            if not _light:
+                self.loop.port_lock.release()
         self.logger.append("TX", command, self.current_device().get("device", ""))
         if result["rx_text"]:
             self.logger.append("RX", result["rx_text"])
