@@ -331,17 +331,8 @@ class SerialMixin(object):
             else:
                 resolved = self.current_device()
         except BridgeError as exc:
-            # 判据 6（对面 00:05 定死）：**解析阶段**就失败的也算"我说了但没发出去"——
-            # 照样留一条 [human→ai]，正文是原话，原因一句话。
-            try:
-                from .. import notes as notes_mod
-                notes_mod.append(self.paths["runtime_root"], self.scene.name,
-                                 "%s（未发出：%s）" % (command, _brief_error(exc)),
-                                 actor="human" if from_page else "ai", target="human" if not from_page else "ai",
-                                 need="info",
-                                 source="page-user" if from_page else "page-script")
-            except Exception as exc:
-                swallow("serial.py:307", exc)
+            # G1：失败不进对话区 —— 状态轨道一条系统事件 + 告警区一条（AI 从工具返回看）
+            self._report_send_failed(command, _brief_error(exc))
             raise
         # 从这里往下是"真的动了硬件"：失败也必须在页面上留一行（1.33 判据 3）
         # Bug 11：hex 模式必须把解析出来的原始字节传下去，
@@ -435,18 +426,8 @@ class SerialMixin(object):
                 str(resolved.get("device") or ""))
             if isinstance(frame, dict):
                 frame["note"] = "发送失败"
-            # 2026-11-15 00:05（对面定死的判据 6）：**设备**发送失败时也要留一条话给 AI，
-            # 正文是用户原话，失败原因收成一句、≤20 字放括号里。
-            # 以前这条路径根本不写 note（所以用户"说了话但 AI 不知道"，也查不到记录）。
-            try:
-                from .. import notes as notes_mod
-                notes_mod.append(self.paths["runtime_root"], self.scene.name,
-                                 "%s（未发出：%s）" % (command, _brief_error(exc)),
-                                 actor="human" if from_page else "ai", target="human" if not from_page else "ai",
-                                 need="info",
-                                 source="page-user" if from_page else "page-script")
-            except Exception as exc:
-                swallow("serial.py:362", exc)
+            # G1：同上 —— 只进状态轨道/告警，不进对话区
+            self._report_send_failed(command, _brief_error(exc))
             raise
         finally:
             self.loop.port_lock.release()
@@ -652,6 +633,17 @@ class SerialMixin(object):
             result["note"] = audit
         return result
 
+
+    def _report_send_failed(self, command, brief):
+        """G1：发送失败 -> 状态轨道 + 告警；绝不写 notes（对话区只放人/AI 的话）。"""
+        msg = "命令未发出：%s（%s）" % (command, brief)
+        try:
+            self.loop._push_frame(msg, "", "", 0, source="system", kind="system")
+        except Exception as exc:  swallow("serial.py:report-frame", exc)
+        try:
+            self.state.append_alert({"rule": "send-failed", "message": msg,
+                                     "reason": msg, "notify": True})
+        except Exception as exc:  swallow("serial.py:report-alert", exc)
 
     def set_watch(self, body):
         current = self.state.read()

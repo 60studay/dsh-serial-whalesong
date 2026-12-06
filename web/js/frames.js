@@ -133,7 +133,7 @@ export function createFrameView(opts) {  var appendTx = opts.appendTx;
       // 2026-11-15：note 帧是「人/AI 的话」，只属于对话区（aichat.js 从 /notes 渲染）。
       // 串口回显区的 appendNote 是另一种东西（对回显的淡色说明），不能拿来装对话。
       if (f.kind === 'note') return;
-      if (f.kind === 'system') return;
+      if (f.kind === 'system') { pushEvent('bad', f.tx || f.rx || ''); return; }
       if (!keepSource(f.source || 'auto')) return;   // 按当前过滤显示
       appendTx(f.source || 'auto', f.tx, f.ts);
       remember({ kind: 'tx', who: f.source || 'auto', cmd: f.tx, ts: f.ts });
