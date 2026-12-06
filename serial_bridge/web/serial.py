@@ -329,7 +329,13 @@ class SerialMixin(object):
                 from ..ports import resolve_port as _resolve
                 resolved = _resolve(cfg)
             else:
-                resolved = self.current_device()
+                # H9-B：5 秒内复用上次解析结果（scan_ports 每次 ~300ms，连发吃不消）
+                _cache = getattr(self, "_send_dev_cache", None)
+                if _cache and _cache[1] == self.scene.name and (time.time() - _cache[0]) < 5.0:
+                    resolved = _cache[2]
+                else:
+                    resolved = self.current_device()
+                    self._send_dev_cache = (time.time(), self.scene.name, resolved)
         except BridgeError as exc:
             # G1：失败不进对话区 —— 状态轨道一条系统事件 + 告警区一条（AI 从工具返回看）
             self._report_send_failed(command, _brief_error(exc), notify=from_page)
@@ -400,7 +406,7 @@ class SerialMixin(object):
                 _timing("before_transact %.0fms" % ((time.time() - _t_in) * 1000.0))
                 from .. import port_yield as _yield
                 from .. import gate as _gate
-                with _yield.guard(self.paths, wait_s=0.6):
+                with _yield.guard(self.paths, wait_s=0.15):
                     with _gate.priority(0):
                         result = serial_io.transact(
                             cfg, resolved["device"], command,
