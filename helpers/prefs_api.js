@@ -53,17 +53,71 @@ async function findPage(runtimeRoot, scene) {
 }
 
 
-/** 按 scene 找活的页面实例：先读 pages.json（记录最全），再退回 state/*.web.json。 */
+/** 页面 URL 还活着吗（800ms 探活；连不上/超时都算死）。 */
+async function urlAlive(url) {
+  if (!url) return false;
+  try {
+    const resp = await fetch(String(url) + '/status', { signal: AbortSignal.timeout(800) });
+    return resp.ok;
+  } catch (error) {
+    return false;
+  }
+}
+
+/** 把死掉的页面条目从 pages.json / *.web.json 里清掉，返回清了几条。 */
+async function pruneDead(runtimeRoot, scene) {
+  if (!runtimeRoot) return 0;
+  const stateDir = path.join(runtimeRoot, 'state');
+  let removed = 0;
+  try {
+    const rows = await readJson(path.join(stateDir, 'pages.json'));
+    if (Array.isArray(rows)) {
+      const keep = [];
+      for (const row of rows) {
+        if (!row || !row.url) continue;
+        const alive = await urlAlive(row.url);
+        if (alive) keep.push(row);
+        else removed += 1;
+      }
+      if (removed) {
+        const file = path.join(stateDir, 'pages.json');
+        await fsp.writeFile(file + '.tmp', JSON.stringify(keep), 'utf8');
+        await fsp.rename(file + '.tmp', file);
+      }
+    }
+  } catch (error) { /* pages.json 坏了就跳过 */ }
+  try {
+    const names = await fsp.readdir(stateDir);
+    for (const name of names) {
+      if (!name.endsWith('.web.json')) continue;
+      const file = path.join(stateDir, name);
+      const info = await readJson(file);
+      if (!info || !info.url) continue;
+      if (scene && info.scene && info.scene !== scene) continue;
+      if (!(await urlAlive(info.url))) {
+        await fsp.unlink(file).catch(() => {});
+        removed += 1;
+      }
+    }
+  } catch (error) { /* 没有 state 目录就算了 */ }
+  return removed;
+}
+
+/** 按 scene 找活的页面实例：先探活 pages.json（死条目顺手清理），再退回 web.json。 */
 async function findInstance(runtimeRoot, scene) {
   if (!runtimeRoot || !scene) return null;
   const stateDir = path.join(runtimeRoot, 'state');
   try {
     const rows = await readJson(path.join(stateDir, 'pages.json'));
     if (Array.isArray(rows)) {
-      const hit = rows.find((row) => row && row.scene === scene && row.url)
-        || rows.find((row) => row && row.url);
-      if (hit && hit.url) {
-        return { url: String(hit.url), pid: hit.pid ?? null, scene: hit.scene || scene };
+      const ordered = rows.filter((row) => row && row.url);
+      ordered.sort((a, b) => (b.scene === scene ? 1 : 0) - (a.scene === scene ? 1 : 0));
+      for (const row of ordered) {
+        if (await urlAlive(row.url)) {
+          return { url: String(row.url), pid: row.pid ?? null, scene: row.scene || scene };
+        }
+        await pruneDead(runtimeRoot, scene);
+        return null;
       }
     }
   } catch (error) { /* 读不到就退回 web.json */ }
