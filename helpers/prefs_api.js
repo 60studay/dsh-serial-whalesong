@@ -12,6 +12,7 @@
 
 import { promises as fsp } from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const ROUTE = '/api/whalesong';
 const MAX_BODY = 8 * 1024;
@@ -81,14 +82,16 @@ export function registerPrefsApi(ctx, { runCli, runtimeRoot = '' }) {
           if (body === undefined) {
             return send(res, 400, { ok: false, error: '请求体必须是 JSON 对象' });
           }
-          if (typeof body.auto_open_browser !== 'boolean') {
+          const boolKeys = ['auto_open_browser', 'listen_enabled'];
+          const picked = boolKeys.filter((key) => typeof body[key] === 'boolean');
+          if (!picked.length) {
             return send(res, 400, {
               ok: false,
-              error: 'auto_open_browser 必须是 true / false',
+              error: '要 at least one of: auto_open_browser / listen_enabled (true/false)',
             });
           }
-          const value = body.auto_open_browser ? 'true' : 'false';
-          const data = await runCli(['prefs', '--set', `auto_open_browser=${value}`]);
+          const sets = picked.map((key) => `${key}=${body[key] ? 'true' : 'false'}`);
+          const data = await runCli(['prefs', '--set', ...sets]);
           return send(res, 200, { ok: true, data });
         }
 
@@ -179,7 +182,7 @@ export function registerPrefsApi(ctx, { runCli, runtimeRoot = '' }) {
 
         if (url.pathname === `${ROUTE}/tools`) {
           // H10：工具面（core/all/custom）+ 实际注册名单
-          const root = path.join(runtimeRoot, '..');
+          const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
           if (req.method === 'GET') {
             let core = [];
             try {

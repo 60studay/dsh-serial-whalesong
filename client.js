@@ -126,6 +126,8 @@ window.__ModuleLoader__.load({
         const [busy, setBusy] = React.useState('');
         const [error, setError] = React.useState('');
         const [lastMsg, setLastMsg] = React.useState('');
+        const [prefs, setPrefs] = React.useState(null);
+        const [tools, setTools] = React.useState(null);
 
         const refresh = async (name) => {
           try {
@@ -143,7 +145,7 @@ window.__ModuleLoader__.load({
           }
         };
 
-        React.useEffect(() => { refresh(scene); }, []);
+        React.useEffect(() => { refresh(scene); loadSwitches(); }, []);
         React.useEffect(() => {
           const timer = setInterval(() => refresh(scene), 5000);
           return () => clearInterval(timer);
@@ -185,6 +187,47 @@ window.__ModuleLoader__.load({
               try { win.close(); } catch { /* 已关 */ }
             }
             setBusy('');
+          }
+        };
+
+        const loadSwitches = async () => {
+          try {
+            const p = await jget('/prefs');
+            if (p && p.ok) setPrefs(p.data || {});
+          } catch { /* 读不到就空着 */ }
+          try {
+            const t = await jget('/tools');
+            if (t && t.ok) setTools(t);
+          } catch { /* 同上 */ }
+        };
+
+        const savePref = async (key, value) => {
+          try {
+            const json = await jpost('/prefs', { [key]: value });
+            if (!json || !json.ok) {
+              setError((json && json.error) || '保存失败');
+              return;
+            }
+            setError('');
+            setLastMsg('已保存：' + key);
+            loadSwitches();
+          } catch (err) {
+            setError(String(err?.message || err));
+          }
+        };
+
+        const saveProfile = async (profile) => {
+          try {
+            const json = await jpost('/tools', { profile, checked: (tools && tools.checked) || [] });
+            if (!json || !json.ok) {
+              setError((json && json.error) || '保存失败');
+              return;
+            }
+            setError('');
+            setLastMsg('工具面已保存（重启 DSH 会话后生效）');
+            loadSwitches();
+          } catch (err) {
+            setError(String(err?.message || err));
           }
         };
 
