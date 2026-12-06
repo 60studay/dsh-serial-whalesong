@@ -258,7 +258,11 @@ def _cmd_send_inner(paths, args):
     _cmd_key = str(getattr(args, "command", "") or "").strip().split(" ")[0]
     _acks = cfg.get("command_acks") or {}
     _expected = (str(_acks.get(_cmd_key) or _acks.get(args.command) or "") if isinstance(_acks, dict) else "")
-    cfg["ack_pattern"] = _expected or str(cfg.get("ack_pattern") or "") or r"^(OK|ERR|\+)"
+    _cfg_ack = str(cfg.get("ack_pattern") or "")
+    _has_acks = bool(cfg.get("command_acks") or cfg.get("commands"))
+    # H4：陌生设备（没配 ack / 没命令表）-> 第一条非 $ 完整行就当应答
+    _default_ack = r"^(OK|ERR|\+)" if (_cfg_ack or _has_acks or _expected) else r"^[^$]"
+    cfg["ack_pattern"] = _expected or _cfg_ack or _default_ack
     cfg["_prefer_ack"] = True; _os_ack.environ["SERIAL_BRIDGE_ACK_PATTERN"] = str(cfg["ack_pattern"])
     via_daemon = cli_forward._forward_to_daemon(paths, scene.name, args.command, actor,
                                     no_wait=bool(getattr(args, "no_wait", False)),

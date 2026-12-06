@@ -10,10 +10,23 @@ TAIL_S = 0.12
 def read_until_ack(ser, cfg, first_byte_ms, quiet_ms, total_budget_ms, pattern=None):
     """读到"确认句"就收；返回 (bytes, matched)。"""
     pattern = str(pattern or DEFAULT_ACK)
+    first_line = pattern.strip() == "@first"
     try:
-        regex = re.compile(pattern)
+        regex = None if first_line else re.compile(pattern)
     except re.error:
         regex = re.compile(DEFAULT_ACK)
+
+    def _hit(text):
+        """@first：已经出现完整行（带换行）且该行不是 "$" 开头。"""
+        if first_line:
+            for line in text.splitlines(True):
+                if not line.endswith(("\n", "\r")):
+                    continue
+                body = line.strip()
+                if body and not body.startswith("$"):
+                    return True
+            return False
+        return any(regex.match(line.strip()) for line in text.splitlines() if line.strip())
     deadline = time.time() + max(0.2, (total_budget_ms or 800) / 1000.0)
     out = b""
     matched = False
@@ -34,7 +47,7 @@ def read_until_ack(ser, cfg, first_byte_ms, quiet_ms, total_budget_ms, pattern=N
             text = out.decode("utf-8", "replace")
         except Exception:
             text = ""
-        if any(regex.match(line.strip()) for line in text.splitlines() if line.strip()):
+        if _hit(text):
             matched = True
             # 补一小段尾巴，把同一批里后续字节收干净
             tail_deadline = time.time() + TAIL_S

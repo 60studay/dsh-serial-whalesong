@@ -351,6 +351,9 @@ def _transact_inner(cfg, device, payload, baud=None, raw_bytes=None):
         else:
             _ack = (cfg.get("ack_pattern") or cfg.get("_ack_pattern")
                     or os.environ.get("SERIAL_BRIDGE_ACK_PATTERN"))
+            # H4：陌生设备什么都没配 -> 第一条非 $ 的完整行就当应答（车/STC8G 有配置，不受影响）
+            if not _ack and raw_bytes is None:
+                _ack = r"^[^$]"
             if _ack and raw_bytes is None:
                 from . import ackread
                 out, _matched = ackread.read_until_ack(ser, cfg, first_byte_ms, quiet_ms,
@@ -523,14 +526,12 @@ def _drain_impl(cfg, device, duration_ms=400, baud=None):
                 ser.close()
             except Exception as exc:
                 swallow("io.py:556", exc)
-
 def open_and_check(cfg, baud=None):
     """只验证"能不能打开"，立刻关掉。用于状态显示与占用检测。"""
     resolved = resolve_port(cfg)
     ser = open_port(cfg, resolved["device"], baud)
     ser.close()
     return resolved
-
 def describe_no_response(resolved, cfg, baud=None):
     """打开了但没回显 → 生成 3.2 要求的"no response from the device"提示。
 
@@ -571,7 +572,6 @@ def describe_no_response(resolved, cfg, baud=None):
 
 #
 #
-
 def _pending_path(cfg):
     import os as _os
     root = str((cfg or {}).get("_runtime_root") or "")
