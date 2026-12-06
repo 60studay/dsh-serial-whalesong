@@ -295,7 +295,7 @@ def send_with_budget(cfg, device, command, budget_s=None, retry_once=False,
         pass
     try:
         _root = str((cfg or {}).get("_runtime_root") or "")
-        if _root:
+        if _root and not (cfg or {}).get("_no_session"):
             _paths = (cfg or {}).get("_paths") or {"runtime_root": _root}
             import time as _ptf
             _t_sess = _ptf.time()

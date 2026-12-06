@@ -263,16 +263,22 @@ def _cmd_send_inner(paths, args):
     # H4：陌生设备（没配 ack / 没命令表）-> 第一条非 $ 完整行就当应答
     _default_ack = r"^(OK|ERR|\+)" if (_cfg_ack or _has_acks or _expected) else r"^[^$]"
     cfg["ack_pattern"] = _expected or _cfg_ack or _default_ack
+    if bool(str(getattr(args, "com", "") or "").strip()):
+        cfg["_no_session"] = True          # H13：显式口就不走会话让口（会等 ~10s）
     cfg["_prefer_ack"] = True; _os_ack.environ["SERIAL_BRIDGE_ACK_PATTERN"] = str(cfg["ack_pattern"])
-    via_daemon = cli_forward._forward_to_daemon(paths, scene.name, args.command, actor,
-                                    no_wait=bool(getattr(args, "no_wait", False)),
-                                    ack_pattern=cfg["ack_pattern"])
+    _adhoc_com = bool(str(getattr(args, "com", "") or "").strip())
+    via_daemon = None if _adhoc_com else cli_forward._forward_to_daemon(
+        paths, scene.name, args.command, actor,
+        no_wait=bool(getattr(args, "no_wait", False)),
+        ack_pattern=cfg["ack_pattern"])
     if via_daemon is not None:
         return _ok_send(cli_forward._require_reply(via_daemon, cfg))
-    forwarded = _forward_to_web(paths, scene.name, args.command, actor,
-                                com=str(getattr(args, "com", "") or ""),
-                                baud=int(getattr(args, "baud", 0) or 0),
-                                ack_pattern=cfg["ack_pattern"])
+    # H13：显式给了 com 就别再试页面转发（页面不在跑/场景不同时白等 5 秒）
+    forwarded = None if _adhoc_com else _forward_to_web(
+        paths, scene.name, args.command, actor,
+        com=str(getattr(args, "com", "") or ""),
+        baud=int(getattr(args, "baud", 0) or 0),
+        ack_pattern=cfg["ack_pattern"])
     if forwarded is None:
         try:
             from . import web_service

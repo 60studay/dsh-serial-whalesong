@@ -1,5 +1,4 @@
 """第三批 ①：extra_polls —— 配置驱动的"主动补采"。
-
 规则（对面 10:10）：
   · 写在场景 config.json：{"extra_polls":[{"command":"E","every_ms":300,
         "parse":{"type":"regex","pattern":"...","fields":["ch","raw","total","spd"]}}]}
@@ -16,12 +15,9 @@ import re
 import threading
 import time
 from . import cadence as _cadence_mod
-
 MIN_MS, MAX_MS, DEFAULT_MS = 100, 5000, 300
 _loop = {"thread": None, "stop": None}
-
 DEBOUNCE_S = 30.0
-
 def _rotate_log(path, limit=1024 * 1024, keep=2):
     """polls.log 超过 limit 就轮转，保留 keep 份。"""
     try:
@@ -38,7 +34,6 @@ def _rotate_log(path, limit=1024 * 1024, keep=2):
         os.replace(path, path + ".1")
     except OSError:
         pass
-
 def _log(paths, message):
     """补采日志（排查"序列到底写没写"用）。"""
     import time as _t
@@ -96,13 +91,11 @@ def parse_line(line, rule):
     return out or None
 def sample_once(cfg, device, poll, timeout_s=1.0, detail=None, tries=0):
     """发一条补采命令、读回包、按配置解析。返回 [{line, fields}]。
-
     设备在主动上报时，一次读取常常只拿到 $P/$M 遥测，E 的回包被错过；
     所以最多重试 tries 次，每次收到的行都过一遍规则，命中即返回。
     detail（dict，可选）会写清楚为什么没拿到：error=port_busy/timeout/empty/no-match
     """
     from . import io as serial_io
-
     info = detail if detail is not None else {}
     if not tries:
         tries = 1 if (poll.get("parse") or {}).get("pattern") else 3
@@ -133,10 +126,15 @@ def sample_once(cfg, device, poll, timeout_s=1.0, detail=None, tries=0):
                                            ensure_ascii=False) + "\n")
         except Exception:
             pass
-
     for _attempt in range(max(1, int(tries))):
         if _busy_marker and os.path.isfile(_busy_marker):
             info["error"] = "yielded"; info["reply"] = "让给手动命令"
+            try:   # H13：有人在等口 -> 立刻放掉保活句柄（否则 CLI 要等到 keep 过期）
+                from . import io as _io_keep
+                with _io_keep._keep_lock:
+                    _io_keep._keep_drop_locked()
+            except Exception:
+                pass
             return []
         try:
             _fast = dict(cfg)
@@ -215,7 +213,6 @@ def sample_once(cfg, device, poll, timeout_s=1.0, detail=None, tries=0):
         info["error"] = "no-match" if last_text else "empty"
     info["reply"] = last_text
     return []
-
 _cadence = None
 def _wake_path(paths):
     import os as _os
@@ -467,7 +464,6 @@ def start(paths, cfg, device, scene=""):
                 stats["last_start"] = _now; write_state(paths, actual_interval_ms=stats.get("actual_interval_ms"))
                 event.wait(max(0.0, _target_ms / 1000.0 - (_now - _done)))
         stats["active"] = False
-
     thread = threading.Thread(target=run, name="polls", daemon=True)
     _loop["thread"] = thread
     thread.start()
@@ -516,7 +512,6 @@ def _scene_state_path(paths, scene):
     safe = _re.sub(r"[^\w.-]+", "_", str(scene or "").strip())
     return (os.path.join(str((paths or {}).get("runtime_root") or "."), "state",
                          "polls.%s.json" % safe) if safe else "")
-
 _bump_buf = {"ok": 0, "fail": 0, "flushes": 0}
 def bump_pending(paths, ok=True, flush_every=20):
     """B66：先攒在内存里，每 flush_every 拍才 read+write 一次 state（原来每拍都写）。"""
@@ -584,7 +579,6 @@ def bump_counters(paths, ok=True, rate_window_s=3600):
     return state
 def write_state(paths, **values):
     """把补采状态落盘（页面进程写，CLI 读；线程本身跨进程看不到）。
-
     合并写：调用方只给自己知道的键，别把 ok_count/rate_1h 这类计数键冲掉（M1）。
     """
     import json as _json
@@ -675,7 +669,6 @@ def boot(paths, scene_name, device="", cfg=None):
 def try_once(paths, cfg, device, now=None):
     """L3：真的发一条补采（30 秒防抖；没有 extra_polls 返回 None）。"""
     import json as _json
-
     polls = polls_of(cfg)
     if not polls:
         return None
