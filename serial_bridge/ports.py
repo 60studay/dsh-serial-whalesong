@@ -435,8 +435,9 @@ def resolve_port(cfg):
         real = real_ports(ports)
         if len(real) == 1:
             resolved = _resolved(real[0], "only_usb_port", wanted_com)
-            resolved["note"] = "%s is gone (Windows changes COM numbers on replug); the only USB port now is %s (%s), switched automatically" % (
-                wanted_com, real[0]["device"], real[0].get("description") or "无描述")
+            resolved["note"] = ("原口不在了：场景里写的 %s 当前不存在，临时改用唯一的 USB 口 %s（%s），"
+                                "可能不是同一块板" % (wanted_com, real[0]["device"],
+                                                        real[0].get("description") or "无描述"))
             return resolved
         if len(ports) == 1:
             resolved = _resolved(ports[0], "only_port", wanted_com)

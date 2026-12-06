@@ -111,12 +111,13 @@ class RulesMixin(object):
         if not result.get("ok") and not result.get("conflict"):
             raise BridgeError("config",
                               (result.get("error") or {}).get("message") or "写配置失败")
-        watch = dict((self.scene.cfg or {}).get("watch") or {})
         # WatchLoop / RuleChecker 持有的是同一个 Scene 对象，
         # `self.scene = load_scene(...)` 只换掉了 WebServer 这一份，
         # 判定线程还在用旧的规则 → 用户遇到的"改完规则要重启网页才生效"，
         # 以及"告警里写的是上一个规则的名字"（旧规则的 then 也没有 send）。
         self.scene.reload_if_changed(force=True)
+        # H18：reload 之后再读，响应里给的是新值（原来读的是写盘前的旧 watch）
+        watch = dict((self.scene.cfg or {}).get("watch") or {})
         scene_dir = getattr(self.scene, "dir", "") or ""
         return {
             "ok": True,
