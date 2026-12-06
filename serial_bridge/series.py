@@ -10,6 +10,7 @@ calc 要 {通道: [(ts, 值)]}，两头没接上。
 """
 import io
 import json
+import re
 import os
 
 FIELDS = ("ts_ms", "channel", "tag", "field", "value", "scene")
@@ -64,13 +65,93 @@ def rows_from_fields(ts_ms, channel, tag, fields, scene=""):
     return out
 
 
-def series(paths, tag="", field="", from_ms=0, to_ms=0, scene=""):
-    """按 tag/field/时间窗取序列 -> {通道: [(ts, 值)]}（值为 float，转不了就跳过）。"""
-    path = _path(paths)
-    out = {}
+
+KEEP_ROLLS = 7
+
+
+def _roll_files(paths):
+    """滚动文件，按文件名时间戳**从新到旧**；顺带裁到 KEEP_ROLLS 个。"""
+    base = _path(paths)
+    folder = os.path.dirname(base)
+    stem = os.path.splitext(os.path.basename(base))[0]
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return []
+    pat = re.compile(r"^%s-(\d{8}-\d{6})\.jsonl$" % re.escape(stem))
+    found = []
+    for name in names:
+        match = pat.match(name)
+        if match:
+            found.append((match.group(1), os.path.join(folder, name)))
+    found.sort(key=lambda item: item[0], reverse=True)
+    for _stamp, old in found[KEEP_ROLLS:]:
+        try:
+            os.remove(old)
+        except OSError:
+            pass
+    return [path for _stamp, path in found[:KEEP_ROLLS]]
+
+
+def _first_ts(path):
+    """文件第一行可解析的 ts_ms（没有就 0）。"""
+    try:
+        with io.open(path, encoding="utf-8") as handle:
+            for line in handle:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    return int(json.loads(line).get("ts_ms") or 0)
+                except (ValueError, TypeError):
+                    continue
+    except OSError:
+        return 0
+    return 0
+
+
+def _seek_start(handle, from_ms):
+    """二分找第一条 ts_ms >= from_ms 的字节偏移（文件按时间追加）。"""
+    try:
+        size = os.path.getsize(handle.name)
+    except OSError:
+        return 0
+    low, high = 0, size
+    while low < high:
+        mid = (low + high) // 2
+        handle.seek(mid)
+        if mid:
+            handle.readline()          # 丢掉半行
+        line = handle.readline()
+        if not line:
+            high = mid
+            continue
+        next_offset = handle.tell()
+        try:
+            stamp = int(json.loads(line).get("ts_ms") or 0)
+        except (ValueError, TypeError):
+            low = next_offset
+            continue
+        if stamp < from_ms:
+            low = next_offset
+        else:
+            high = mid
+    return low
+
+
+def _scan_file(path, tag, field, scene, from_ms, to_ms, out, seek=True):
     if not os.path.isfile(path):
-        return out
-    with io.open(path, encoding="utf-8") as handle:
+        return
+    try:
+        handle = io.open(path, encoding="utf-8", errors="replace")
+    except OSError:
+        return
+    with handle:
+        if from_ms and seek and os.path.getsize(path) > 4 * 1024 * 1024:
+            start = _seek_start(handle, from_ms)
+            handle.seek(start)
+            if start:
+                handle.readline()
         for line in handle:
             line = line.strip()
             if not line:
@@ -89,13 +170,33 @@ def series(paths, tag="", field="", from_ms=0, to_ms=0, scene=""):
             if from_ms and stamp < from_ms:
                 continue
             if to_ms and stamp > to_ms:
-                continue
+                break
             try:
                 value = float(row.get("value"))
             except (TypeError, ValueError):
                 continue
             channel = str(row.get("channel") or "?")
             out.setdefault(channel, []).append((stamp, value))
+
+
+def series(paths, tag="", field="", from_ms=0, to_ms=0, scene=""):
+    """按 tag/field/时间窗取序列 -> {通道: [(ts, 值)]}。
+
+    H1：当前文件 + 滚动文件一起读；只补读到覆盖 from_ms 为止（二分起点，不整读）。
+    """
+    current = _path(paths)
+    out = {}
+    if not os.path.isfile(current):
+        return out
+    _scan_file(current, tag, field, scene, from_ms, to_ms, out, seek=True)
+    if from_ms:
+        earliest = _first_ts(current)
+        if earliest and earliest > from_ms:
+            for rolled in _roll_files(paths):
+                _scan_file(rolled, tag, field, scene, from_ms, to_ms, out, seek=True)
+                head = _first_ts(rolled)
+                if head and head <= from_ms:
+                    break
     for channel in out:
         out[channel].sort()
     return out
