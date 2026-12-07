@@ -9,10 +9,10 @@
   ④ 选中的文本文件里不出现本机绝对路径 E:\\DSHwork 或 用户名
   ⑤ 包体量合理（文件数 / 总字节）
 """
-import fnmatch
 import io
 import json
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -30,16 +30,31 @@ def check(name, cond, detail=""):
 
 
 def _match(rel, pattern):
-    """npm files 的 glob 简化版：支持 * ** 与后缀匹配。"""
+    """npm files 的 glob 简化版：** 跨目录，* 不跨目录（以前用 fnmatch，* 会跨 /，
+    于是 web/*.css 被误判成能匹配 web/css/panels.css，H22 就这样漏了）。"""
     if pattern.endswith("/**"):
         prefix = pattern[:-3]
         return rel == prefix or rel.startswith(prefix + "/")
     if pattern.endswith("/**/*.py"):
         prefix = pattern[:-len("/**/*.py")]
         return rel.startswith(prefix + "/") and rel.endswith(".py")
-    if pattern.startswith("*/"):
-        return fnmatch.fnmatch(rel, pattern)
-    return fnmatch.fnmatch(rel, pattern)
+    regex = ["^"]
+    index = 0
+    while index < len(pattern):
+        char = pattern[index]
+        if char == "*":
+            if pattern[index:index + 2] == "**":
+                regex.append(".*")
+                index += 2
+                continue
+            regex.append("[^/]*")
+        elif char == "?":
+            regex.append("[^/]")
+        else:
+            regex.append(re.escape(char))
+        index += 1
+    regex.append("$")
+    return bool(re.match("".join(regex), rel))
 
 
 def selected_files():
@@ -97,6 +112,23 @@ def main():
                 leaks.append("%s 含 %r" % (rel, needle))
                 break
     check("⑤ 文案里没有本机绝对路径/用户名", not leaks, leaks[:5])
+
+    # ⑦ H22：不只要"包里没脏东西"，还要"该有的关键资源在包里"。
+    # 以前只查前者，结果 web/css 与 web/fonts 根本没进 files 也没人发现。
+    index_html = io.open(os.path.join(HERE, "web", "index.html"), encoding="utf-8").read()
+    refs = set()
+    for match in re.finditer(r'(?:href|src)="(/[^"]+)"', index_html):
+        ref = match.group(1).lstrip("/")
+        if not ref or ref.startswith("http") or ref.startswith("//"):
+            continue
+        refs.add(ref)
+    missing_refs = sorted(ref for ref in refs if ("web/" + ref) not in files)
+    required = ["web/css/panels.css", "web/css/surface.css"]
+    fonts = [rel for rel in files if rel.startswith("web/fonts/") and rel.endswith(".woff2")]
+    missing = [rel for rel in required if rel not in files]
+    check("⑦ 关键静态资源在包里（index 引用 + css/fonts）",
+          not missing and not missing_refs and len(fonts) >= 2,
+          "缺 %s / 引用缺 %s / 字体 %s" % (missing, missing_refs[:3], len(fonts)))
 
     total = 0
     for rel in files:

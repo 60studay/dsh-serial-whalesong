@@ -54,6 +54,8 @@
     "web/*.css",
     "web/*.js",
     "web/js/*.js",
+    "web/css/*.css",
+    "web/fonts/*",
     "protocols/默认/**",
     "protocols/蓝牙AT/**",
     "protocols/Modbus从站/**",
