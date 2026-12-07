@@ -103,6 +103,24 @@ async function pruneDead(runtimeRoot, scene) {
   return removed;
 }
 
+/** 列出所有活着的页面（H23）：侧栏不能只看“当前选中场景”的 page，
+ *  否则默认场景不是它要嵌的那个时会一直判成“没在跑”。 */
+async function listAlivePages(runtimeRoot) {
+  const out = [];
+  try {
+    const rows = await readJson(path.join(runtimeRoot, 'state', 'pages.json'));
+    if (Array.isArray(rows)) {
+      for (const row of rows) {
+        if (!row || !row.url) continue;
+        if (await urlAlive(row.url)) {
+          out.push({ scene: String(row.scene || ''), url: String(row.url), pid: row.pid ?? null });
+        }
+      }
+    }
+  } catch (error) { /* 读不到就当没有 */ }
+  return out;
+}
+
 /** 按 scene 找活的页面实例：只复用**同场景**的登记（H24），再退回 web.json。 */
 async function findInstance(runtimeRoot, scene) {
   if (!runtimeRoot || !scene) return null;
@@ -209,6 +227,7 @@ export function registerPrefsApi(ctx, { runCli, runtimeRoot = '' }) {
           const pollsPid = Number(polls?.pid || 0);
           const pagePidNow = Number(pageInfo?.pid || 0);
           const pollsStale = Boolean(polls && pollsPid && pagePidNow && pollsPid !== pagePidNow);
+          const alivePages = await listAlivePages(runtimeRoot);
           return send(res, 200, {
             ok: true,
             scenes: (scan?.scenes || []).map((item) => ({
@@ -229,6 +248,7 @@ export function registerPrefsApi(ctx, { runCli, runtimeRoot = '' }) {
               lastError: pollsStale ? '' : (polls.last_err || ''),
             } : null,
             page: pageInfo,
+            pages: alivePages,
           });
         }
 

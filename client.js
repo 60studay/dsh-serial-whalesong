@@ -416,6 +416,7 @@ window.__ModuleLoader__.load({
         const [msg, setMsg] = React.useState('检查页面状态…');
         const [busy, setBusy] = React.useState(false);
         const sceneRef = React.useRef('');
+        const urlRef = React.useRef('');
         const load = async () => {
           let found = '';
           let scene = '';
@@ -426,14 +427,25 @@ window.__ModuleLoader__.load({
                 ? ((ov.scenes.find((item) => item.enabled) || ov.scenes[0]).name || '')
                 : '') || '');
               if (scene) sceneRef.current = scene;
-              if (ov.page && ov.page.url) found = String(ov.page.url);
+              const pages = Array.isArray(ov.pages) ? ov.pages : [];
+              // 先认自己启动过的那个 url（不依赖“当前选中场景”）
+              if (urlRef.current && pages.some((item) => item.url === urlRef.current)) {
+                found = urlRef.current;
+              }
+              if (!found) {
+                const sameScene = pages.find((item) => item.scene === scene);
+                if (sameScene) found = String(sameScene.url);
+              }
+              if (!found && ov.page && ov.page.url) found = String(ov.page.url);   // 旧宿主兼容
             }
           } catch { /* 读不到当没跑 */ }
           if (found) {
+            urlRef.current = found;
             setUrl(found);
             setMsg('');
           } else {
             // H23：不硬嵌 8898；没在跑就显示空状态 + 启动按钮
+            urlRef.current = '';
             setUrl('');
             setMsg('鲸歌页面没在运行');
           }
@@ -445,6 +457,7 @@ window.__ModuleLoader__.load({
             const json = await jpost('/open', { scene: sceneRef.current || '' });
             const info = (json && json.data) || {};
             if (json && json.ok && info.url) {
+              urlRef.current = String(info.url);
               setUrl(String(info.url));
               setMsg('');
             } else {
