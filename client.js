@@ -384,7 +384,7 @@ window.__ModuleLoader__.load({
       }
 
       return {
-        inject: ['slots'],
+        inject: ['slots', 'betterSidebar'],
         apply(ctx) {
           // 这一层单独 try：样式/槽位出问题也只丢设置页
           try {
@@ -421,12 +421,32 @@ window.__ModuleLoader__.load({
               { name: 'settings.section', id: 'whalesong', order: 40, label: () => '鲸歌' },
               Section,
             ));
-            // 右侧边栏原型：注册页签类型（stage 1）+ 内容/标题（stage 2）
+            // 右侧边栏：两条通道
+            //  · 网页版常装 dsh-better-sidebar：它接管右侧栏，原生注册会被它收走，
+            //    必须走 ctx.betterSidebar.registerTab(...)
+            //  · 桌面版/没有 better-sidebar：走 DSH 原生 sidebarRightTabs + 槽位
             try {
-              const tabRegistry = typeof ctx.get === 'function' ? ctx.get('sidebarRightTabs') : undefined;
+              const pick = (name) => {
+                try { if (ctx && ctx[name]) return ctx[name]; } catch { /* 未注入会抛 */ }
+                try { return (typeof ctx.get === 'function') ? ctx.get(name) : undefined; } catch { return undefined; }
+              };
+              const better = pick('betterSidebar');
+              if (better && typeof better.registerTab === 'function') {
+
+                ctx.effect(() => better.registerTab({
+                  id: RIGHT_KIND,
+                  title: () => '鲸歌',
+                  description: () => '串口操作面板（原型）',
+                  single: true,
+                  order: 12,
+                  component: (props) => h(WhalePanel, props),
+                }), 'dsh-whalesong: betterSidebar tab');
+                return;
+              }
+              const tabRegistry = pick('sidebarRightTabs');
               if (!tabRegistry) {
-                console.warn('[dsh-whalesong] 右侧栏页签未注册：拿不到 sidebarRightTabs 服务'
-                  + '（检查 package.json 的 dsh.client.inject 是否含 sidebar-right）');
+                console.warn('[dsh-whalesong] 右侧栏页签未注册：没有 betterSidebar，'
+                  + '也拿不到 sidebarRightTabs 服务');
               }
               if (tabRegistry) {
                 ctx.effect(() => tabRegistry.register({
