@@ -424,6 +424,10 @@ window.__ModuleLoader__.load({
             // 右侧边栏原型：注册页签类型（stage 1）+ 内容/标题（stage 2）
             try {
               const tabRegistry = typeof ctx.get === 'function' ? ctx.get('sidebarRightTabs') : undefined;
+              if (!tabRegistry) {
+                console.warn('[dsh-whalesong] 右侧栏页签未注册：拿不到 sidebarRightTabs 服务'
+                  + '（检查 package.json 的 dsh.client.inject 是否含 sidebar-right）');
+              }
               if (tabRegistry) {
                 ctx.effect(() => tabRegistry.register({
                   id: RIGHT_ID,
