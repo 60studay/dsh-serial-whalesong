@@ -27,22 +27,34 @@ window.__ModuleLoader__.load({
       const React = require('react');
       const h = React.createElement;
 
-      // H21：打开页面时先把标签导航到一个深色占位页（about:blank 会白屏 4~10 秒）。
-      // 页面就绪后由 open 的返回把标签导航到真实 url；用户至少不会盯着纯白。
-      const PLACEHOLDER = 'data:text/html;charset=utf-8,' + encodeURIComponent(
-        '<!doctype html><html><head><meta charset="utf-8"><title>鲸歌</title><style>'
+      // H21：打开页面时先写一个深色占位页（about:blank 会白屏 4~10 秒）。
+      // 用 window.open('') + document.write 而不是 data: URL —— about:blank 与宿主同源，
+      // 失败时还能把同一个标签改写成"可读错误页 + 重试按钮"，data: URL 做不到。
+      const PAGE_CSS = '<style>'
         + 'html,body{margin:0;height:100%;background:#11151c;color:#cfd6e2;'
         + 'font:14px/1.6 system-ui,"Microsoft YaHei",sans-serif;display:flex;'
-        + 'align-items:center;justify-content:center}'
-        + '.b{text-align:center}.d{display:inline-flex;gap:6px;margin-bottom:12px}'
+        + 'align-items:center;justify-content:center;text-align:center}'
+        + '.d{display:inline-flex;gap:6px;margin-bottom:12px;justify-content:center}'
         + '.d i{width:8px;height:8px;border-radius:50%;background:#5b8cff;'
         + 'animation:x 1s infinite ease-in-out}'
         + '.d i:nth-child(2){animation-delay:.15s}.d i:nth-child(3){animation-delay:.3s}'
         + '@keyframes x{0%,80%,100%{opacity:.25;transform:translateY(0)}'
         + '40%{opacity:1;transform:translateY(-4px)}}'
-        + '</style></head><body><div class="b">'
+        + 'button{margin-top:16px;padding:8px 18px;border-radius:8px;border:1px solid #5b8cff;'
+        + 'background:#1c2433;color:#dfe7f5;font:14px system-ui;cursor:pointer}'
+        + 'p.reason{max-width:560px;margin:6px auto 0;color:#f3a6a6;word-break:break-all}'
+        + '</style>';
+      const PLACEHOLDER_HTML = '<!doctype html><html><head><meta charset="utf-8">'
+        + '<title>鲸歌</title>' + PAGE_CSS + '</head><body><div>'
         + '<div class="d"><i></i><i></i><i></i></div>'
-        + '<div>正在启动鲸歌…</div></div></body></html>');
+        + '<div>正在启动鲸歌…</div></div></body></html>';
+      const errorHtml = (reason) => '<!doctype html><html><head><meta charset="utf-8">'
+        + '<title>鲸歌 · 打开失败</title>' + PAGE_CSS + '</head><body><div>'
+        + '<div style="font-size:16px;font-weight:600">打开失败</div>'
+        + '<p class="reason">' + String(reason || '未知错误').replace(/[<>&]/g, (c) => (
+          { '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c] || c)) + '</p>'
+        + '<button onclick="window.__wsRetry&&window.__wsRetry()">重试</button>'
+        + '</div></body></html>';
 
       // 挂载 key = 包名（DSH 按包名把这一格派发到插件详情页）
       const PKG = 'dsh-whalesong';
@@ -187,36 +199,68 @@ window.__ModuleLoader__.load({
           try { window.localStorage.setItem('dsh-whalesong.scene', name); } catch { /* 隐私模式 */ }
         };
 
-        const act = async (what) => {
+        // H21d：同一个标签复用；失败时把标签改写成可读错误页 + 重试按钮。
+        let openWin = null;
+        const paint = (win, html) => {
+          try {
+            win.document.open();
+            win.document.write(html);
+            win.document.close();
+          } catch { /* 标签被关/被拦 */ }
+        };
+        const runOpen = async (win) => {
           if (!scene) { setError('先选一个场景'); return; }
-          // 同步开一个标签页：await 之后 window.open 会被浏览器拦掉
-          let win = null;
-          if (what === 'open') {
-            try { win = window.open(PLACEHOLDER, '_blank'); } catch { win = null; }
+          setBusy('open');
+          setError('');
+          try {
+            const json = await jpost('/open', { scene });
+            const info = (json && json.data) || {};
+            if (!json || !json.ok || !info.url) {
+              const err = json && json.error;
+              const reason = typeof err === 'string' ? err : ((err && err.message) || '起页面失败');
+              setError(reason);
+              if (win) paint(win, errorHtml(reason));
+              return;
+            }
+            setLastMsg(String(info.note || info.url || '已打开'));
+            if (win) {
+              try { win.location.replace(info.url); } catch { /* 标签被关 */ }
+            }
+            await refresh(scene);
+          } catch (err) {
+            const reason = String(err?.message || err);
+            setError(reason);
+            if (win) paint(win, errorHtml(reason));
+          } finally {
+            setBusy('');
           }
+        };
+        const act = async (what) => {
+          if (what === 'open') {
+            // 同步打开（await 之后 window.open 会被拦），随后立刻写占位页
+            try { openWin = window.open('', '_blank'); } catch { openWin = null; }
+            if (openWin) {
+              paint(openWin, PLACEHOLDER_HTML);
+              try { openWin.__wsRetry = () => { runOpen(openWin); }; } catch { /* 跨源被拒 */ }
+            }
+            await runOpen(openWin);
+            return;
+          }
+          if (!scene) { setError('先选一个场景'); return; }
           setBusy(what);
           setError('');
           try {
             const json = await jpost('/' + what, { scene });
             if (!json || !json.ok) {
-              setError((json && json.error) || (what === 'open' ? '起页面失败' : '停页面失败'));
+              const err = json && json.error;
+              setError(typeof err === 'string' ? err : ((err && err.message) || '停页面失败'));
             } else {
-              const info = (json && json.data) || {};
-              setLastMsg(String(info.note || info.url || (what === 'open' ? '已打开' : '已停止')));
-              if (win) {
-                try {
-                  if (info.url) win.location.replace(info.url);
-                  else win.close();
-                } catch { /* 被拦/已关 */ }
-              }
+              setLastMsg(String((json.data && json.data.note) || '已停止'));
               await refresh(scene);
             }
           } catch (err) {
             setError(String(err?.message || err));
           } finally {
-            if (win && win.closed === false && !win.location?.href?.startsWith?.('http')) {
-              try { win.close(); } catch { /* 已关 */ }
-            }
             setBusy('');
           }
         };

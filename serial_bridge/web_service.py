@@ -469,6 +469,19 @@ def _open_web_impl(paths, scene, port=0, mode="light", open_browser=False, app_m
         )
 
     existing = read_instance(paths, scene)
+    # H21d：实例文件可能没写成（旧版本/竞态），但页面其实在跑。
+    # 先按 pages.json 登记找一次；找到就直接复用，别再起子进程去撞 refuse。
+    if not existing:
+        try:
+            from . import web_instances as _wi
+            found = _wi.find_registered(paths, scene)
+            if found:
+                existing = {"url": found.get("url") or "", "pid": found.get("pid"),
+                            "port": int(str(found.get("url") or "").rsplit(":", 1)[-1] or 0)
+                            if str(found.get("url") or "").rsplit(":", 1)[-1].isdigit() else 0,
+                            "scene": scene, "status": {}}
+        except Exception:
+            pass
     # H21b：read_instance 对"pid 还活着但端口不通"会保守复用；开页面要严格些，
     # 否则用户点「打开」会得到一个死页面（白屏）而不是真的启动。
     if existing:
