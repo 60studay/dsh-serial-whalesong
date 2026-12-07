@@ -118,6 +118,7 @@
     background: var(--bg); color: var(--fg);
     font-family: var(--font-ui); font-size: 14px; line-height: 1.5;
     display: flex; flex-direction: column;
+    container-type: inline-size;   /* E6：窄屏规则改用 @container（iframe 里按 iframe 宽度算） */
   }
   /* ── 背景图层（2.2）──────────────────────────────────────
      三条硬约束（用户 17:0x 定的）：
@@ -621,7 +622,7 @@
   #portOwner[data-owner=other] { color: var(--danger); }
   #portOwner[data-owner=free]  { color: var(--human); }
   .row { display: flex; gap: 8px; }
-  @media (max-width: 760px) {
+  @container (max-width: 760px) {
     /* 窄栏：设置栏浮层只覆盖 main（以前盖住页头，点开后就找不到收起按钮） */
     main { position: relative; }
     aside { position: absolute; right: 0; top: 0; bottom: 0; background: var(--bg); z-index: 10;

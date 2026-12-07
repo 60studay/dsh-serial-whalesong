@@ -1,5 +1,19 @@
 # 更新日志
 
+## 2.7.5 — 2026-12-07（待发）
+
+> 修「点打开页面先白屏 4~10 秒」+ 三个宿主（网页 / --app 窗口 / DSH 右侧栏）样式同源。
+
+- H21 白屏：打开页面先把标签导航到深色占位页（data: URL，「正在启动鲸歌…」），
+  页面就绪后自动跳转，用户不再盯着 about:blank 纯白
+- H21 提速：冷启动 9.8s → 2.6s（跳过 8 端口扫描改读 pages.json、探活 /status 换 /ping、
+  热启动只做 TCP 活检）；`WHS_BOOT_PROF=1` / `WHS_PARENT_PROF=1` 可打阶段耗时
+- E6 三面同源：`?surface=sidebar|window` 标到 `<html data-surface>`；宽度断点
+  `@media` 改 `@container`；新增 `web/css/surface.css`（每条规则必须带 `[data-surface=...]`，
+  自检 `selfcheck_surface` 会拦）
+- 说明：DSH 右侧栏入口目前是**测试 demo，不代表最终品质**（依赖宿主 right Sidebar /
+  better-sidebar 两套 API，发版前还要拆分可选依赖）
+
 ## 2.7.4 — 2026-12-07
 
 > 适配 DSH 0.2.2-rc.5；并修掉设置页把“上一次会话的补采”当成“正在运行”的问题。

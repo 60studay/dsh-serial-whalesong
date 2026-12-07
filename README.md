@@ -537,6 +537,11 @@ python bridge.py webctl --action open --scene 你的场景 --open-browser --app
 - 关掉窗口不会停页面服务；要停服务用 `webctl --action close`（或 DSH 设置里的「停止页面」）
 - 想做桌面快捷方式：快捷方式目标填
   `"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" --app=http://127.0.0.1:8898 --user-data-dir="%LOCALAPPDATA%\dsh-whalesong\window"`
+- 三个宿主（浏览器标签页 / `--app` 窗口 / DSH 右侧栏）共用同一份页面：`?surface=window|sidebar`
+  会标到 `<html data-surface>`，宿主专属样式只写在 `web/css/surface.css`（带 `[data-surface=...]`）
+
+**DSH 右侧栏入口目前是测试 demo，不代表最终品质**：它依赖宿主的两套右侧栏 API
+（原生 right Sidebar / better-sidebar），发版前还要把可选依赖拆开；普通网页和独立窗口不受影响。
 
 ## 工具面与设置入口
 

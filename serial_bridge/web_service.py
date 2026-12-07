@@ -334,7 +334,11 @@ def _open_browser(url, paths=None, app_mode=False):
                 user_data = _os.path.join(_os.path.expandvars(r"%LocalAppData%") or root,
                                           "dsh-whalesong", "window")
                 _os.makedirs(user_data, exist_ok=True)
-                subprocess.Popen([exe, "--app=%s" % url, "--user-data-dir=%s" % user_data],
+                # E6 三面同源：独立窗口带 ?surface=window，专属样式才敢只对它生效
+                app_url = str(url)
+                if "surface=" not in app_url:
+                    app_url += ("&" if "?" in app_url else "?") + "surface=window"
+                subprocess.Popen([exe, "--app=%s" % app_url, "--user-data-dir=%s" % user_data],
                                  close_fds=True)
                 return True
             except Exception:

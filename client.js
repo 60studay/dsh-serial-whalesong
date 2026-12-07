@@ -390,7 +390,7 @@ window.__ModuleLoader__.load({
         }
         const embedUrl = (() => {
           const sep = url.indexOf('?') >= 0 ? '&' : '?';
-          return url + sep + 'embed=sidebar';
+          return url + sep + 'surface=sidebar';
         })();
         return h('iframe', {
           'data-ws-embed': '',

@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="/app.css">
   <!-- 从 app.css 拆出的面板样式（场景浮层 / 传话行 / 字体缩放） -->
   <link rel="stylesheet" href="/css/panels.css">
+  <link rel="stylesheet" href="/css/surface.css">
 </head>
 <body>
 <div id="bgLayer"><img id="bgImg" alt=""></div>
@@ -458,15 +459,17 @@
   </div>
 </div>
 
-  <!-- 侧栏嵌入作用域：右侧栏 iframe 带 ?embed=sidebar 时给 html 加类，
-       侧栏专属的窄屏优化只写到 html.embed-sidebar 下，避免串到标签页/--app 窗口。 -->
+  <!-- E6 三面同源：?surface=sidebar|window 标到 <html data-surface>；
+       body 标 data-ws-root，侧栏/窗口专属规则写到 surface.css 且必须带 [data-surface=...]。 -->
   <script>
   (function () {
     try {
-      if (new URLSearchParams(location.search).get('embed') === 'sidebar') {
-        document.documentElement.classList.add('embed-sidebar');
-      }
-    } catch (e) { /* 老浏览器没有 URLSearchParams 就跳过 */ }
+      var q = new URLSearchParams(location.search);
+      var s = (q.get('surface') || '').toLowerCase();
+      if (!s && q.get('embed') === 'sidebar') s = 'sidebar';   // 兼容 H21 之前的参数
+      if (s) document.documentElement.setAttribute('data-surface', s);
+      document.body.setAttribute('data-ws-root', '');
+    } catch (e) { /* 老浏览器没有 URLSearchParams 就按默认页面 */ }
   })();
   </script>
 

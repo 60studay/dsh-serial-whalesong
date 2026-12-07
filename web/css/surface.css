@@ -1,0 +1,14 @@
+/* E6 三面同源：只放「只对某个宿主生效」的规则。
+ *
+ * 硬约束：这里的每一条选择器都必须带 [data-surface=...]（preflight 会拦）。
+ * 通用窄屏（@container max-width）留在 app.css / panels.css，三面共享。
+ * surface 取值：page（默认，无属性）/ sidebar（DSH 右侧栏 iframe）/ window（--app 独立窗口）。
+ */
+
+/* 右侧栏：空间小，页头压紧，先让出场景名和构建号 */
+html[data-surface="sidebar"] header { padding: 6px 8px; gap: 6px; }
+html[data-surface="sidebar"] #buildNo { display: none; }
+html[data-surface="sidebar"] .brand-name { display: none; }
+
+/* --app 独立窗口：没有浏览器的工具栏，页头留回正常呼吸感 */
+html[data-surface="window"] header { padding: 10px 14px; }
