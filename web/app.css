@@ -660,7 +660,10 @@
   .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
   .row { display: flex; gap: 8px; }
   @media (max-width: 760px) {
-    aside { position: absolute; right: 0; top: 0; bottom: 0; background: var(--bg); z-index: 10; }
+    /* 窄栏：设置栏浮层只覆盖 main（以前盖住页头，点开后就找不到收起按钮） */
+    main { position: relative; }
+    aside { position: absolute; right: 0; top: 0; bottom: 0; background: var(--bg); z-index: 10;
+            width: min(92vw, 320px); overflow-y: auto; box-shadow: -14px 0 28px rgba(0,0,0,.28); }
     #sidebarToggle { display: inline-block; }
   }
 
@@ -674,15 +677,12 @@
   font-size: 12px;
   letter-spacing: .04em;
 }
-
 /* 裁剪弹窗必须**压在外观弹窗之上**（用户 15:2x：点了裁剪要先弹出来，而不是等关掉外观才出现） */
-
 /* 17:00：〔总结〕〔响应〕〔省略〕这类附注行原地标灰 */
 .note-dim {
   color: #8a8a8a;
   opacity: 0.85;
 }
-
 /* P1-b：命令面板按场景分组 */
 .palette-group {
   padding: 4px 8px 2px;
@@ -691,7 +691,6 @@
   border-top: 1px solid rgba(128,128,128,.2);
 }
 .palette-group:first-child { border-top: none; }
-
 /* N26：下拉与场景名限宽（不随最长项撑开，超长截断 + title 全名） */
 #sceneSwitch { min-width: 8em; max-width: 16em; text-overflow: ellipsis;
                white-space: nowrap; overflow: hidden; }
