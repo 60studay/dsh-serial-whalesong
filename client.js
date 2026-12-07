@@ -371,9 +371,13 @@ window.__ModuleLoader__.load({
             h('div', { 'data-ws-embed-msg': '' }, msg),
             h('button', { type: 'button', 'data-ws-side': '', onClick: load }, '重试'));
         }
+        const embedUrl = (() => {
+          const sep = url.indexOf('?') >= 0 ? '&' : '?';
+          return url + sep + 'embed=sidebar';
+        })();
         return h('iframe', {
           'data-ws-embed': '',
-          src: url,
+          src: embedUrl,
           title: '鲸歌',
           style: { width: '100%', height: '100%', border: '0', display: 'block', background: 'transparent' },
         });

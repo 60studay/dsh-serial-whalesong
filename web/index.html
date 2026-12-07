@@ -458,6 +458,18 @@
   </div>
 </div>
 
+  <!-- 侧栏嵌入作用域：右侧栏 iframe 带 ?embed=sidebar 时给 html 加类，
+       侧栏专属的窄屏优化只写到 html.embed-sidebar 下，避免串到标签页/--app 窗口。 -->
+  <script>
+  (function () {
+    try {
+      if (new URLSearchParams(location.search).get('embed') === 'sidebar') {
+        document.documentElement.classList.add('embed-sidebar');
+      }
+    } catch (e) { /* 老浏览器没有 URLSearchParams 就跳过 */ }
+  })();
+  </script>
+
   <!-- R2b：逻辑拆成 ES module（js/core.js + js/layout.js + app.js 本体）。 -->
   <script type="module" src="/app.js"></script>
 
