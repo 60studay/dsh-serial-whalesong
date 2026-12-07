@@ -21,60 +21,8 @@ from ..rules import CHECK_SOURCES, RULE_TYPES, merge_watch, normalize_check_sour
 from ..state import STATE_AI, STATE_HUMAN, STATE_PAUSED
 from .. import io as serial_io
 from .util import parse_hex as _parse_hex
+from .send_report import _brief_error, _decorate_for_page, _timing, report_success
 
-def _decorate_for_page(payload, server, raw_text):
-    """页面响应的展示层（G2 第二步）：processed 下把 rx_text 换成压缩视图。
-
-    对面 2026-11-17 09:40：CLI 通了、页面没通 —— 因为页面只在 web/serial.py 里组装响应，
-    那条路完全没经过 pipeline。**两条路必须给同一份**：response 和 rx_text 都放视图。
-    """
-    try:
-        from .. import pipeline
-        out = pipeline.decorate_safe(payload, server.paths, server.scene.name)
-        if isinstance(out, dict) and out.get("view"):
-            if raw_text and not out.get("rx_text_raw"):
-                out["rx_text_raw"] = raw_text
-            out["response"] = out.get("response") or out["rx_text"]
-            out["rx_text"] = out.get("response")
-            if out.get("response_hex") == "":
-                out["rx_hex"] = ""
-        return out
-    except Exception:
-        return payload
-def _brief_error(exc):
-    """BridgeError -> one short phrase (<=20 chars). Spec 6: body keeps the user's words."""
-    kind = str(getattr(exc, "kind", "") or "")
-    table = {
-        "port_busy": "端口被占用",
-        "no_device": "端口不存在",
-        "location_changed": "端口位置变了",
-        "no_response": "设备没响应",
-        "ambiguous_device": "分不清用哪个口",
-        "need_port_choice": "等你选一个口",
-        "control_blocked": "控制权不在 AI",
-        "guard_active": "值守中不能收尾",
-        "deadline_exceeded": "超时",
-    }
-    text = table.get(kind)
-    if text:
-        return text
-    msg = str(getattr(exc, "message", "") or "未知原因").split("。")[0]
-    return msg[:20]
-def _timing(line):
-    """把一条打点追加到 runtime/state/send-timing.jsonl（页面各条路径都能用）。"""
-    try:
-        import json
-        import os
-        import time
-        root = os.environ.get("SERIAL_BRIDGE_LOG_DIR") or ""
-        if not root:
-            return
-        path = os.path.join(root, ".runtime", "state", "send-timing.jsonl"); os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "a", encoding="utf-8") as handle:
-            handle.write(json.dumps({"t": round(time.time(), 3), "line": line},
-                                    ensure_ascii=False) + "\n")
-    except Exception:
-        pass
 class SerialMixin(object):
     def _wait_echo(self, timeout_s, silence_s, ack_pattern=None):
         """从读线程的缓冲里凑一条回显：先等首字节，再等到静默/收到确认句。
@@ -435,63 +383,8 @@ class SerialMixin(object):
         finally:
             if not _light:
                 self.loop.port_lock.release()
-        _t_post = _t_in
-        _port_now = self.current_device().get("device", "")
-        _rx_now = result["rx_text"]
-        def _log_async():
-            try:
-                self.logger.append("TX", command, _port_now)
-                if _rx_now:
-                    self.logger.append("RX", _rx_now)
-            except Exception:
-                pass
-        try:
-            import threading as _th2
-            _th2.Thread(target=_log_async, daemon=True).start()
-        except Exception:
-            _log_async()
-        self.state.update(port=resolved["device"], baud=int(cfg.get("baud") or 0))
-        _timing("after_log_state %.0fms" % ((time.time() - _t_post) * 1000.0))
-        _t_post = time.time()
-        # 同步发送却一个字节都没收到 → 这是故障，不是"成功但回显为空"。
-        # 理由同 cli._require_reply：空的成功结果最容易被当成"命令执行了"。
-        #
-        # ⚠️ 但抛出之前必须先让规则知道"这次没回"：
-        # `no_response` 判据靠连续计数触发（失联告警是最常用的规则类型）。
-        # 如果直接抛，判定根本跑不到，这条规则就等于**完全失效**（用户实测报过）。
-        if result["empty"]:
-            self.loop.no_response_streak += 1
-            self._maybe_check("", "manual")
-            raise serial_io.describe_no_response(resolved, cfg)
-        self.loop.no_response_streak = 0
-        # Bug 7：手动发的回显也要跑判定，否则"设备回了 FAULT 但 alerts 是空的"
-        self._maybe_check(result["rx_text"], "manual", result.get("rx_bytes"))
-        _timing("after_check %.0fms" % ((time.time() - _t_post) * 1000.0))
-        _t_post = time.time()
-        # AI 发起的命令记一帧，网页才看得到（Bug 8）
-        if source != "web" or not from_page:
-            self.loop._push_frame(command, result["rx_text"], result["rx_hex"],
-                                  result["bytes"],
-                                  source if source != "web" else
-                                  ("web" if from_page else "external"),
-                                  str(resolved.get("device") or ""))
-        _timing("after_push %.0fms" % ((time.time() - _t_post) * 1000.0))
-        _t_post = time.time()
-        _out = _decorate_for_page({
-            "ok": True,
-            "accepted": True,
-            "mode": self.mode,
-            "port": resolved["device"],
-            "port_source": "override" if (com or self.override_com) else "auto",
-            "rx_text": result["rx_text"],
-            **({"warning": danger_warning} if danger_warning else {}),
-            "rx_hex": result["rx_hex"],
-            "bytes": result["bytes"],
-            "elapsed_ms": result["elapsed_ms"],
-            "note": resolved["note"],
-        }, self, result["rx_text"])
-        _timing("after_decorate %.0fms" % ((time.time() - _t_post) * 1000.0))
-        return _out
+        return report_success(self, command, result, resolved, cfg, com,
+                              danger_warning, from_page, source, _t_in)
 
 
     def _maybe_check(self, text, source, raw_bytes=None):
