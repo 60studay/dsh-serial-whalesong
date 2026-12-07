@@ -103,22 +103,23 @@ async function pruneDead(runtimeRoot, scene) {
   return removed;
 }
 
-/** 按 scene 找活的页面实例：先探活 pages.json（死条目顺手清理），再退回 web.json。 */
+/** 按 scene 找活的页面实例：只复用**同场景**的登记（H24），再退回 web.json。 */
 async function findInstance(runtimeRoot, scene) {
   if (!runtimeRoot || !scene) return null;
   const stateDir = path.join(runtimeRoot, 'state');
   try {
     const rows = await readJson(path.join(stateDir, 'pages.json'));
     if (Array.isArray(rows)) {
-      const ordered = rows.filter((row) => row && row.url);
-      ordered.sort((a, b) => (b.scene === scene ? 1 : 0) - (a.scene === scene ? 1 : 0));
-      for (const row of ordered) {
+      for (const row of rows) {
+        if (!row || !row.url) continue;
+        // H24：打开 A 场景绝不能复用 B 场景的页面；不同场景直接跳过
+        if (String(row.scene || '') !== scene) continue;
         if (await urlAlive(row.url)) {
-          return { url: String(row.url), pid: row.pid ?? null, scene: row.scene || scene };
+          return { url: String(row.url), pid: row.pid ?? null, scene };
         }
-        await pruneDead(runtimeRoot, scene);
-        return null;
       }
+      // 该场景没有活条目；顺手清死条目（按行判断，不按传进来的 scene）
+      await pruneDead(runtimeRoot, scene);
     }
   } catch (error) { /* 读不到就退回 web.json */ }
   return findPage(runtimeRoot, scene);

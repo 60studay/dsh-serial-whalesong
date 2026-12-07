@@ -540,8 +540,9 @@ python bridge.py webctl --action open --scene 你的场景 --open-browser --app
 - 三个宿主（浏览器标签页 / `--app` 窗口 / DSH 右侧栏）共用同一份页面：`?surface=window|sidebar`
   会标到 `<html data-surface>`，宿主专属样式只写在 `web/css/surface.css`（带 `[data-surface=...]`）
 
-**DSH 右侧栏入口目前是测试 demo，不代表最终品质**：它依赖宿主的两套右侧栏 API
-（原生 right Sidebar / better-sidebar），发版前还要把可选依赖拆开；普通网页和独立窗口不受影响。
+**DSH 右侧栏入口目前是测试 demo，不代表最终品质**：它需要可选依赖 **dsh-better-sidebar**
+（装了才出现右侧栏「鲸歌」标签；没装时设置页、插件配置页和 30 个工具完全照常，只是没有这个标签）。
+发版前还要把可选依赖拆开；普通网页和独立窗口不受影响。
 
 ## 工具面与设置入口
 

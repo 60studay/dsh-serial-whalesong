@@ -413,24 +413,60 @@ window.__ModuleLoader__.load({
 
       function WhalePanel() {
         const [url, setUrl] = React.useState('');
-        const [msg, setMsg] = React.useState('正在找鲸歌页面…');
+        const [msg, setMsg] = React.useState('检查页面状态…');
+        const [busy, setBusy] = React.useState(false);
+        const sceneRef = React.useRef('');
         const load = async () => {
-          setMsg('正在找鲸歌页面…');
           let found = '';
+          let scene = '';
           try {
             const ov = await jget('/overview');
-            if (ov && ov.ok && ov.page && ov.page.url) found = String(ov.page.url);
-          } catch { /* 读不到就用约定端口兜底 */ }
-          // 原型兜底：overview 只报“当前选中场景”的页面，实际页面可能属于别的场景；
-          // 先按约定端口 8898 直接嵌，嵌不出来就是页面没跑。
-          setUrl(found || 'http://127.0.0.1:8898/');
-          setMsg(found ? '' : '正在嵌入 8898（如果空白，说明鲸歌页面没在跑）');
+            if (ov && ov.ok) {
+              scene = String(ov.scene || (Array.isArray(ov.scenes) && ov.scenes.length
+                ? ((ov.scenes.find((item) => item.enabled) || ov.scenes[0]).name || '')
+                : '') || '');
+              if (scene) sceneRef.current = scene;
+              if (ov.page && ov.page.url) found = String(ov.page.url);
+            }
+          } catch { /* 读不到当没跑 */ }
+          if (found) {
+            setUrl(found);
+            setMsg('');
+          } else {
+            // H23：不硬嵌 8898；没在跑就显示空状态 + 启动按钮
+            setUrl('');
+            setMsg('鲸歌页面没在运行');
+          }
         };
-        React.useEffect(() => { load(); }, []);
+        const start = async () => {
+          if (busy) return;
+          setBusy(true);
+          try {
+            const json = await jpost('/open', { scene: sceneRef.current || '' });
+            const info = (json && json.data) || {};
+            if (json && json.ok && info.url) {
+              setUrl(String(info.url));
+              setMsg('');
+            } else {
+              const err = json && json.error;
+              setMsg('启动失败：' + (typeof err === 'string' ? err : ((err && err.message) || '未知原因')));
+            }
+          } catch (err) {
+            setMsg('启动失败：' + String(err?.message || err));
+          } finally {
+            setBusy(false);
+          }
+        };
+        React.useEffect(() => {
+          load();
+          const timer = setInterval(load, 5000);   // 页面被停掉 -> 5 秒内切回空状态
+          return () => clearInterval(timer);
+        }, []);
         if (!url) {
           return h('div', { 'data-ws-embed-empty': '' },
             h('div', { 'data-ws-embed-msg': '' }, msg),
-            h('button', { type: 'button', 'data-ws-side': '', onClick: load }, '重试'));
+            h('button', { type: 'button', 'data-ws-side': '', disabled: busy, onClick: start },
+              busy ? '正在启动…' : '启动页面'));
         }
         const embedUrl = (() => {
           const sep = url.indexOf('?') >= 0 ? '&' : '?';
@@ -449,7 +485,7 @@ window.__ModuleLoader__.load({
       }
 
       return {
-        inject: ['slots', 'betterSidebar'],
+        inject: ['slots'],
         apply(ctx) {
           // 这一层单独 try：样式/槽位出问题也只丢设置页
           try {
@@ -486,56 +522,84 @@ window.__ModuleLoader__.load({
               { name: 'settings.section', id: 'whalesong', order: 40, label: () => '鲸歌' },
               Section,
             ));
-            // 右侧边栏：两条通道
-            //  · 网页版常装 dsh-better-sidebar：它接管右侧栏，原生注册会被它收走，
-            //    必须走 ctx.betterSidebar.registerTab(...)
-            //  · 桌面版/没有 better-sidebar：走 DSH 原生 sidebarRightTabs + 槽位
+            // 右侧边栏（H25：这是**可选增强**，服务缺席绝不能拖垮主 apply）
+            // 三级回退：betterSidebar.registerTab -> DSH 原生 sidebarRightTabs + 槽位 -> 什么都不注册
             try {
               const pick = (name) => {
                 try { if (ctx && ctx[name]) return ctx[name]; } catch { /* 未注入会抛 */ }
                 try { return (typeof ctx.get === 'function') ? ctx.get(name) : undefined; } catch { return undefined; }
               };
-              const better = pick('betterSidebar');
-              if (better && typeof better.registerTab === 'function') {
-
-                ctx.effect(() => better.registerTab({
-                  id: RIGHT_KIND,
-                  title: () => '鲸歌',
-                  description: () => '串口操作面板（原型）',
-                  single: true,
-                  order: 12,
-                  component: (props) => h(WhalePanel, props),
-                }), 'dsh-whalesong: betterSidebar tab');
-                return;
-              }
-              const tabRegistry = pick('sidebarRightTabs');
-              if (!tabRegistry) {
-                console.warn('[dsh-whalesong] 右侧栏页签未注册：没有 betterSidebar，'
-                  + '也拿不到 sidebarRightTabs 服务');
-              }
-              if (tabRegistry) {
-                ctx.effect(() => tabRegistry.register({
-                  id: RIGHT_ID,
-                  kind: RIGHT_KIND,
-                  title: () => '鲸歌',
-                  guide: [{
-                    id: 'whalesong',
-                    order: 12,
+              const state = { better: false, disposers: [] };
+              const dropNative = () => {
+                state.disposers.splice(0).forEach((fn) => {
+                  try { if (typeof fn === 'function') fn(); } catch { /* 已经没了 */ }
+                });
+              };
+              const mountBetter = (svc) => {
+                if (state.better || !svc || typeof svc.registerTab !== 'function') return false;
+                state.better = true;
+                dropNative();
+                try {
+                  state.disposers.push(svc.registerTab({
+                    id: RIGHT_KIND,
                     title: () => '鲸歌',
-                    description: () => '串口操作面板（原型）',
-                  }],
-                }), 'dsh-whalesong: right sidebar tab type');
-                slots.inject('sidebar.right.pane.tab', () => slots.register(
-                  { name: 'sidebar.right.pane.tab', key: RIGHT_ID },
-                  WhalePanel,
-                ));
-                slots.inject('sidebar.right.pane.tab.title', () => slots.register(
-                  { name: 'sidebar.right.pane.tab.title', key: RIGHT_ID },
-                  WhaleTabTitle,
-                ));
+                    description: () => '串口操作面板（测试 demo）',
+                    single: true,
+                    order: 12,
+                    component: (props) => h(WhalePanel, props),
+                  }));
+                } catch (err) {
+                  console.info('[dsh-whalesong] better-sidebar 挂载失败（只影响右侧栏）', err);
+                }
+                return true;
+              };
+              const mountNative = () => {
+                const tabRegistry = pick('sidebarRightTabs');
+                if (!tabRegistry) return false;
+                try {
+                  state.disposers.push(ctx.effect(() => tabRegistry.register({
+                    id: RIGHT_ID,
+                    kind: RIGHT_KIND,
+                    title: () => '鲸歌',
+                    guide: [{
+                      id: 'whalesong',
+                      order: 12,
+                      title: () => '鲸歌',
+                      description: () => '串口操作面板（测试 demo）',
+                    }],
+                  }), 'dsh-whalesong: right sidebar tab type'));
+                  state.disposers.push(slots.inject('sidebar.right.pane.tab', () => slots.register(
+                    { name: 'sidebar.right.pane.tab', key: RIGHT_ID },
+                    WhalePanel,
+                  )));
+                  state.disposers.push(slots.inject('sidebar.right.pane.tab.title', () => slots.register(
+                    { name: 'sidebar.right.pane.tab.title', key: RIGHT_ID },
+                    WhaleTabTitle,
+                  )));
+                } catch (err) {
+                  console.info('[dsh-whalesong] 原生右侧栏挂载失败（只影响右侧栏）', err);
+                  return false;
+                }
+                return true;
+              };
+              // 服务后到时也能补挂：作用域注入不阻塞主 apply
+              if (typeof ctx.inject === 'function') {
+                try {
+                  ctx.inject(['betterSidebar'], (scoped) => {
+                    mountBetter((scoped && scoped.betterSidebar) || pick('betterSidebar'));
+                    return () => { state.better = false; };
+                  });
+                } catch { /* 没有作用域注入就只走立即路径 */ }
+              }
+              if (!state.better) {
+                const now = pick('betterSidebar');
+                if (!mountBetter(now) && !mountNative()) {
+                  console.info('[dsh-whalesong] 右侧栏入口跳过：宿主没有 better-sidebar 也没有原生右侧栏服务'
+                    + '（其余功能不受影响）');
+                }
               }
             } catch (err) {
-              console.warn('[dsh-whalesong] 右侧栏页签注册失败（不影响其它入口）：', err);
+              console.info('[dsh-whalesong] 右侧栏入口跳过（只影响这个入口）', err);
             }
 
           } catch (err) {

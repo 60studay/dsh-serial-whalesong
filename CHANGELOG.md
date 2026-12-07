@@ -6,13 +6,22 @@
 
 - H21 白屏：打开页面先把标签导航到深色占位页（data: URL，「正在启动鲸歌…」），
   页面就绪后自动跳转，用户不再盯着 about:blank 纯白
+- H21-d：CLI `webctl open` 遇到已在跑的页面返回 `already_running`（不再抛错）；
+  失败时同一个标签显示「打开失败：原因 + 重试」，不再留空白页
+- H24：`/open` 只复用**同场景**的页面（以前会复用别的场景的实例，导致该场景永远起不来）
+- H23：右侧栏空状态——页面没跑时显示「鲸歌页面没在运行 + 启动页面」，每 5 秒探活，
+  页面被停掉后自动切回空状态
+- H25：右侧栏是**可选增强**——未安装 `dsh-better-sidebar` 时，
+  设置页/插件配置页/全部工具照常，只少一个右侧栏标签（三级回退 + info 日志）
 - H21 提速：冷启动 9.8s → 2.6s（跳过 8 端口扫描改读 pages.json、探活 /status 换 /ping、
   热启动只做 TCP 活检）；`WHS_BOOT_PROF=1` / `WHS_PARENT_PROF=1` 可打阶段耗时
 - E6 三面同源：`?surface=sidebar|window` 标到 `<html data-surface>`；宽度断点
   `@media` 改 `@container`；新增 `web/css/surface.css`（每条规则必须带 `[data-surface=...]`，
   自检 `selfcheck_surface` 会拦）
-- 说明：DSH 右侧栏入口目前是**测试 demo，不代表最终品质**（依赖宿主 right Sidebar /
-  better-sidebar 两套 API，发版前还要拆分可选依赖）
+- H22 打包：`files` 补 `web/css/*.css`、`web/fonts/*`；`selfcheck_pack` 新增
+  “index 引用的静态资源 + 关键 css/字体必须在包里”（并修正 glob：`*` 不再跨 `/`）
+- 说明：DSH 右侧栏入口目前是**测试 demo，不代表最终品质**，且需要可选依赖
+  `dsh-better-sidebar`；未安装时其它功能完全照常
 
 ## 2.7.4 — 2026-12-07
 
