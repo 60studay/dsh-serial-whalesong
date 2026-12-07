@@ -544,3 +544,55 @@ body.hint-tall .hint-foot {
   font-size: 12px; color: #b3761a; border-left: 3px solid #d99a2b;
   background: color-mix(in srgb, #d99a2b 14%, transparent); }
 .frame-filter-hint:hover { background: color-mix(in srgb, #d99a2b 22%, transparent); }
+/* ── 从 app.css 搬来的：规则列表 / 弹窗 / 命令面板分组（纯搬移）─────────── */
+/* 规则列表 */
+.rules-head {
+  display: flex; align-items: center; justify-content: space-between;
+  color: var(--muted); font-size: 12px; margin-top: 2px;
+}
+button.tiny { padding: 3px 8px; font-size: 11px; }
+
+/* 「已锁定 COMx」+「回到自动识别」：竖排一行字 + 一个整宽按钮。
+   一开始做成左右并排，侧边栏太窄 → 文字被挤成两行、按钮挤成一条，很难看。 */
+.lockrow { display: flex; flex-direction: column; gap: 4px; }
+.lockrow .hint { margin: 0; }
+.lockrow[hidden] { display: none; }
+.rule-list { display: flex; flex-direction: column; gap: 4px; }
+.rule-item {
+  border: 1px solid var(--line); border-radius: 4px;          /* 底色见 --panel-alpha 规则 */
+  padding: 6px 8px; font-size: 12px; display: flex; align-items: center; gap: 6px;
+}
+.rule-item .txt { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rule-item .del {
+  background: transparent; border: none; color: var(--danger);
+  cursor: pointer; padding: 0 4px; font-size: 14px;
+}
+.rule-item .edit {
+  background: transparent; border: none; color: var(--muted);
+  cursor: pointer; padding: 0 4px; font-size: 12px;
+}
+/* 弹窗 */
+.modal {
+  display: none; position: fixed; inset: 0; background: var(--overlay-bg);
+  align-items: center; justify-content: center; z-index: 100;
+}
+.modal.show { display: flex; }
+.modal-box {
+  background: var(--bg); border: 1px solid var(--line); border-radius: 6px;
+  padding: 16px; width: 400px; max-width: 92vw; display: flex; flex-direction: column; gap: 10px;
+}
+.modal-box h3 { margin: 0; font-size: 14px; color: var(--brand); }
+.modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+/* 17:00：〔总结〕〔响应〕〔省略〕这类附注行原地标灰 */
+.note-dim {
+color: #8a8a8a;
+opacity: 0.85;
+}
+/* P1-b：命令面板按场景分组 */
+.palette-group {
+padding: 4px 8px 2px;
+font-size: 11px;
+color: #8a8a8a;
+border-top: 1px solid rgba(128,128,128,.2);
+}
+.palette-group:first-child { border-top: none; }
