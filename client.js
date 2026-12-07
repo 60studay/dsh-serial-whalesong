@@ -51,6 +51,13 @@ window.__ModuleLoader__.load({
 [data-ws-saved]{font-size:11px;color:#3c9a5f;}
 [data-ws-error]{font-size:12px;line-height:18px;color:#d9534f;word-break:break-all;}
 
+  
+  [data-ws-embed] { width: 100%; height: 100%; border: 0; }
+  [data-ws-embed-empty] { display: flex; flex-direction: column; gap: 10px; align-items: center;
+    justify-content: center; height: 100%; padding: 24px; font-size: 13px; }
+  [data-ws-embed-msg] { color: var(--dsw-alias-label-tertiary, #8a9099); text-align: center; line-height: 20px; }
+  [data-ws-tab-title] { display: inline-flex; align-items: center; gap: 4px; }
+
   [data-ws-side] {
     display: inline-flex; align-items: center; gap: 6px;
     border: 1px solid var(--dsh-border, rgba(128,128,128,.35));
@@ -345,12 +352,54 @@ window.__ModuleLoader__.load({
       // ── 侧边栏兼容（sidebar.footer.action）─────────────────────────
       // DSH 的左侧栏底部是 list 槽位（Settings 旁边），收起成窄栏时只占一个图标位。
       // 我们只放一个入口：点开鲸歌页面；不替换整个侧边栏，也不改宽度/折叠逻辑。
+      // ── 右侧边栏原型（sidebar.right.pane.tab）──────────────────────
+      // 只做原型：把 iframe 塞进右侧栏页签，复用鲸歌网页本身，不重写界面。
+      let openRightTab = null;
+      const RIGHT_KIND = 'whalesong-page';
+      const RIGHT_ID = 'dsh-whalesong/whale-panel';
+
+      function WhalePanel() {
+        const [url, setUrl] = React.useState('');
+        const [msg, setMsg] = React.useState('正在找鲸歌页面…');
+        const load = async () => {
+          setMsg('正在找鲸歌页面…');
+          let found = '';
+          try {
+            const ov = await jget('/overview');
+            if (ov && ov.ok && ov.page && ov.page.url) found = String(ov.page.url);
+          } catch { /* 读不到就用约定端口兜底 */ }
+          // 原型兜底：overview 只报“当前选中场景”的页面，实际页面可能属于别的场景；
+          // 先按约定端口 8898 直接嵌，嵌不出来就是页面没跑。
+          setUrl(found || 'http://127.0.0.1:8898/');
+          setMsg(found ? '' : '正在嵌入 8898（如果空白，说明鲸歌页面没在跑）');
+        };
+        React.useEffect(() => { load(); }, []);
+        if (!url) {
+          return h('div', { 'data-ws-embed-empty': '' },
+            h('div', { 'data-ws-embed-msg': '' }, msg),
+            h('button', { type: 'button', 'data-ws-side': '', onClick: load }, '重试'));
+        }
+        return h('iframe', {
+          'data-ws-embed': '',
+          src: url,
+          title: '鲸歌',
+          style: { width: '100%', height: '100%', border: '0', display: 'block', background: 'transparent' },
+        });
+      }
+
+      function WhaleTabTitle() {
+        return h('span', { 'data-ws-tab-title': '' }, '鲸歌');
+      }
+
       function SidebarAction(props) {
         const [busy, setBusy] = React.useState(false);
         const wide = !(props && props.wide === false);
         const openPage = async () => {
           if (busy) return;
           setBusy(true);
+          if (typeof openRightTab === 'function') {
+            try { openRightTab(); setBusy(false); return; } catch { /* 退回到窗口 */ }
+          }
           try {
             let url = '';
             let scene = '';
@@ -422,6 +471,38 @@ window.__ModuleLoader__.load({
               { name: 'settings.section', id: 'whalesong', order: 40, label: () => '鲸歌' },
               Section,
             ));
+            // 右侧边栏原型：注册页签类型（stage 1）+ 内容/标题（stage 2）
+            try {
+              const tabRegistry = typeof ctx.get === 'function' ? ctx.get('sidebarRightTabs') : undefined;
+              const rightbar = typeof ctx.get === 'function' ? ctx.get('sidebarRight') : undefined;
+              if (tabRegistry) {
+                ctx.effect(() => tabRegistry.register({
+                  id: RIGHT_ID,
+                  kind: RIGHT_KIND,
+                  title: () => '鲸歌',
+                  guide: [{
+                    id: 'whalesong',
+                    order: 12,
+                    title: () => '鲸歌',
+                    description: () => '串口操作面板（原型）',
+                  }],
+                }), 'dsh-whalesong: right sidebar tab type');
+                slots.inject('sidebar.right.pane.tab', () => slots.register(
+                  { name: 'sidebar.right.pane.tab', key: RIGHT_ID },
+                  WhalePanel,
+                ));
+                slots.inject('sidebar.right.pane.tab.title', () => slots.register(
+                  { name: 'sidebar.right.pane.tab.title', key: RIGHT_ID },
+                  WhaleTabTitle,
+                ));
+              }
+              if (rightbar && typeof rightbar.openTab === 'function') {
+                openRightTab = () => rightbar.openTab(RIGHT_KIND);
+              }
+            } catch (err) {
+              console.warn('[dsh-whalesong] 右侧栏页签注册失败（不影响其它入口）：', err);
+            }
+
             // 侧边栏兼容：Settings 旁边加一个入口（list 槽位，additive，不替换任何东西）
             slots.inject('sidebar.footer.action', () => slots.register(
               { name: 'sidebar.footer.action', id: 'whalesong', order: 20, label: () => '鲸歌' },
