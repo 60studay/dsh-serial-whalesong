@@ -202,6 +202,12 @@ export function registerPrefsApi(ctx, { runCli, runtimeRoot = '' }) {
           const polls = (safeScene
             ? await readJson(path.join(runtimeRoot, 'state', 'polls.' + safeScene + '.json'))
             : null) || await readJson(path.join(runtimeRoot, 'state', 'polls.json'));
+          // H20：polls 状态文件由页面进程写。页面换了/死了以后文件还留着，
+          // 设置页会显示“补采 运行中 ok 0 / fail 8260”，其实是上一次会话的账 —— 用户以为还在采。
+          // 判定：polls.pid 与当前页面 pid 不一致就当作过期，不当“运行中”展示。
+          const pollsPid = Number(polls?.pid || 0);
+          const pagePidNow = Number(pageInfo?.pid || 0);
+          const pollsStale = Boolean(polls && pollsPid && pagePidNow && pollsPid !== pagePidNow);
           return send(res, 200, {
             ok: true,
             scenes: (scan?.scenes || []).map((item) => ({
@@ -214,11 +220,12 @@ export function registerPrefsApi(ctx, { runCli, runtimeRoot = '' }) {
             status,
             statusError,
             polls: polls && (!scene || polls.scene === scene) ? {
-              active: Boolean(polls.active),
+              active: Boolean(polls.active) && !pollsStale,
+              stale: pollsStale,
               device: polls.device || '',
-              ok: polls.ok_count ?? null,
-              fail: polls.fail_count ?? null,
-              lastError: polls.last_err || '',
+              ok: pollsStale ? null : (polls.ok_count ?? null),
+              fail: pollsStale ? null : (polls.fail_count ?? null),
+              lastError: pollsStale ? '' : (polls.last_err || ''),
             } : null,
             page: pageInfo,
           });

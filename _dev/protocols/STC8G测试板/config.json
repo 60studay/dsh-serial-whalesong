@@ -33,16 +33,14 @@
   "ack_pattern": "^(OK|ERR|\\+)",
   "extra_polls": [
     {
-      "command": "A",
-      "every_ms": 150,
+      "command": "READ",
+      "every_ms": 500,
       "parse": {
         "type": "regex",
-        "pattern": "^E(\\d) raw=(-?\\d+) total=(-?\\d+) spd=(-?\\d+)$",
+        "pattern": "^CH(\\d)=(-?\\d+)$",
         "fields": [
           "ch",
-          "raw",
-          "total",
-          "spd"
+          "value"
         ],
         "max_lines": 0
       }
@@ -52,8 +50,8 @@
   "on_connect": [
     "T1"
   ],
-  "rev": 37,
-  "rev_at": 1796554574.578963,
+  "rev": 38,
+  "rev_at": 1796647039.5752373,
   "auto_cmds": [],
   "match_location": ""
 }

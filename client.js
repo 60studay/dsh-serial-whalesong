@@ -277,7 +277,8 @@ window.__ModuleLoader__.load({
           h('div', { 'data-ws-row': '' },
             h('span', { 'data-ws-label': '' }, '补采'),
             h('span', { 'data-ws-value': '' },
-              polls ? ((polls.active ? '运行中' : '未运行') + ' · ok ' + (polls.ok ?? '—')
+              polls ? ((polls.active ? '运行中' : (polls.stale ? '上次会话（已停）' : '未运行'))
+                + ' · ok ' + (polls.ok ?? '—')
                 + ' / fail ' + (polls.fail ?? '—')) : '—'),
             h('span', { 'data-ws-label': '' }, '页面'),
             h('span', { 'data-ws-value': '' },
