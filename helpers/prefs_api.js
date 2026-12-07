@@ -57,7 +57,7 @@ async function findPage(runtimeRoot, scene) {
 async function urlAlive(url) {
   if (!url) return false;
   try {
-    const resp = await fetch(String(url) + '/status', { signal: AbortSignal.timeout(800) });
+    const resp = await fetch(String(url) + '/ping', { signal: AbortSignal.timeout(400) });
     return resp.ok;
   } catch (error) {
     return false;

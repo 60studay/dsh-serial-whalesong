@@ -12,11 +12,13 @@
 
 import json
 import os
+import sys
 import threading
 
 from . import retention
 import time
-from http.server import ThreadingHTTPServer
+from http.server import ThreadingHTTPServer  # noqa: F401（兼容旧引用）
+from .web_fast import FastThreadingHTTPServer
 import urllib.request
 
 from . import io as serial_io
@@ -361,16 +363,16 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
             url = str(info.get("url") or "")
         except (OSError, ValueError):
             info = {}
-        if url:
-            try:
-                with urllib.request.urlopen(url + "/status", timeout=1.0) as resp:
-                    if resp.status == 200:
-                        return {"url": url, "scene": self.scene_name,
-                                "pid": info.get("pid")}
-            except Exception as exc:  swallow("supervisor.py:369", exc)
+        from . import web_instances as _wi
+        if url and _wi.url_alive(url):
+            return {"url": url, "scene": info.get("scene") or self.scene_name,
+                    "pid": info.get("pid")}
         try:
-            from . import web_instances
-            found = web_instances.find_existing(self.scene_name, url) or web_instances.find_any(url)
+            # H21b：先读页面登记；登记里没有活页就立刻返回，别扫 8 个端口（冷启动省 ~6s）
+            found = _wi.find_registered(self.paths, self.scene_name)
+            if found is not None:
+                return found or ""
+            found = _wi.find_existing(self.scene_name, url) or _wi.find_any(url)
             return found or ""
         except Exception as exc:  swallow("supervisor.py:p1", exc)
         return ""
@@ -415,7 +417,6 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
                 except Exception as exc:  swallow("supervisor.py:405", exc)
             tick_n += 1
             self.shutdown_event.wait(2.0)
-
     def _shutdown_worker(self):
         time.sleep(0.15)  # 让 /shutdown 的响应先写完
         self.loop.stop()
@@ -423,7 +424,6 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
             try:
                 self.httpd.shutdown()
             except Exception as exc:  swallow("supervisor.py:415", exc)
-
     # ── 看客心跳：判断"浏览器窗口还在不在" ──────────────────────────────────
     # 网页每 5 秒 ping 一次；**关窗口时还会补一个 /bye**（beacon，立即生效）。
     # "开关=开 时自动开页面"靠它决定要不要**再弹一次**：
@@ -432,20 +432,16 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
     # 60 秒是心跳兜底阈值：浏览器把后台标签页的定时器节流到 1 次/分钟时，
     # 不能因此误判成"窗口关了"（/bye 才是主力判据）。
     VIEWER_IDLE_S = 60.0
-
     def viewer_ping(self):
         """网页活着就发这个。唯一作用是刷新"刚刚有人看着"。"""
         self._viewer_seen = time.time()
         return {"ok": True, "viewing": True}
-
     def viewer_bye(self):
         """窗口被关了：立刻记成"没人看"，让下一次用串口就能把页面送回来。"""
         self._viewer_seen = 0.0
         return {"ok": True, "closed": True}
-
     def viewer_state(self):
         """给 open_web 判断用。**不刷新时间戳**，否则一问就变成"有人看着"，永远不弹。
-
         从没人 ping 过时 `idle_s` 返回 `null`，而不是"从 1970 年算起"的天文数字
         —— 那个数没有意义，只会让人以为见了鬼。
         """
@@ -455,22 +451,22 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
         idle = time.time() - seen
         return {"ok": True, "idle_s": round(idle, 3),
                 "viewing": idle < self.VIEWER_IDLE_S}
-
     # ── 服务生命周期 ────────────────────────────────────────────────────────
     def switch_scene(self, name, mode="", actor="page"):
         """N16：页面内切换场景（实现搬去 scene_switch.py，这里只转一手）。"""
         from . import scene_switch
         return scene_switch.switch(self, name, mode, actor)
-
     def serve(self, open_browser=False, app_mode=False):
+        _ts = time.time()
+        _boot_prof('serve start')
         # 单实例守卫：同一场景只允许一个网页实例，否则两个进程会互相抢串口。
         existing = self._existing_instance()
+        _boot_prof('existing %.0fms' % ((time.time() - _ts) * 1000))
         if existing:
             from . import web_instances as _wi
             print(json.dumps(_wi.refuse(existing, self.scene_name), ensure_ascii=False))
             sys_flush()
             return 0
-
         # 启动时是否抢口，也遵守控制权：
         #   watch + ai      → 抢口（要看连续数据流）
         #   watch + human   → 不抢，把口留给用户
@@ -489,29 +485,27 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
             self.ports.hold_released_reason = "控制权不在 AI，监视模式暂不占口"
         # 记住启动时的控制权，避免看门狗第一次跑就误判成"状态变化"
         self.ports._last_control = self.state.read().get("state")
+        _boot_prof('ports+state %.0fms' % ((time.time() - _ts) * 1000))
         # B0 死手开关：运动命令发出后 N 秒没后续 -> 自动发停止命令（只在常驻进程里跑）
+        _boot_prof('before motion %.0fms' % ((time.time() - _ts) * 1000))
         try: from . import motion_guard as _motion; _motion.start(self.paths, self.scene_name); _motion.set_sender(lambda cmd: self.send(cmd, "text", "ai", "watchdog"))
         except Exception: pass
         def get_theme():
             # 外观（2.2）：背景图 / 不透明度 / 主色。读失败回默认值，不影响开网页。
             from . import theme as theme_mod
             return theme_mod.read_theme(self.paths)
-
         def set_theme(body):
             from . import theme as theme_mod
             return {"ok": True, "theme": theme_mod.write_theme(self.paths, body)}
-
         def save_theme_image(raw, name):
             # 用户从电脑里选的图：存进 .runtime/theme/，返回一个能直接当 url() 用的路径
             from . import theme as theme_mod
             ext = os.path.splitext(str(name or ""))[1]
             url = theme_mod.save_image(self.paths, raw, ext)
             return {"ok": True, "url": url}
-
         def theme_tokens():
             from . import theme as theme_mod
             return list(theme_mod.TOKENS)
-
         def theme_custom_css():
             from . import theme as theme_mod
             path = theme_mod.custom_css_path(self.paths)
@@ -530,7 +524,8 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
             with open(path, "rb") as handle:
                 return handle.read(), ctype
         handler = type("BoundHandler", (BridgeHandler,), {})
-        self.httpd = ThreadingHTTPServer(("127.0.0.1", self.port), handler)
+        self.httpd = FastThreadingHTTPServer(("127.0.0.1", self.port), handler)
+        _boot_prof('httpd bind %.0fms' % ((time.time() - _ts) * 1000))
         self.httpd.daemon_threads = True
         try:                                  # N17：登记本页面，供 /status 判同口
             from . import page_registry
@@ -603,6 +598,7 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
             target=self._autosend_loop, name="autosend", daemon=True)
         self._autosend_thread.start()
         self._write_instance(url)
+        _boot_prof('instance written %.0fms' % ((time.time() - _ts) * 1000))
         try: from . import page_watchdog; page_watchdog.guard_page(self.port, self.shutdown_event, self.httpd)
         except Exception as exc:  swallow("supervisor.py:b5", exc)
         print(json.dumps({
@@ -628,7 +624,6 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
                 self.httpd.server_close()
             except Exception as exc:  swallow("supervisor.py:623", exc)
         return 0
-
     def static_stamp(self):
         """静态文件（index.html / app.js / app.css）的 mtime 指纹。
         1.61：实例不再缓存 HTML，但**已经加载到浏览器里的 JS** 仍是旧的；
@@ -643,13 +638,11 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
             except OSError:
                 stamp[name] = 0
         return stamp
-
 def sys_flush():
     try:
         import sys
         sys.stdout.flush()
     except Exception as exc:  swallow("supervisor.py:647", exc)
-
 def _load_page():
     path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                         "web", "index.html")
@@ -658,7 +651,6 @@ def _load_page():
             return handle.read()
     except OSError:
         return "<!doctype html><meta charset='utf-8'><h3>web/index.html 缺失</h3>"
-
 _ASSET_TYPES = {
     ".css": "text/css; charset=utf-8",
     ".js": "application/javascript; charset=utf-8",
@@ -667,10 +659,8 @@ _ASSET_TYPES = {
     # 否则 @font-face 静默回落到系统字体，看起来"改了但没变"。
     ".woff2": "font/woff2",
 }
-
 def _load_asset(name):
     """读 web/ 下的静态文件（app.css / app.js / js/*.js / fonts/*.woff2 / brand.png）。
-
     返回 (bytes, content_type)；不存在返回 None。
     白名单式：只认 .css/.js/.png/.woff2，**只允许 js/ 、css/ 、fonts/ 这两层子目录**，不许 `..`。
     这是"网页能读服务器文件"的唯一入口，边界必须是死的。
@@ -695,6 +685,12 @@ def _load_asset(name):
     except OSError:
         return None
 
+
+def _boot_prof(msg):
+    if os.environ.get("WHS_BOOT_PROF"):
+        sys.stderr.write("[boot] %.3f %s\n" % (time.time(), msg)); sys.stderr.flush()
 def run_web(paths, scene_name, port, mode, open_browser, app_mode=False):
+    _t0 = time.time(); _boot_prof('run_web start')
     server = WebServer(paths, scene_name, port, mode)
+    _boot_prof('ctor %.0fms' % ((time.time() - _t0) * 1000))
     return server.serve(open_browser=open_browser, app_mode=app_mode)

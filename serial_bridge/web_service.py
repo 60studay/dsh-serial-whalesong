@@ -43,9 +43,10 @@ def read_instance(paths, scene):
     url = str(info.get("url") or "")
     if not url:
         return None
-    status = _get(url, "/status", timeout=3.0)
-    if status:
-        info["status"] = status
+    # H21b：/ping 84ms，/status 700ms+ —— 只判断"在不在"，不要每个调用都算状态
+    ping = _get(url, "/ping", timeout=0.5)
+    if ping:
+        info["status"] = {}
         return info
     # 宁可复用一个探不到的实例，也不要复制出一堆。
     if _pid_alive(info.get("pid")):
@@ -414,11 +415,18 @@ class _OpenLock:
             pass
 
 
+
+def _pprof(msg):
+    if os.environ.get("WHS_PARENT_PROF"):
+        sys.stderr.write("[open] %.3f %s\n" % (time.time(), msg)); sys.stderr.flush()
+
 def open_web(paths, scene, port=0, mode="light", open_browser=False, app_mode=False,
              force_window=False, reopen_if_idle=False, wait_s=12.0):
     """对外的入口：串行化 + 转给真正的实现（避免并发 open 各起一个实例）。"""
+    _t0 = time.time(); _pprof('open_web start')
     lock = _OpenLock(paths, scene)
     lock.acquire()
+    _pprof('lock %.0fms' % ((time.time() - _t0) * 1000))
     try:
         return _open_web_impl(paths, scene, port=port, mode=mode, open_browser=open_browser,
                               app_mode=app_mode,
@@ -443,6 +451,7 @@ def _open_web_impl(paths, scene, port=0, mode="light", open_browser=False, app_m
     open_browser = bool(open_browser)
     force_window = bool(force_window)
     reopen_if_idle = bool(reopen_if_idle)
+    _t0 = time.time()      # 阶段打点用（WHS_PARENT_PROF=1 才有输出）
 
     # 于是每次自动开页面都新起一个 .trash 实例 —— 端口一路占满、COM7 被它们攥着，
     # 真正的发送反而全报"端口被占用"，然后重试再来一个，成环。
@@ -456,6 +465,19 @@ def _open_web_impl(paths, scene, port=0, mode="light", open_browser=False, app_m
         )
 
     existing = read_instance(paths, scene)
+    # H21b：read_instance 对"pid 还活着但端口不通"会保守复用；开页面要严格些，
+    # 否则用户点「打开」会得到一个死页面（白屏）而不是真的启动。
+    if existing:
+        try:
+            from . import web_instances as _wi
+            if not _wi.url_alive(existing.get("url") or ""):
+                try:
+                    os.remove(instance_path(paths, scene))
+                except OSError:
+                    pass
+                existing = None
+        except Exception:
+            pass
     if existing:
         url = existing.get("url")
         should_pop = force_window
@@ -483,6 +505,7 @@ def _open_web_impl(paths, scene, port=0, mode="light", open_browser=False, app_m
         remembered = remembered_preferred(paths, scene)
         if remembered:
             port = remembered
+    _pprof('before pick_port %.0fms' % ((time.time() - _t0) * 1000))
     chosen, tried = pick_port(port)
     _remember_port(paths, scene, chosen)
     env = dict(os.environ)
@@ -520,11 +543,13 @@ def _open_web_impl(paths, scene, port=0, mode="light", open_browser=False, app_m
         creationflags=creation,
     )
 
+    _pprof('spawned %.0fms' % ((time.time() - _t0) * 1000))
     deadline = time.time() + max(3.0, float(wait_s))
     while time.time() < deadline:
         time.sleep(0.2)
         info = read_instance(paths, scene)
         if info:
+            _pprof('instance %.0fms' % ((time.time() - _t0) * 1000))
             status = info.get("status") or {}
             return {
                 "running": True,

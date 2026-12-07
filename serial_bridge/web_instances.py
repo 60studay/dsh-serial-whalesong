@@ -1,9 +1,60 @@
 # -*- coding: utf-8 -*-
 """B4：找同场景已在跑的网页实例（实例文件可能没写成，所以再扫一遍常见端口）。"""
 import json
+import socket
+import urllib.parse
 import urllib.request
 
 PORTS = tuple(range(8898, 8906))
+
+
+def url_alive(url, timeout=0.2):
+    """H21b：只做 TCP 连接判断"这个页面还在不在"，不等 /status 的 JSON。
+
+    热启动只要确认实例还活着；/status 在页面忙时要 0.5~1s，会拖慢「打开页面」。
+    """
+    try:
+        parsed = urllib.parse.urlparse(str(url or ""))
+        host = parsed.hostname or "127.0.0.1"
+        port = parsed.port or 80
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except Exception:
+        return False
+
+
+def find_registered(paths, scene_name):
+    """H21b：先看页面自己的登记（state/pages.json），别一上来扫 8 个端口。
+
+    - 有活页：只探活它们登记的 url（最多几个，每个 0.4s 上限）
+    - 没有活页：立刻返回 ""（冷启动快路径）
+    - 读登记失败：返回 None，让调用方退回原来的端口扫描
+    """
+    try:
+        from . import page_registry
+        rows = page_registry.alive_rows(paths)
+    except Exception:
+        return None
+    if not rows:
+        return ""
+    any_row = ""
+    for row in rows:
+        probe = str(row.get("url") or "").rstrip("/")
+        if not probe:
+            continue
+        try:
+            with urllib.request.urlopen(probe + "/ping", timeout=0.3) as resp:
+                if resp.status != 200:
+                    continue
+        except Exception:
+            continue
+        item = {"url": probe,
+                "scene": row.get("scene") or "",
+                "pid": row.get("pid")}
+        if item["scene"] == scene_name:
+            return item
+        any_row = any_row or item
+    return any_row
 
 
 def find_existing(scene_name, skip_url=""):
@@ -13,7 +64,7 @@ def find_existing(scene_name, skip_url=""):
         if probe == (skip_url or "").rstrip("/"):
             continue
         try:
-            with urllib.request.urlopen(probe + "/status", timeout=0.4) as resp:
+            with urllib.request.urlopen(probe + "/status", timeout=0.1) as resp:
                 if resp.status != 200:
                     continue
                 data = json.loads(resp.read().decode("utf-8", "replace"))
@@ -32,7 +83,7 @@ def find_any(skip_url=""):
         if probe == (skip_url or "").rstrip("/"):
             continue
         try:
-            with urllib.request.urlopen(probe + "/status", timeout=0.4) as resp:
+            with urllib.request.urlopen(probe + "/status", timeout=0.1) as resp:
                 if resp.status != 200:
                     continue
                 data = json.loads(resp.read().decode("utf-8", "replace"))

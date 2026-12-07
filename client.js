@@ -27,6 +27,23 @@ window.__ModuleLoader__.load({
       const React = require('react');
       const h = React.createElement;
 
+      // H21：打开页面时先把标签导航到一个深色占位页（about:blank 会白屏 4~10 秒）。
+      // 页面就绪后由 open 的返回把标签导航到真实 url；用户至少不会盯着纯白。
+      const PLACEHOLDER = 'data:text/html;charset=utf-8,' + encodeURIComponent(
+        '<!doctype html><html><head><meta charset="utf-8"><title>鲸歌</title><style>'
+        + 'html,body{margin:0;height:100%;background:#11151c;color:#cfd6e2;'
+        + 'font:14px/1.6 system-ui,"Microsoft YaHei",sans-serif;display:flex;'
+        + 'align-items:center;justify-content:center}'
+        + '.b{text-align:center}.d{display:inline-flex;gap:6px;margin-bottom:12px}'
+        + '.d i{width:8px;height:8px;border-radius:50%;background:#5b8cff;'
+        + 'animation:x 1s infinite ease-in-out}'
+        + '.d i:nth-child(2){animation-delay:.15s}.d i:nth-child(3){animation-delay:.3s}'
+        + '@keyframes x{0%,80%,100%{opacity:.25;transform:translateY(0)}'
+        + '40%{opacity:1;transform:translateY(-4px)}}'
+        + '</style></head><body><div class="b">'
+        + '<div class="d"><i></i><i></i><i></i></div>'
+        + '<div>正在启动鲸歌…</div></div></body></html>');
+
       // 挂载 key = 包名（DSH 按包名把这一格派发到插件详情页）
       const PKG = 'dsh-whalesong';
       const API = '/api/whalesong';
@@ -175,7 +192,7 @@ window.__ModuleLoader__.load({
           // 同步开一个标签页：await 之后 window.open 会被浏览器拦掉
           let win = null;
           if (what === 'open') {
-            try { win = window.open('about:blank', '_blank'); } catch { win = null; }
+            try { win = window.open(PLACEHOLDER, '_blank'); } catch { win = null; }
           }
           setBusy(what);
           setError('');
@@ -188,7 +205,7 @@ window.__ModuleLoader__.load({
               setLastMsg(String(info.note || info.url || (what === 'open' ? '已打开' : '已停止')));
               if (win) {
                 try {
-                  if (info.url) win.location.href = info.url;
+                  if (info.url) win.location.replace(info.url);
                   else win.close();
                 } catch { /* 被拦/已关 */ }
               }
