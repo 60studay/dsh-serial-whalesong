@@ -26,7 +26,6 @@ window.__ModuleLoader__.load({
       // ← 验收 10 的故意异常请**插在这一行之后**（插在文件第一行任何插件都救不了）
       const React = require('react');
       const h = React.createElement;
-
       // H21：打开页面时先写一个深色占位页（about:blank 会白屏 4~10 秒）。
       // 用 window.open('') + document.write 而不是 data: URL —— about:blank 与宿主同源，
       // 失败时还能把同一个标签改写成"可读错误页 + 重试按钮"，data: URL 做不到。
@@ -74,11 +73,9 @@ window.__ModuleLoader__.load({
         + '<button onclick="this.disabled=1;this.textContent=\'正在切换…\';'
         + 'window.__wsSwitch&&window.__wsSwitch()">停掉它，启动「' + esc(wanted) + '」</button>'
         + '</div></body></html>';
-
       // 挂载 key = 包名（DSH 按包名把这一格派发到插件详情页）
       const PKG = 'dsh-whalesong';
       const API = '/api/whalesong';
-
       const jget = async (p) => (await fetch(API + p, { credentials: 'same-origin' })).json();
       const jpost = async (p, body) => (await fetch(API + p, {
         method: 'POST',
@@ -86,7 +83,6 @@ window.__ModuleLoader__.load({
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(body ?? {}),
       })).json();
-
       const CSS = `
 [data-ws-page]{display:flex;flex-direction:column;gap:8px;padding:4px 2px 8px;max-width:640px;font-size:13px;}
 [data-ws-title]{font-size:14px;font-weight:600;}
@@ -98,14 +94,15 @@ window.__ModuleLoader__.load({
 [data-ws-saving]{font-size:11px;color:var(--dsw-alias-label-tertiary,#8a9099);}
 [data-ws-saved]{font-size:11px;color:#3c9a5f;}
 [data-ws-error]{font-size:12px;line-height:18px;color:#d9534f;word-break:break-all;}
-
-  
+  [data-ws-embed-wrap] { position: relative; width: 100%; height: 100%; }
   [data-ws-embed] { width: 100%; height: 100%; border: 0; }
+  [data-ws-embed-load] { position: absolute; inset: 0; display: flex; align-items: center;
+    justify-content: center; background: var(--dsw-alias-bg, #11151c); color: #cfd6e2;
+    font-size: 13px; pointer-events: none; }
   [data-ws-embed-empty] { display: flex; flex-direction: column; gap: 10px; align-items: center;
     justify-content: center; height: 100%; padding: 24px; font-size: 13px; }
   [data-ws-embed-msg] { color: var(--dsw-alias-label-tertiary, #8a9099); text-align: center; line-height: 20px; }
   [data-ws-tab-title] { display: inline-flex; align-items: center; gap: 4px; }
-
   [data-ws-side] {
     border: 1px solid var(--dsh-border, rgba(128,128,128,.35));
     background: transparent; color: inherit; cursor: pointer;
@@ -113,13 +110,11 @@ window.__ModuleLoader__.load({
   }
   [data-ws-side]:hover { background: var(--dsh-hover, rgba(128,128,128,.16)); }
 `;
-
       function Panel() {
         const [value, setValue] = React.useState(null); // null = 还没读出来
         const [busy, setBusy] = React.useState(false);
         const [error, setError] = React.useState('');
         const [saved, setSaved] = React.useState(false);
-
         React.useEffect(() => {
           let alive = true;
           jget('/prefs')
@@ -135,7 +130,6 @@ window.__ModuleLoader__.load({
             .catch((err) => { if (alive) setError(String(err?.message || err)); });
           return () => { alive = false; };
         }, []);
-
         const onToggle = async (next) => {
           setBusy(true);
           setError('');
@@ -155,7 +149,6 @@ window.__ModuleLoader__.load({
             setBusy(false);
           }
         };
-
         return h('div', { 'data-ws-page': '' },
           h('div', { 'data-ws-title': '' }, '自动打开网页'),
           h('div', { 'data-ws-note': '' },
@@ -177,7 +170,6 @@ window.__ModuleLoader__.load({
           error ? h('div', { 'data-ws-error': '' }, error) : null,
         );
       }
-
       // ── T2：DSH 设置页里的「鲸歌」一节 ─────────────────────────────
       function Section() {
         const readScene = () => {
@@ -190,7 +182,6 @@ window.__ModuleLoader__.load({
         const [lastMsg, setLastMsg] = React.useState('');
         const [prefs, setPrefs] = React.useState(null);
         const [tools, setTools] = React.useState(null);
-
         const refresh = async (name) => {
           try {
             const json = await jget('/overview' + (name ? '?scene=' + encodeURIComponent(name) : ''));
@@ -212,13 +203,11 @@ window.__ModuleLoader__.load({
             setError(String(err?.message || err));
           }
         };
-
         React.useEffect(() => { refresh(scene); loadSwitches(); }, []);
         React.useEffect(() => {
           const timer = setInterval(() => refresh(scene), 5000);
           return () => clearInterval(timer);
         }, [scene]);
-
         const choose = (name) => {
           setScene(name);
           try { window.localStorage.setItem('dsh-whalesong.scene', name); } catch { /* 隐私模式 */ }
@@ -472,6 +461,7 @@ window.__ModuleLoader__.load({
         const [url, setUrl] = React.useState('');
         const [msg, setMsg] = React.useState('检查页面状态…');
         const [busy, setBusy] = React.useState(false);
+        const [loading, setLoading] = React.useState(false);
         const sceneRef = React.useRef('');
         const urlRef = React.useRef('');
         const load = async () => {
@@ -500,6 +490,7 @@ window.__ModuleLoader__.load({
             }
           } catch { /* 读不到当没跑 */ }
           if (found) {
+            if (found !== urlRef.current) setLoading(true);
             urlRef.current = found;
             setUrl(found);
             setMsg('');
@@ -517,12 +508,14 @@ window.__ModuleLoader__.load({
             const json = await jpost('/open', { scene: sceneRef.current || '' });
             const info = (json && json.data) || {};
             if (json && json.ok && info.url) {
+              setLoading(true);
               urlRef.current = String(info.url);
               setUrl(String(info.url));
               setMsg('');
             } else if (json && json.error === 'other_scene_running'
                        && json.running && json.running.url) {
               // 已有别的场景页面在跑：直接嵌它，不要让用户二选一
+              setLoading(true);
               urlRef.current = String(json.running.url);
               setUrl(String(json.running.url));
               setMsg('');
@@ -543,7 +536,7 @@ window.__ModuleLoader__.load({
         }, []);
         if (!url) {
           return h('div', { 'data-ws-embed-empty': '' },
-            h('div', { 'data-ws-embed-msg': '' }, msg),
+            h('div', { 'data-ws-embed-msg': '' }, busy ? '正在启动鲸歌页面…' : msg),
             h('button', { type: 'button', 'data-ws-side': '', disabled: busy, onClick: start },
               busy ? '正在启动…' : '启动页面'));
         }
@@ -551,12 +544,17 @@ window.__ModuleLoader__.load({
           const sep = url.indexOf('?') >= 0 ? '&' : '?';
           return url + sep + 'surface=sidebar';
         })();
-        return h('iframe', {
-          'data-ws-embed': '',
-          src: embedUrl,
-          title: '鲸歌',
-          style: { width: '100%', height: '100%', border: '0', display: 'block', background: 'transparent' },
-        });
+        // 缓冲层：iframe 首帧之前盖一层提示，避免“点了没反应/一片空白”
+        return h('div', { 'data-ws-embed-wrap': '' },
+          h('iframe', {
+            'data-ws-embed': '',
+            src: embedUrl,
+            title: '鲸歌',
+            onLoad: () => setLoading(false),
+            style: { width: '100%', height: '100%', border: '0', display: 'block', background: 'transparent' },
+          }),
+          loading ? h('div', { 'data-ws-embed-load': '' }, '正在加载鲸歌页面…') : null,
+        );
       }
 
       function WhaleTabTitle() {

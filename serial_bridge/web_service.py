@@ -517,6 +517,21 @@ def _open_web_impl(paths, scene, port=0, mode="light", open_browser=False, app_m
             "note": "该场景已经有网页实例在跑，直接复用（不会再起第二个）",
         }
 
+    # H24-2：同场景没在跑、但别的场景在跑 -> 立刻按 P1 拒绝。
+    # （以前丢给子进程去 refuse，父进程要等满 12 秒才发现失败 —— 用户看到十几秒“缓冲”）
+    try:
+        from . import web_instances as _wi_other
+        other = _wi_other.find_other(paths, scene)
+        if other:
+            raise BridgeError(
+                "no_device",
+                "已有「%s」页面在跑（pid=%s，%s），请先关闭它再开新页面。"
+                % (other.get("scene") or "?", other.get("pid") or "?", other.get("url") or ""))
+    except BridgeError:
+        raise
+    except Exception:
+        pass
+
     # 1.34c：同场景**优先用上次那个端口**（显式 --port 仍然最高优先）
     if not port:
         remembered = remembered_preferred(paths, scene)
