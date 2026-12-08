@@ -61,16 +61,17 @@ def _pid_alive(pid):
     return bool(value) if value is not None else True   # E：None=未知，保守当作活着
 
 
-def _instance_alive(info, timeout=3.0):
+def _instance_alive(info, timeout=0.8):
     """实例还活着吗。
 
-    ① 能连上 `/status` -> 活（权威判据）。
+    ① 能连上 `/ping` -> 活（H31：/ping 73ms；/status 在补采占口时要 2~5s，
+       而 status/presence 只想知道“还在不在”，不该为它等这么久）。
     ② 连不上但**进程还在** -> 也算活（2026-11-15 22:5x：COM7 在喷噪声时 /status
        会超过 1 秒，原来就判"死了"，于是同一场景被一路开出 8898/8900/8905 三个实例，
        端口越占越多）。宁可不重开，也不要复制出一堆页面。
     """
     url = str((info or {}).get("url") or "").rstrip("/")
-    if url and _get(url, "/status", timeout=timeout) is not None:
+    if url and _get(url, "/ping", timeout=timeout) is not None:
         return True
     return _pid_alive((info or {}).get("pid"))
 
