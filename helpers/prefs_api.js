@@ -18,7 +18,31 @@ const ROUTE = '/api/whalesong';
 const MAX_BODY = 8 * 1024;
 // H31-b：设置页 5 秒刷一次 overview；scan/页面 /status 都要轻缓存，
 // 否则同一个页面状态被反复起 CLI、反复等串口。
-const overviewCache = { scan: null, scanAt: 0 };
+const overviewCache = { scan: null, scanAt: 0, scanning: false, pending: null };
+
+/** scan 的 stale-while-revalidate：第一次同步，之后永远用旧值 + 后台刷新。 */
+async function overviewScan(runCli) {
+  const now = Date.now();
+  if (!overviewCache.scan) {
+    if (!overviewCache.pending) {
+      overviewCache.pending = Promise.resolve()
+        .then(() => runCli(['scan']))
+        .then((fresh) => { overviewCache.scan = fresh; overviewCache.scanAt = Date.now(); return fresh; })
+        .catch(() => overviewCache.scan)
+        .finally(() => { overviewCache.pending = null; });
+    }
+    return overviewCache.pending;
+  }
+  if (!overviewCache.scanning && now - overviewCache.scanAt > 15000) {
+    overviewCache.scanning = true;
+    Promise.resolve()
+      .then(() => runCli(['scan']))
+      .then((fresh) => { overviewCache.scan = fresh; overviewCache.scanAt = Date.now(); })
+      .catch(() => { /* 后台刷新失败就继续用旧值 */ })
+      .finally(() => { overviewCache.scanning = false; });
+  }
+  return overviewCache.scan;
+}
 
 const REGISTRY_KEY = Symbol.for('dsh-whalesong.prefs-api');
 
@@ -191,17 +215,9 @@ export function registerPrefsApi(ctx, { runCli, runtimeRoot = '' }) {
 
         if (url.pathname === `${ROUTE}/overview`) {
           const scene = String(url.searchParams.get('scene') || '');
-          // H31-b：设置页 5 秒刷新一次；scan 结果 3 秒内复用，别再每次都起 CLI。
-          const nowMs = Date.now();
-          if (!overviewCache.scan || nowMs - overviewCache.scanAt > 3000) {
-            try {
-              overviewCache.scan = await runCli(['scan']);
-              overviewCache.scanAt = nowMs;
-            } catch (error) {
-              overviewCache.scan = overviewCache.scan || null;
-            }
-          }
-          const scan = overviewCache.scan;
+          // H31-b：设置页 5 秒刷新一次。scan 走 stale-while-revalidate：
+          // 有旧值就立刻用，过期了后台重算（否则每 15 秒会有一刷卡 1~2 秒）。
+          const scan = await overviewScan(runCli);
           let status = null;
           let statusError = '';
           const safeScene = String(scene || '').replace(/[^0-9A-Za-z\u4e00-\u9fff._-]+/g, '_');
@@ -423,6 +439,8 @@ export function registerPrefsApi(ctx, { runCli, runtimeRoot = '' }) {
         }
       };
       reg.live = release;
+      // H31-b：后台预热 scan 缓存，避免用户第一次打开设置页时卡 1~2 秒。
+      setTimeout(() => { overviewScan(runCli).catch(() => {}); }, 1500);
       return () => {
         if (reg.live === release) reg.live = null;
         release();

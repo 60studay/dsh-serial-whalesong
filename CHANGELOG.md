@@ -7,7 +7,8 @@
   之后即时返回缓存（补采占口时后台单飞重算），实测 10ms（首个 94ms）；
   控制权/watch/定时计数/补采等“点一下要立刻看到”的字段仍实时覆盖。
   `/status` 里“叫醒目标候选”的会话扫描也做了 3 秒缓存；宿主 `overview` 复用了
-  scan 结果并优先读页面 /status（页面忙时不再二次起 CLI）
+  scan 结果（stale-while-revalidate + 注册后后台预热）并优先读页面 /status
+  （页面忙时不再二次起 CLI）
 - **status 不再为“探活”干等页面**（H31）：`_instance_alive` 改用 `/ping`（73ms）判断
   “页面还在不在”，不再用 `/status`（补采占口时要 2~5s）。实测页面+补采在跑时
   `serial_status` 从 4622~5826ms 降到 344~539ms（冷首条 1188ms）
