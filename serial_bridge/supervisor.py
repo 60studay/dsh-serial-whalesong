@@ -394,7 +394,6 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
             os.remove(self._instance_file)
         except OSError:
             pass
-
     def _heartbeat_loop(self):
         """每 2 秒声明"有人在看着这一局"；顺手跑 guard.tick() 与保留策略清理。"""
         tick_n = 0
@@ -615,8 +614,10 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
         sys_flush()
         if open_browser:
             try:
-                import webbrowser
-                webbrowser.open(url)
+                # H26：冷启动也要认 --app（以前这里只 webbrowser.open，浮窗按钮在
+                # “页面没跑”时退化成普通浏览器窗口，看起来就是“不好使”）
+                from .web_service import _open_browser
+                _open_browser(url, self.paths, app_mode)
             except Exception as exc:  swallow("supervisor.py:614", exc)
         try:
             self.httpd.serve_forever(poll_interval=0.2)
