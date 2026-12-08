@@ -12,7 +12,7 @@ from ..swallow import swallow
 
 
 class StatusCacheMixin(object):
-    STATUS_STALE_S = 0.5
+    STATUS_STALE_S = 1.5
 
     def status(self):
         """H31-b：/status 只回缓存快照，请求路径上不等串口。
