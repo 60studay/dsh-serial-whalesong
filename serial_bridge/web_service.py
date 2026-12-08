@@ -263,12 +263,15 @@ def pick_port(preferred=0):
 OPEN_DEDUPE_S = 60.0
 
 
-def _claim_open_slot(paths, url):
-    """同一个 URL **60 秒内只弹一次**（P3 兜底：防止标签页越开越多）。
+def _claim_open_slot(paths, url, mode="web"):
+    """同一个 URL + 同一种窗口（web / app）**60 秒内只弹一次**。
 
+    以前按 url 去重、不分窗型：先点「打开浮窗」再点「打开页面」，
+    第二次会被 60 秒去重挡掉，看起来两个按钮互斥。现在按窗型分开记。
     看客心跳已经挡住了大部分重复弹，这里只是最后一道：连续调几个工具时，
     即使窗口状态判断失误，也不会"一秒开一个标签"。
     """
+    key = "%s#%s" % (url, "app" if mode == "app" else "web")
     stamp_path = os.path.join(paths["runtime_root"], "last-open.json")
     now = time.time()
     data = {}
@@ -280,12 +283,12 @@ def _claim_open_slot(paths, url):
     except (OSError, ValueError):
         data = {}
     try:
-        last = float(data.get(url) or 0.0)
+        last = float(data.get(key) or 0.0)
     except (TypeError, ValueError):
         last = 0.0
     if now - last < OPEN_DEDUPE_S:
         return False
-    data[url] = now
+    data[key] = now
     # 只留最近 20 条，别让这个文件长毛
     if len(data) > 20:
         items = sorted(data.items(), key=lambda kv: float(kv[1] or 0))[-20:]
@@ -316,13 +319,14 @@ def _app_browser():
     return ""
 
 
-def _open_browser(url, paths=None, app_mode=False):
+def _open_browser(url, paths=None, app_mode=False, dedupe=True):
     """把 URL 丢给系统浏览器。失败不影响服务本身（只是用户需要自己点链接）。
 
-    传了 `paths` 就走 60 秒去重；不传（内部/测试调用）照旧直接开。
+    传了 `paths` 就走 60 秒去重（按 web/app 分开记）；dedupe=False 用于“用户亲口要”的强制弹。
     app_mode=True：用 Edge/Chrome 的 --app 开无地址栏窗口，userData 独立目录。
     """
-    if paths is not None and not _claim_open_slot(paths, url):
+    if paths is not None and dedupe and not _claim_open_slot(
+            paths, url, "app" if app_mode else "web"):
         return False
     if app_mode:
         exe = _app_browser()
@@ -491,7 +495,8 @@ def _open_web_impl(paths, scene, port=0, mode="light", open_browser=False, app_m
             try:
                 # 复用路径也要分清“网页窗口”和“浮窗（--app）”：以前这里写死 True，
                 # 于是“打开页面”在页面已在跑时永远弹 --app 无地址栏窗口。
-                _open_browser(url, paths, app_mode)
+                # 用户亲口的强制弹（force_window）不去重，避免点了没反应。
+                _open_browser(url, paths, app_mode, not force_window)
             except TypeError:
                 _open_browser(url, paths)   # 测试里 monkeypatch 的两参数版本
             _mark_viewer_seen(url)
