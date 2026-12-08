@@ -31,16 +31,23 @@ def _default_scene(paths):
                             "or call serial_list to see which port each scene resolves to"])
 
 
+def _web_scene(paths, requested):
+    """网页用的场景：0 个场景时退到临时“直连”（H28），有场景时保持原规则。"""
+    from . import direct_scene
+    names = direct_scene.scene_names(paths)
+    want = str(requested or "").strip()
+    if want and want in names:
+        return want
+    if not names:
+        return direct_scene.DIRECT_NAME
+    if want:
+        raise BridgeError("scene_missing", "no such scene: %s" % want)
+    return _default_scene(paths)
+
+
 def cmd_webctl(paths, args):
     action = str(getattr(args, "action", "") or "")
     scene_name = str(getattr(args, "scene", "") or "")
-    if action == "open" and scene_name:
-        from .cli_base import _scene
-        try:
-            _scene(paths, scene_name)
-        except Exception:
-            raise BridgeError("scene_missing", "no such scene: %s" % scene_name)
-    """网页服务遥控：open / status / close / reap（给 AI 的 serial_web 工具用）。"""
     from . import web_service
     action = args.action
 
@@ -75,7 +82,7 @@ def cmd_webctl(paths, args):
     if action == "close":
         _guard_refuse(paths, "close the web page", getattr(args, "by", ""))
 
-    scene = (args.scene or "").strip() or _default_scene(paths)
+    scene = _web_scene(paths, args.scene)
     if action == "open":
         # 不传 flag = 不弹（"用户没说就别打扰"）。弹窗只有三个来源：
         #   ① 用户/AI 显式要（--open-browser；页面已在跑再加 --force-browser）；
@@ -98,7 +105,7 @@ def cmd_webctl(paths, args):
 
 def cmd_web(paths, args):
     from .supervisor import run_web
-    return run_web(paths, args.scene, args.port, args.mode,
+    return run_web(paths, _web_scene(paths, args.scene), args.port, args.mode,
                    bool(getattr(args, "open_browser", False)),
                    bool(getattr(args, "app_mode", False)))
 

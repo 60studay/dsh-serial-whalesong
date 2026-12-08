@@ -1,26 +1,20 @@
 """网页 / 监视进程（v2 交接文档 3.3 / 3.4 / 3.5 / 3.6）。
-
 两种模式：
     light（默认）  不长期占口：每个请求临时开口 → 读 → 关。
                    和 AI、和用户的串口助手都能共存。
     watch          占口持续读，才能看到连续数据流和主动上报。
-
 控制权、监视开关都存在共享状态文件里（state.py），所以网页和插件进程看到的是同一份。
-
 退出按钮真的会停服务并释放串口：/shutdown 设置标记 + 关闭 socket。
 """
-
 import json
 import os
 import sys
 import threading
-
 from . import retention
 import time
 from http.server import ThreadingHTTPServer  # noqa: F401（兼容旧引用）
 from .web_fast import FastThreadingHTTPServer
 import urllib.request
-
 from . import io as serial_io
 from .channel import Channel, run_evidence
 from .swallow import swallow
@@ -34,9 +28,7 @@ from .runner import RuleWorker
 from .state import SharedState, STATE_AI, STATE_HUMAN, STATE_PAUSED, VALID_STATES, _safe_name
 from .transport import describe_transport as transport_describe
 from .ports import resolve_port, scan_ports, guess_port
-
 DEFAULT_PORT = 8898   # 兜底：网页服务的默认口；**8899 是 DSH 自己的**，别用它
-
 from .config import load_scene
 from .web.status import StatusMixin
 from .web.rules import RulesMixin
@@ -44,11 +36,19 @@ from .web.channel import ChannelMixin
 from .web.serial import SerialMixin
 from .web.ports import PortMixin
 from .web.retention_api import RetentionMixin, ListenMixin   # /retention + P1 监听
-
 class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, RetentionMixin, ListenMixin):
     def __init__(self, paths, scene_name, port=None, mode="light"):
         self.paths = paths; self.scene_name = scene_name
-        self.scene = load_scene(paths["common_config"], paths["protocol_root"], scene_name)
+        try:
+            self.scene = load_scene(paths["common_config"], paths["protocol_root"], scene_name)
+        except BridgeError:
+            # H28：一个场景都没有时，用临时“直连”场景把页面起起来（不落盘）
+            from . import direct_scene
+            if not direct_scene.is_zero(paths):
+                raise
+            self.scene = direct_scene.build(paths)
+            self.scene_name = self.scene.name
+        self.scene_name = self.scene.name
         self.state = SharedState(paths["runtime_root"], scene_name)
         from .cli import Logger  # 延迟导入避免循环
         self.logger = Logger(paths["log_root"], scene_name)
@@ -95,7 +95,6 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
         self._instance_file = os.path.join(paths["runtime_root"], "state",
                                            "%s.web.json" % _safe_name(scene_name))
         self._page = _load_page()
-
     # ── config与端口 ──────────────────────────────────────────────────────────
     def effective_cfg(self):
         cfg = dict(self.scene.cfg)
@@ -120,7 +119,6 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
         if self.override_baud and scene_baud and int(self.override_baud) != scene_baud:
             cfg["_baud_conflict"] = {"scene": scene_baud, "override": int(self.override_baud)}
         return cfg
-
     def guard_action(self, action, minutes=5, via="", session=""):
         """值守开关（页面按钮走这里）。人点的，一律 by=human。
 
