@@ -212,7 +212,6 @@ window.__ModuleLoader__.load({
           setScene(name);
           try { window.localStorage.setItem('dsh-whalesong.scene', name); } catch { /* 隐私模式 */ }
         };
-
         // H21d：同一个标签复用；失败时把标签改写成可读错误页 + 重试按钮。
         let openWin = null;
         const paint = (win, html) => {
@@ -222,15 +221,17 @@ window.__ModuleLoader__.load({
             win.document.close();
           } catch { /* 标签被关/被拦 */ }
         };
-        const runOpen = async (win) => {
+        const runOpen = async (win, viaHostBrowser) => {
           if (!scene) { setError('先选一个场景'); return; }
           setBusy('open');
           setError('');
           try {
+            const body = { scene };
+            if (viaHostBrowser) body.open_browser = true;
             const resp = await fetch(API + '/open', {
               method: 'POST',
               headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({ scene }),
+              body: JSON.stringify(body),
               credentials: 'same-origin',
             });
             const json = await resp.json().catch(() => null);
@@ -238,9 +239,12 @@ window.__ModuleLoader__.load({
             if (resp.status === 409 && json && json.error === 'other_scene_running'
                 && json.running && json.running.url) {
               // 已经有一个页面在跑：直接把它打开（同一时间只允许一个）
-              setLastMsg('已有「' + (json.running.scene || '其它场景') + '」页面在跑，已打开它');
               if (win) {
+                setLastMsg('已有「' + (json.running.scene || '其它场景') + '」页面在跑，已打开它');
                 try { win.location.replace(String(json.running.url)); } catch { /* 标签被关 */ }
+              } else {
+                // 桌面版没有 window.open：宿主已经按 open_browser 开了系统浏览器
+                setLastMsg('已有「' + (json.running.scene || '其它场景') + '」页面在跑，已用系统浏览器打开');
               }
               await refresh(scene);
               return;
@@ -268,7 +272,7 @@ window.__ModuleLoader__.load({
               if (win) paint(win, errorHtml(reason));
               return;
             }
-            setLastMsg(String(info.note || info.url || '已打开'));
+            setLastMsg(String(info.note || (win ? info.url : '已用系统浏览器打开') || '已打开'));
             if (win) {
               try { win.location.replace(info.url); } catch { /* 标签被关 */ }
             }
@@ -288,8 +292,11 @@ window.__ModuleLoader__.load({
             if (openWin) {
               paint(openWin, PLACEHOLDER_HTML);
               try { openWin.__wsRetry = () => { runOpen(openWin); }; } catch { /* 跨源被拒 */ }
+              await runOpen(openWin);
+              return;
             }
-            await runOpen(openWin);
+            // 桌面版（Electron）window.open 返回 null：让宿主开系统浏览器
+            await runOpen(null, true);
             return;
           }
           if (!scene) { setError('先选一个场景'); return; }
@@ -310,7 +317,6 @@ window.__ModuleLoader__.load({
             setBusy('');
           }
         };
-
         const loadSwitches = async () => {
           try {
             const p = await jget('/prefs');
@@ -321,7 +327,6 @@ window.__ModuleLoader__.load({
             if (t && t.ok) setTools(t);
           } catch { /* 同上 */ }
         };
-
         const savePref = async (key, value) => {
           try {
             const json = await jpost('/prefs', { [key]: value });
@@ -336,7 +341,6 @@ window.__ModuleLoader__.load({
             setError(String(err?.message || err));
           }
         };
-
         const saveProfile = async (profile) => {
           try {
             const json = await jpost('/tools', { profile, checked: (tools && tools.checked) || [] });
@@ -351,7 +355,6 @@ window.__ModuleLoader__.load({
             setError(String(err?.message || err));
           }
         };
-
         const copyUrl = async () => {
           const url = data && data.page && data.page.url;
           if (!url) { setError('页面还没起来，没有可复制的地址'); return; }
@@ -362,7 +365,6 @@ window.__ModuleLoader__.load({
             setError('复制失败（浏览器没给剪贴板权限）');
           }
         };
-
         const status = (data && data.status) || null;
         const polls = (data && data.polls) || null;
         const page = (data && data.page) || null;
@@ -372,7 +374,6 @@ window.__ModuleLoader__.load({
         const modeText = status && status.mode === 'watch' ? '监视（占口）'
           : (status && status.mode === 'light' ? '轻模式' : '—');
         const scenes = (data && data.scenes) || [];
-
         return h('div', { 'data-ws-page': '' },
           h('div', { 'data-ws-title': '' }, '鲸歌'),
           h('div', { 'data-ws-note': '' }, '串口网页的状态与开关；详细内容去网页里看。'),
@@ -450,7 +451,6 @@ window.__ModuleLoader__.load({
           error ? h('div', { 'data-ws-error': '' }, error) : null,
         );
       }
-
 
       // ── 右侧边栏原型（sidebar.right.pane.tab）──────────────────────
       // 只做原型：iframe 嵌入鲸歌页面，复用现成界面，不重写。

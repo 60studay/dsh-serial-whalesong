@@ -482,19 +482,6 @@ def _open_web_impl(paths, scene, port=0, mode="light", open_browser=False, app_m
                             "scene": scene, "status": {}}
         except Exception:
             pass
-    # H21b：read_instance 对"pid 还活着但端口不通"会保守复用；开页面要严格些，
-    # 否则用户点「打开」会得到一个死页面（白屏）而不是真的启动。
-    if existing:
-        try:
-            from . import web_instances as _wi
-            if not _wi.url_alive(existing.get("url") or ""):
-                try:
-                    os.remove(instance_path(paths, scene))
-                except OSError:
-                    pass
-                existing = None
-        except Exception:
-            pass
     if existing:
         url = existing.get("url")
         should_pop = force_window

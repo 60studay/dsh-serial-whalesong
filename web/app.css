@@ -616,6 +616,15 @@
   /* 1.25：这个按钮原来被 `display: none` 藏掉了（layout.js 却一直在给它绑事件，
      等于"有功能没入口"）。现在放出来：它是侧栏收起/展开的唯一入口。 */
   #sidebarToggle { flex-shrink: 0; }
+  /* H27：默认收起时闪两下，提示「设置」按钮在哪（只闪一次，不打扰） */
+  @keyframes wsTogglePulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(91,140,255,0); }
+    50% { box-shadow: 0 0 0 6px rgba(91,140,255,.45); }
+  }
+  #sidebarToggle.pulse-hint { animation: wsTogglePulse .7s ease-in-out 2; }
+  @media (prefers-reduced-motion: reduce) {
+    #sidebarToggle.pulse-hint { animation: none; }
+  }
   /* 端口占用状态 */
   #portOwner { font-size: 11px; }
   #portOwner[data-owner=ours]  { color: var(--ai); }

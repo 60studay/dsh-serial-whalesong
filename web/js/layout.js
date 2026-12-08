@@ -142,27 +142,43 @@ document.addEventListener('mouseup', function () {
  *    2. **窄屏默认收起**（<900px）：小窗口里那 258px 太金贵
  *    3. 用户手动点过就以用户为准，不再被"窄屏默认"覆盖
  */
-function applySidebar() {
-  var hidden = (layout.sideHidden !== undefined)
-    ? !!layout.sideHidden
-    : (window.innerWidth < 900);
+var sidebarPulsed = false;      // 只提示一次，resize 引起的收放不再闪
+function pulseSidebarToggle() {
+  if (sidebarPulsed) return;
+  sidebarPulsed = true;
+  try {
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    var btn = $('sidebarToggle');
+    if (!btn) return;
+    btn.classList.remove('pulse-hint');
+    void btn.offsetWidth;               // 强制重排，动画能重放
+    btn.classList.add('pulse-hint');
+    setTimeout(function () { btn.classList.remove('pulse-hint'); }, 1600);
+  } catch (err) { /* 动不了就不闪 */ }
+}
+
+function applySidebar(initial) {
+  var defaulted = layout.sideHidden === undefined;   // 系统默认收的（不是用户自己点的）
+  var hidden = defaulted ? (window.innerWidth < 900) : !!layout.sideHidden;
   $('sidebar').classList.toggle('collapsed', hidden);
   var btn = $('sidebarToggle');
   btn.textContent = hidden ? '▸ 设置' : '◂ 收起';
   btn.setAttribute('aria-expanded', hidden ? 'false' : 'true');
   btn.title = hidden ? '展开设置栏' : '收起设置栏';
+  // H27：默认收起把设置藏起来时，让按钮闪两下提示位置（只本次加载一次）
+  if (initial && hidden && defaulted) pulseSidebarToggle();
 }
 
 $('sidebarToggle').addEventListener('click', function () {
   layout.sideHidden = !$('sidebar').classList.contains('collapsed');
   saveLayout(layout);
-  applySidebar();
+  applySidebar(false);
 });
 
-applySidebar();
+applySidebar(true);
 window.addEventListener('resize', function () {
   // 只在用户从没手动选过的时候，跟着窗口宽度自动收/放
-  if (layout.sideHidden === undefined) applySidebar();
+  if (layout.sideHidden === undefined) applySidebar(false);
 });
 
 /* B73：底部「AI 说话 / 叫醒谁 / 值守」那一栏的高度拖动（可收到很矮，双击复原） */

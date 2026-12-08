@@ -263,15 +263,25 @@ export function registerPrefsApi(ctx, { runCli, runtimeRoot = '' }) {
           const scene = String(body.scene || '');
           if (!scene) return send(res, 400, { ok: false, error: '要指定场景' });
           const action = url.pathname.endsWith('/open') ? 'open' : 'close';
+          // H26：桌面版（Electron）window.open 返回 null，需要宿主替它开系统浏览器
+          const wantBrowser = Boolean(body.open_browser);
           // H14：打开前先按实例记录看一眼（DSH 设置里连点两次不该报 500）
           const known = await findInstance(runtimeRoot, scene);
           if (action === 'open' && known) {
+            let note = '页面已在运行（pid ' + (known.pid ?? '?') + '），直接复用';
+            if (wantBrowser) {
+              try {
+                await runCli(['webctl', '--action', 'open', '--scene', scene,
+                  '--open-browser', '--force-browser', '--by', 'human']);
+                note = '页面已在运行，已用系统浏览器打开';
+              } catch (error) { note = '页面已在运行，但打开浏览器失败：' + String(error?.message ?? error); }
+            }
             return send(res, 200, {
               ok: true,
               data: {
                 running: true, already_running: true,
                 pid: known.pid, url: known.url, scene,
-                note: '页面已在运行（pid ' + (known.pid ?? '?') + '），直接复用',
+                note,
               },
             });
           }
@@ -282,6 +292,12 @@ export function registerPrefsApi(ctx, { runCli, runtimeRoot = '' }) {
             const alivePages = await listAlivePages(runtimeRoot);
             const other = alivePages.find((row) => row.scene && row.scene !== scene);
             if (other) {
+              if (wantBrowser) {
+                try {
+                  await runCli(['webctl', '--action', 'open', '--scene', other.scene,
+                    '--open-browser', '--force-browser', '--by', 'human']);
+                } catch (error) { /* 打不开浏览器就只返回冲突信息 */ }
+              }
               return send(res, 409, {
                 ok: false,
                 error: 'other_scene_running',
@@ -292,6 +308,7 @@ export function registerPrefsApi(ctx, { runCli, runtimeRoot = '' }) {
             }
             // 只负责起服务；浏览器标签由客户端 window.open 打开（否则会开两个）
             argv.push('--by', 'human');
+            if (wantBrowser) argv.push('--open-browser');
           }
           try {
             const data = await runCli(argv);
