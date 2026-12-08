@@ -3,6 +3,9 @@
 ## 2.8（未发布）
 
 ### 新增
+- **serial_help 两段式（H29-b）**：`serial_help()` 只回索引（索引由工具注册目录生成，
+  当前 305 字符），`{query:"ladder"|group:"读数据"}` 看参数/示例/常见坑；
+  30 个工具的描述从 3316 字符压到 651（-80%），细节搬进 help 的按需详情
 - **工具使用观测（H29-a）**：记录改成按月文件 `tool-usage-YYYYMM.jsonl`（保留 6 个月，
   自动清理），字段补 `session_id / call_seq / args_bytes / result_bytes / fail_kind / source`；
   新增 `python bridge.py usage`（人读报告：top 7/30 天、从未使用、只在一个场景用过、

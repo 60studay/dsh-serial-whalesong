@@ -13,8 +13,7 @@ import { renderError } from '../helpers/errors.js';
 export function register({ register, runCli }) {
   register({
     name: 'serial_guard',
-    description:
-      'Wait for the human to do something physical; reply via serial_wait. Pitfall: keep the port open and don\'t end the turn while a guard runs.',
+    description: '值守：等人做物理动作，用 serial_wait 回话。',
     parameters: {
       action: {
         type: 'string', required: true,

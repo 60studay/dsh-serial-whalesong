@@ -8,8 +8,7 @@ export function register({ register, runCli, sceneParam, logRoot }) {
 // ── serial_watch ───────────────────────────────────────────────────────────
 register({
   name: 'serial_watch',
-  description:
-        "Read or change a scene's two monitoring switches without opening the web UI.\nUse it when you want timed auto-sending or rule checking without a person watching.",
+  description: '定时自动发送开关。',
   parameters: {
     scene: { ...sceneParam, required: true },
     sendEnabled: {
@@ -89,8 +88,7 @@ register({
 // ── serial_control ─────────────────────────────────────────────────────────
 register({
   name: 'serial_control',
-  description:
-        "Hand a scene's port between the human and the AI, or pause the AI.\nUse it when the human asks to take over or give control back; never hand over while the wheels touch the ground.",
+  description: '交接控制权：ai / human / pause / resume。',
   parameters: {
     scene: { ...sceneParam, required: true },
     action: {

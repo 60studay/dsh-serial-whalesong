@@ -2,8 +2,7 @@
 export function register({ register, runCli, sceneParam }) {
   register({
     name: 'serial_diff',
-    description:
-      'Send one command and diff its parsed fields against the previous result of the same command. Use it to see what changed. Pitfall: first call has nothing to compare; it says so.',
+    description: '发同一条命令，与上次解析字段做 diff。',
     parameters: {
       scene: { ...sceneParam, required: false },
       com: { type: 'string', description: 'Port like COM7 (instead of scene).' },

@@ -8,8 +8,7 @@
 export function register({ register, runCli }) {
   register({
     name: 'serial_kb_search',
-    description:
-      'Search this project\'s local docs for keywords; returns file + line + the matching line. Use it before reading a whole document. Pitfall: it searches docs/protocols only, not chat history.',
+    description: '搜本仓库文档关键词，回 文件+行号+命中行。',
     parameters: {
       query: { type: 'string', description: 'Keywords, space separated.' },
       limit: { type: 'number', description: 'Max hits (default 8).' },

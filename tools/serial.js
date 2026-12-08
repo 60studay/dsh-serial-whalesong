@@ -12,8 +12,7 @@ export function register({ register, runCli, sceneParam, logRoot, autoOpen }) {
 // ── serial_list ────────────────────────────────────────────────────────────
 register({
   name: 'serial_list',
-  description:
-        'START HERE: list serial ports (usable without a scene) and configured scenes. Call it before the first send. Pitfall: stale scenes may point at an old COM.',
+  description: '先看这里：列串口和场景（不需要场景也能列）。',
   parameters: {},
   output: {
     schema: {
@@ -173,9 +172,7 @@ register({
 
 register({
   name: 'serial_send',
-  description:
-        'Send one command and return the reply; pass `scene`, or `com` + `baud`. '
-    + 'Motion cmds: confirm the device is clear, then send stop. A must report RUNNING before S moves; A send is retried up to 3 times.',
+  description: '发一条命令并等回包；带 scene，或 com+baud。',
   parameters: {
     scene: { ...sceneParam, required: false,
       description: 'Scene name (optional; use `com` to send without a scene).' },
@@ -335,7 +332,7 @@ register({
 // ── serial_read ────────────────────────────────────────────────────────────
 register({
   name: 'serial_read',
-  description: 'Read the most recent TX/RX lines the bridge logged for a scene.\nUse i…',
+  description: '读这个场景最近的收发日志。',
   parameters: {
     scene: { ...sceneParam, required: true },
     lines: {
@@ -383,7 +380,7 @@ register({
 // ── serial_info ────────────────────────────────────────────────────────────
 register({
   name: 'serial_info',
-  description: 'Show one scene in detail: port, matching rule, baud, line ending, watc…',
+  description: '看一个场景的端口/波特率/匹配规则等配置。',
   parameters: {
     scene: { ...sceneParam, required: true },
   },
@@ -486,8 +483,7 @@ register({
 // ── serial_status ──────────────────────────────────────────────────────────
 register({
   name: 'serial_status',
-  description:
-        "Show who currently controls a scene's port (human / ai / paused) plus recent alerts.\nUse it before autonomous action, and after the user hands the hardware over.",
+  description: '看控制权、模式、最近告警。',
   parameters: {
     scene: { ...sceneParam, required: true },
     alerts: {
@@ -593,7 +589,7 @@ register({
 // ── serial_close ───────────────────────────────────────────────────────────
 register({
   name: 'serial_close',
-  description: 'Release a held serial session created with `hold: true`.\nUse it when…',
+  description: '释放 hold 住的串口会话。',
   parameters: {
     com: { type: 'string', required: false, description: 'Port whose session to release; omit to release all.' },
   },

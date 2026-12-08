@@ -14,8 +14,7 @@ export function register(ctx) {
 
   register({
     name: 'serial_scene_create',
-    description:
-      'Create a scene (name/baud/port/commands). Same-name refused; overwrite to replace.',
+    description: '新建场景（名字/波特率/端口/命令）。同名会拒绝。',
     parameters: {
       name: { type: 'string', required: true, description: 'Scene name.' },
       baud: { type: 'integer', required: true, description: 'Baud rate.' },
@@ -97,10 +96,7 @@ export function register(ctx) {
 
   register({
     name: 'serial_scene_suggest',
-    description:
-      'Ask-before-create gate: call it when the user gives a command table / frame format / '
-      + 'baud for a device. action=ask (ask the user) | skip (they said 别建 in 7 days) | '
-      + 'exists (scene already there).',
+    description: '建场景前先问：要不要建；也记住『别建』。',
     // 入参只能用 parameters（简化 map，由 DSH 投影成 JSON Schema）。
     // 写成 `input: { schema: {...} }` → tool.parameters 为 undefined →
     // DSH 报 "parameters must be lossless JSON before schema projection"，整个插件加载失败。
@@ -129,8 +125,7 @@ export function register(ctx) {
 
   register({
     name: 'serial_scene_decline',
-    description:
-      'Remember skip-this-device 7 days.',
+    description: '7 天内别再问这个设备。',
     // 同上：入参只认 parameters，不能写 input.schema。
     parameters: {
       name: { type: 'string', required: true, description: 'Device / scene name' },
@@ -157,9 +152,7 @@ export function register(ctx) {
 
   register({
     name: 'serial_scene_set',
-    description:
-      'Set scene config keys (every_ms/baud/ack_pattern/command_acks.X/auto_cmds). ' +
-      'Stale rev -> {conflict:true,rev}; re-read and retry once. Never blocks.',
+    description: '改场景配置（every_ms/ack_pattern/auto_cmds 等）。',
     parameters: {
       scene: { type: 'string', required: true, description: 'Scene name' },
       changes: {

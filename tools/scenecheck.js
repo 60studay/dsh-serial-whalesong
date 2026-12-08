@@ -2,8 +2,7 @@
 export function register({ register, runCli, sceneParam }) {
   register({
     name: 'serial_scene_check',
-    description:
-      'Check a scene and list what is missing plus how to fix it (port, ack, polls, match_regex...). Run it after editing a scene. Pitfall: it never rewrites config.json/profile.json for you.',
+    description: '检查场景缺什么（端口/回包/补采/匹配）并给修法。',
     parameters: { scene: { ...sceneParam, required: true } },
     output: {
       schema: {

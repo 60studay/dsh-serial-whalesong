@@ -5,8 +5,7 @@
 export function register({ register, runCli, sceneParam }) {
   register({
     name: 'serial_ladder',
-    description:
-      'Answer a question about a time window via escalation: index first, then raw, then re-take a span. Use it instead of blind raw reads. Pitfall: large max_error_ms means don\'t compute rates.',
+    description: '按时间窗回答问题：先索引，再原文，再重取。',
     parameters: {
       channel: { type: 'string', description: 'Channel like COM7.' },
       fromMs: { type: 'number', description: 'Window start (epoch ms).' },

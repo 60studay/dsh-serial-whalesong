@@ -10,7 +10,7 @@ export function register(ctx) {
   // ── serial_say ────────────────────────────────────────────────────────────
   register({
     name: 'serial_say',
-    description: 'Say one line to the HUMAN (this never touches the serial port).\nUse it for EVERY reply while a guard is active: the human only sees serial_say content, DSH text is not visible on the plugin page.\nUse i…',
+    description: '对『人』说一句（不走串口）；要人动手用 need=action。',
     parameters: {
       scene: sceneParam,
       text: { type: 'string', required: true, description: 'What to tell the human (one line).' },
@@ -54,7 +54,7 @@ export function register(ctx) {
   // ── serial_notes ──────────────────────────────────────────────────────────
   register({
     name: 'serial_notes',
-    description: 'Read what the human typed for you (this never touches the serial port)…',
+    description: '读人给你留的话（不走串口）。',
     parameters: {
       scene: sceneParam,
       since: { type: 'integer', description: 'Only return notes with seq > this (default 0).' },

@@ -644,12 +644,35 @@ export function apply(ctx, config = {}) {
       },
     };
   };
+  // H29-b：工具目录（help 的索引从这里生成，不手写第二份）。
+  // 在 profile 过滤之前登记，所以即使只开核心工具，help 也能列全。
+  const toolCatalog = [];
+  const briefParams = (schema) => {
+    try {
+      const props = (schema && schema.properties) || {};
+      const required = new Set(Array.isArray(schema && schema.required) ? schema.required : []);
+      return Object.keys(props).map((key) => ({
+        name: key,
+        type: String((props[key] && props[key].type) || 'any'),
+        required: required.has(key),
+        desc: String((props[key] && props[key].description) || ''),
+      }));
+    } catch (_) { return []; }
+  };
   const registerTool = (def) => {
+    if (def && def.name) {
+      toolCatalog.push({
+        name: String(def.name),
+        description: String(def.description || ''),
+        params: briefParams(def.parameters),
+      });
+    }
     if (!allowTool(def?.name)) return undefined;
     return register(withUsage(def));
   };
 
-  const toolCtx = { register: registerTool, runCli, sceneParam, logRoot, autoOpen };
+  const toolCtx = { register: registerTool, runCli, sceneParam, logRoot, autoOpen,
+    catalog: toolCatalog };
   registerGuardTools(toolCtx);
   registerWaitTools(toolCtx);
   registerRawTools(toolCtx);

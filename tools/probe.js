@@ -11,7 +11,7 @@ export function register(ctx) {
 
   register({
     name: 'serial_probe',
-    description: 'Identify an unknown device on a port; by default it only listens for a…',
+    description: '识别未知设备：默认只监听主动上报。',
     parameters: {
       com: { type: 'string', required: true, description: 'Port to probe, e.g. "COM10".' },
       seconds: { type: 'number', description: 'How long to listen for a banner (default 3).' },

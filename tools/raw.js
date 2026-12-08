@@ -22,8 +22,7 @@
 export function register({ register, runCli, sceneParam }) {
   register({
     name: 'serial_raw',
-    description:
-      'Read raw recorded bytes for a time window (recording is off by default, so empty means nothing captured). Use it to check actual bytes/glitches. Pitfall: check max_error_ms before trusting rates.',
+    description: '读某时间窗的原始字节（默认不录制，空=没抓到）。',
     parameters: {
       channel: { type: 'string', description: 'Channel, usually the port name (e.g. COM7).' },
       fromMs: { type: 'number', description: 'Start timestamp in ms (0 = today).' },

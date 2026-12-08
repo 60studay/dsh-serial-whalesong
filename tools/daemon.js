@@ -8,7 +8,7 @@ export function register({ register, runCli, sceneParam, logRoot }) {
 // ── serial_daemon ──────────────────────────────────────────────────────────
 register({
   name: 'serial_daemon',
-  description: 'Start or stop the resident daemon that holds the port once, so command…',
+  description: '常驻进程：串口常开，减少每条命令开销。',
   parameters: {
     scene: { ...sceneParam, required: true },
     action: { type: 'string', required: true, enum: ['start', 'stop', 'status'] },

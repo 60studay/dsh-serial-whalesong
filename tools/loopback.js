@@ -13,7 +13,7 @@ export function register(ctx) {
 // 于是网页和日志里什么都没有 —— 用户看到空白，以为插件没工作。
 register({
   name: 'serial_loopback',
-  description: 'Write to one port and read from another (cross-port loopback).\nUse it…',
+  description: '跨端口环回：往 A 写，从 B 读。',
   parameters: {
     from: { type: 'string', required: true, description: 'Port to WRITE to, e.g. "COM10".' },
     to: { type: 'string', required: true, description: 'Port to READ from, e.g. "COM7".' },

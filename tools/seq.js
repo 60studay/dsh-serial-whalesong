@@ -2,9 +2,7 @@
 export function register({ register, runCli, sceneParam }) {
   register({
     name: 'serial_seq',
-    description:
-      'Send several commands in ONE call and report per-command result: reply summary / empty / elapsed ms. ' +
-      'Commands are joined by "|", e.g. "A|W 300 300 300 300|X". Works with scene OR (com + baud).',
+    description: '一次调用连发多条命令，逐条给结果摘要/耗时。',
     parameters: {
       scene: { ...sceneParam, required: false },
       com: { type: 'string', description: 'Port like COM7 (instead of scene).' },

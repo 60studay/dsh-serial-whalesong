@@ -13,7 +13,7 @@ export function register({ register, runCli, sceneParam, logRoot }) {
 // ── serial_web ─────────────────────────────────────────────────────────────
 register({
   name: 'serial_web',
-  description: 'Open, query, close or reap the visual web UI for a scene and return a…',
+  description: '网页版：打开/状态/关闭/收尸，返回地址。',
   parameters: {
     action: {
       type: 'string',

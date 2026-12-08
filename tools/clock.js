@@ -9,8 +9,7 @@
 export function register({ register, runCli, sceneParam }) {
   register({
     name: 'serial_clock',
-    description:
-      'Measure round-trip timing: same command N times -> min/median/p95/max + failures. Use it to pick timeouts or compare firmware. Pitfall: costs N transactions, keep N small.',
+    description: '测量往返耗时：同命令 N 次给 min/中位/p95。',
     parameters: {
       scene: { ...sceneParam, required: true },
       command: { type: 'string', description: 'The exact command to repeat (as you would type it).' },

@@ -7,8 +7,7 @@
 export function register({ register, runCli, sceneParam }) {
   register({
     name: 'serial_tap',
-    description:
-      'Read raw lines polls already captured; no port, no sends (safe while the user drives).',
+    description: '读补采已抓到的原始行（不开端口、不发命令）。',
     parameters: {
       scene: { ...sceneParam, required: true },
       since: { type: 'integer', description: 'Start after line N (default 0)' },

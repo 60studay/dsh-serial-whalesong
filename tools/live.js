@@ -2,8 +2,7 @@
 export function register({ register, runCli }) {
   register({
     name: 'serial_live',
-    description:
-      'Watch the port N seconds and return a short summary (lines/s, field changes, anomalies, first/last lines). Use it for a quick health look. Pitfall: no full text here; use serial_raw for bytes.',
+    description: '观察端口 N 秒，回速率/字段变化/异常摘要。',
     parameters: {
       channel: { type: 'string', description: 'Channel like COM7.' },
       seconds: { type: 'number', description: 'How long to watch (default 5, max 60).' },

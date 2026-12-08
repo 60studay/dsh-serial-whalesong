@@ -12,8 +12,7 @@
 export function register({ register, runCli, sceneParam }) {
   register({
     name: 'serial_wait',
-    description:
-      'Wait for the human to speak inside one turn (max 60s per call; call again to keep waiting). Use in a guard session after telling them what to do. Pitfall: timeout is not an error.',
+    description: '等人说话（每次最多 60 秒，可连续等）。',
     parameters: {
       scene: { ...sceneParam, required: true },
       timeoutMs: { type: 'number', description: 'How long to wait (1000-300000, default 30000).' },
