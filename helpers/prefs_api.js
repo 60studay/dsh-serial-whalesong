@@ -16,6 +16,9 @@ import { fileURLToPath } from 'node:url';
 
 const ROUTE = '/api/whalesong';
 const MAX_BODY = 8 * 1024;
+// H31-b：设置页 5 秒刷一次 overview；scan/页面 /status 都要轻缓存，
+// 否则同一个页面状态被反复起 CLI、反复等串口。
+const overviewCache = { scan: null, scanAt: 0 };
 
 const REGISTRY_KEY = Symbol.for('dsh-whalesong.prefs-api');
 
@@ -188,30 +191,34 @@ export function registerPrefsApi(ctx, { runCli, runtimeRoot = '' }) {
 
         if (url.pathname === `${ROUTE}/overview`) {
           const scene = String(url.searchParams.get('scene') || '');
-          let scan = null;
-          let status = null;
-          let statusError = '';
-          try {
-            scan = await runCli(['scan']);
-          } catch (error) {
-            scan = null;
-          }
-          if (scene) {
+          // H31-b：设置页 5 秒刷新一次；scan 结果 3 秒内复用，别再每次都起 CLI。
+          const nowMs = Date.now();
+          if (!overviewCache.scan || nowMs - overviewCache.scanAt > 3000) {
             try {
-              status = await runCli(['status', '--scene', scene]);
+              overviewCache.scan = await runCli(['scan']);
+              overviewCache.scanAt = nowMs;
             } catch (error) {
-              statusError = String(error?.message ?? error);
+              overviewCache.scan = overviewCache.scan || null;
             }
           }
+          const scan = overviewCache.scan;
+          let status = null;
+          let statusError = '';
           const safeScene = String(scene || '').replace(/[^0-9A-Za-z\u4e00-\u9fff._-]+/g, '_');
           const pageInfo = await findInstance(runtimeRoot, scene);
+          // 页面在答就用页面的 /status；页面忙/超时就当“暂时读不到”，
+          // 不再 runCli status 二次等待（那会让 refresh 越堆越慢）。
           if (scene && pageInfo && pageInfo.url) {
             try {
-              const resp = await fetch(pageInfo.url + '/status', { signal: AbortSignal.timeout(1500) });
+              const resp = await fetch(pageInfo.url + '/status', {
+                signal: AbortSignal.timeout(600),
+              });
               if (resp.ok) status = await resp.json();
-            } catch (error) { /* 页面没应答：下面退回 CLI */ }
+            } catch (error) {
+              statusError = '页面忙（/status 超时），稍后自动重试';
+            }
           }
-          if (scene && !status) {
+          if (scene && !status && !(pageInfo && pageInfo.url)) {
             try {
               status = await runCli(['status', '--scene', scene]);
             } catch (error) {

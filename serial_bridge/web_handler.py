@@ -76,6 +76,10 @@ def _tool_usage(paths):
     return {"ok": True, "days": 7, "total": total,
             "top": [{"tool": name, "count": num} for name, num in top]}
 
+# H31-b：/status 每次都要带“叫醒目标”候选，而 enrich_sessions 会扫会话目录（~150ms）。
+# 页面 700ms 轮询一次，没必要每次都重算 —— 3 秒内复用。
+_WAKE_CACHE = {"root": None, "at": 0.0, "data": {}}
+
 class BridgeHandler(BaseHTTPRequestHandler):
     server_version = "SerialBridge/2.0"
 
@@ -171,13 +175,22 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 data = self.ctx["status"]()
                 # 2026-11-15：让页面看得到"下一次会叫醒谁"（页面归属优先，见 wake.pick_target）
                 try:
+                    import time as _time
                     from . import wake as _wake
                     _root = self.ctx["runtime_root"]()
-                    data["wake_target"] = _wake.pick_target(_root)
-                    data["wake_owner"] = _wake.page_owner(_root)
-                    # 页面「叫醒目标」下拉的候选（对面 18:00 判据 1）
-                    data["wake_targets"] = _wake.enrich_sessions(
-                        _root, _wake.known_sessions(_root), limit=12)
+                    now = _time.time()
+                    if _WAKE_CACHE["root"] == _root and now - _WAKE_CACHE["at"] < 3.0:
+                        data.update(_WAKE_CACHE["data"])
+                    else:
+                        fresh = {
+                            "wake_target": _wake.pick_target(_root),
+                            "wake_owner": _wake.page_owner(_root),
+                            # 页面「叫醒目标」下拉的候选（对面 18:00 判据 1）
+                            "wake_targets": _wake.enrich_sessions(
+                                _root, _wake.known_sessions(_root), limit=12),
+                        }
+                        _WAKE_CACHE.update(root=_root, at=now, data=fresh)
+                        data.update(fresh)
                 except Exception as exc:  swallow("web_handler.py:120", exc)
                 # 2026-11-15：把"最近一次叫醒的结果"带给页面（对面判据 2：
                 # 没找到会话时页面要看得见，不能无声无息）

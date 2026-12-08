@@ -17,6 +17,7 @@ from ..ports import BAUD_CHOICES, guess_port, resolve_port, scan_ports
 from ..rules import CHECK_SOURCES, RULE_TYPES, merge_watch, normalize_check_source
 from ..transport import describe_transport as transport_describe
 from .. import io as serial_io
+from .status_cache import StatusCacheMixin
 
 
 _OBS = {"value": None, "at": 0.0, "key": None, "busy": False}
@@ -192,7 +193,7 @@ def _ai_activity(paths):
         return None
 
 
-class StatusMixin(object):
+class StatusMixin(StatusCacheMixin):
 
     # ── 状态 ────────────────────────────────────────────────────────────────
     def set_prefs(self, body):
@@ -234,7 +235,7 @@ class StatusMixin(object):
         return merge_watch(self.scene.watch_cfg(), self.state.read().get("watch") or {})
 
 
-    def status(self):
+    def _status_snapshot(self, write_timing=True):
         import time as _time
         _marks = {}
         _t_all = _time.time()
@@ -431,6 +432,8 @@ class StatusMixin(object):
         except Exception:
             data["prefs"] = {"cmdpalette_enabled": True}
         try:
+            if not write_timing:
+                return data
             import json as _json
             _marks["total_ms"] = round((_time.time() - _t_all) * 1000.0, 1)
             _path = os.path.join(str(self.paths.get("runtime_root") or "."),
