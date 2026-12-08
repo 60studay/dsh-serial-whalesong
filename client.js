@@ -198,8 +198,14 @@ window.__ModuleLoader__.load({
             setError('');
             setData(json);
             if (!name && Array.isArray(json.scenes) && json.scenes.length) {
-              const pick = json.scenes.find((item) => item.enabled) || json.scenes[0];
+              // 默认对齐“正在跑的页面”的场景：这样「打开页面」会直接复用它，
+              // 而不是拿另一个场景去撞“已有页面在跑”。
+              const alive = Array.isArray(json.pages) ? json.pages : [];
+              const running = alive.find((row) => row && row.scene);
+              const pick = (running && json.scenes.find((item) => item.name === running.scene))
+                || json.scenes.find((item) => item.enabled) || json.scenes[0];
               setScene(pick.name);
+              try { window.localStorage.setItem('dsh-whalesong.scene', pick.name); } catch { /* 隐私模式 */ }
               refresh(pick.name);
             }
           } catch (err) {
