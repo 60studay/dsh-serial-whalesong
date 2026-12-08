@@ -246,6 +246,16 @@ window.__ModuleLoader__.load({
             });
             const json = await resp.json().catch(() => null);
             const info = (json && json.data) || {};
+            if (resp.status === 409 && json && json.error === 'other_scene_running'
+                && json.running && json.running.url) {
+              // 已经有一个页面在跑：直接把它打开（同一时间只允许一个）
+              setLastMsg('已有「' + (json.running.scene || '其它场景') + '」页面在跑，已打开它');
+              if (win) {
+                try { win.location.replace(String(json.running.url)); } catch { /* 标签被关 */ }
+              }
+              await refresh(scene);
+              return;
+            }
             if (resp.status === 409 && json && json.error === 'other_scene_running') {
               const running = json.running || {};
               setError(String(json.message || '已有别的场景页面在跑'));
@@ -483,6 +493,9 @@ window.__ModuleLoader__.load({
                 const sameScene = pages.find((item) => item.scene === scene);
                 if (sameScene) found = String(sameScene.url);
               }
+              // 同一时间只可能有一个页面在跑：就算它属于别的场景，也直接显示它，
+              // 不要因为“默认场景不是它”就显示空状态（用户点启动会撞“已有页面在跑”）。
+              if (!found && pages.length) found = String(pages[0].url);
               if (!found && ov.page && ov.page.url) found = String(ov.page.url);   // 旧宿主兼容
             }
           } catch { /* 读不到当没跑 */ }
@@ -506,6 +519,12 @@ window.__ModuleLoader__.load({
             if (json && json.ok && info.url) {
               urlRef.current = String(info.url);
               setUrl(String(info.url));
+              setMsg('');
+            } else if (json && json.error === 'other_scene_running'
+                       && json.running && json.running.url) {
+              // 已有别的场景页面在跑：直接嵌它，不要让用户二选一
+              urlRef.current = String(json.running.url);
+              setUrl(String(json.running.url));
               setMsg('');
             } else {
               const err = json && json.error;
