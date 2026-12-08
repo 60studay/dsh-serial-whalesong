@@ -249,6 +249,9 @@ export function registerPrefsApi(ctx, { runCli, runtimeRoot = '' }) {
             } : null,
             page: pageInfo,
             pages: alivePages,
+            // H26：桌面版（Electron）里 window.open 会变成 DSH 自己的浮窗，
+            // 客户端据此把“打开页面”改走宿主系统浏览器
+            desktop: Boolean(process.versions && process.versions.electron),
           });
         }
 

@@ -489,7 +489,9 @@ def _open_web_impl(paths, scene, port=0, mode="light", open_browser=False, app_m
             should_pop = _viewer_idle(url)
         if should_pop and url:
             try:
-                _open_browser(url, paths, True)
+                # 复用路径也要分清“网页窗口”和“浮窗（--app）”：以前这里写死 True，
+                # 于是“打开页面”在页面已在跑时永远弹 --app 无地址栏窗口。
+                _open_browser(url, paths, app_mode)
             except TypeError:
                 _open_browser(url, paths)   # 测试里 monkeypatch 的两参数版本
             _mark_viewer_seen(url)

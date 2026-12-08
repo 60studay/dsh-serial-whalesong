@@ -289,8 +289,8 @@ window.__ModuleLoader__.load({
             const wantApp = what === 'app';
             // 桌面版（Electron）里 window.open 会弹出 DSH 自己的浮窗，不该混在“打开网页”里；
             // 统一改由宿主开系统浏览器 / 由「打开浮窗」显式要 --app。
-            let isDesktop = false;
-            try { isDesktop = /electron/i.test(navigator.userAgent || ''); } catch { /* 取不到当网页 */ }
+            let isDesktop = !!(data && data.desktop);
+            try { isDesktop = isDesktop || /electron/i.test(navigator.userAgent || ''); } catch {}
             if (!isDesktop && !wantApp) {
               // 同步打开（await 之后 window.open 会被拦），随后立刻写占位页
               try { openWin = window.open('', '_blank'); } catch { openWin = null; }
