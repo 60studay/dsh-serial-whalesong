@@ -98,12 +98,82 @@ def tool_names():
     return sorted(names)
 
 
+def _norm_path(value):
+    return str(value or "").replace("/", "\\").rstrip("\\").lower()
+
+
+def _sessions_root():
+    return os.path.join(os.path.expanduser("~"), ".dsh", "sessions")
+
+
+def _demangle_cwd(dir_name):
+    text = str(dir_name or "")
+    if text.startswith("--"):
+        text = text[2:]
+    if text.endswith("--"):
+        text = text[:-2]
+    parts = [part for part in text.split("-") if part]
+    if len(parts) < 2:
+        return ""
+    return parts[0] + ":\\" + "\\".join(parts[1:])
+
+
+def list_session_dirs():
+    """返回 [(session_id, cwd)]：扫描 ~/.dsh/sessions（和 dashboard 用同一份事实）。"""
+    root = _sessions_root()
+    rows = []
+    try:
+        for dir_name in os.listdir(root):
+            cwd = _demangle_cwd(dir_name)
+            try:
+                subs = os.listdir(os.path.join(root, dir_name))
+            except OSError:
+                continue
+            for sub in subs:
+                if sub.startswith("session-"):
+                    rows.append((sub[len("session-"):], cwd))
+    except OSError:
+        return []
+    return rows
+
+
+def _excluded(record, exclude_cwd="", exclude_title=""):
+    cwd = _norm_path(record.get("cwd"))
+    if exclude_cwd and cwd and cwd.startswith(_norm_path(exclude_cwd)):
+        return True
+    if exclude_title:
+        needle = str(exclude_title).lower()
+        if needle and (needle in str(record.get("scene") or "").lower()
+                       or needle in str(record.get("cwd") or "").lower()):
+            return True
+    return False
+
+
+def coverage(records, exclude_cwd="", exclude_title="", sessions=None):
+    """会话覆盖率：用到工具的唯一会话 / 全部会话（会话表来自 ~/.dsh/sessions）。"""
+    sessions = sessions if sessions is not None else list_session_dirs()
+    if sessions:
+        total = len({sid for sid, cwd in sessions if not _excluded({"cwd": cwd}, exclude_cwd)})
+        if exclude_title:
+            total = len(sessions)   # 标题口径没有映射，退回全部会话
+    else:
+        total = len({str(row.get("session_id") or "") for row in records
+                     if row.get("session_id")})
+    used = len({str(row.get("session_id") or "") for row in records
+                if row.get("session_id")})
+    return {"total_sessions": total, "sessions_using": used,
+            "pct": round(100.0 * used / total, 1) if total else 0.0}
+
+
 def _pct(part, total):
     return round(100.0 * part / total, 1) if total else 0.0
 
 
-def build_report(paths, now=None):
+def build_report(paths, now=None, exclude_cwd="", exclude_title="", sessions=None):
     records = load_records(paths)
+    if exclude_cwd or exclude_title:
+        records = [row for row in records
+                   if not _excluded(row, exclude_cwd, exclude_title)]
     names = tool_names()
     stats = {}
     for row in records:
@@ -168,6 +238,8 @@ def build_report(paths, now=None):
                         "fail_kind": row[3]} for row in worst[:10]],
         "slowest": [{"tool": row[0], "calls": row[1], "avg_ms": row[2]} for row in slowest],
         "suggested_default_12": suggested,
+        "coverage": coverage(records, exclude_cwd, exclude_title, sessions),
+        "filters": {"exclude_cwd": exclude_cwd, "exclude_title": exclude_title},
     }
 
 
@@ -192,6 +264,15 @@ def format_text(report):
     lines.append("平均最慢:")
     for row in report["slowest"][:5]:
         lines.append("   %-18s %d 次 / 平均 %dms" % (row["tool"], row["calls"], row["avg_ms"]))
+    lines.append("")
+    cov = report.get("coverage") or {}
+    filters = report.get("filters") or {}
+    scope = "全部会话"
+    if filters.get("exclude_cwd"):
+        scope = "排除 %s 后" % filters["exclude_cwd"]
+    lines.append("覆盖率（%s）：用到工具的会话 %d / 全部会话 %d = %.1f%%"
+                 % (scope, cov.get("sessions_using", 0),
+                    cov.get("total_sessions", 0), cov.get("pct", 0.0)))
     lines.append("")
     lines.append("建议默认暴露的 12 个（按实际调用次数）:")
     for tool in report["suggested_default_12"]:

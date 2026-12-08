@@ -243,6 +243,10 @@ def build_parser():
     cli_web.add_parsers(sub)
     usage_cmd = sub.add_parser("usage", help="工具使用报告（人读；--json 机器读）")
     usage_cmd.add_argument("--json", action="store_true")
+    usage_cmd.add_argument("--exclude-cwd", dest="exclude_cwd", default="",
+                           help="排除某个工作目录（如 D:\\work）后再统计")
+    usage_cmd.add_argument("--exclude-title", dest="exclude_title", default="",
+                           help="按标题/场景名关键字排除（近似：用 cwd + scene 匹配）")
     usage_cmd.set_defaults(func=cli_usage.cmd_usage)
     return parser
 def main(argv=None):

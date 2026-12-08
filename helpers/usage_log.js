@@ -6,10 +6,41 @@
  * 打点失败绝不能影响工具（所有 fs 操作都在 try 里）。
  */
 import { appendFileSync, mkdirSync, readdirSync, statSync, unlinkSync } from 'node:fs';
+import { homedir } from 'node:os';
 import path from 'node:path';
 
 const KEEP_MONTHS = 6;
 const MONTH_FILE = /^tool-usage-(\d{6})\.jsonl$/;
+
+/** H29-a2：会话工作目录。DSH 的会话目录名形如 --E-DSHwork-whalesong--，
+ *  里面是 session-<id>；用 id 反查目录名，顺便把 --A-B-C-- 还原成 A:\B\C。
+ *  查不到就返回空（判据允许“取不到就空”）。 */
+const sessionCwdCache = { at: 0, map: new Map() };
+function demangleCwd(dirName) {
+  const text = String(dirName || '').replace(/^--/, '').replace(/--$/, '');
+  const parts = text.split('-').filter(Boolean);
+  if (parts.length < 2) return '';
+  return parts[0] + ':\\' + parts.slice(1).join('\\');
+}
+function cwdForSession(sessionId) {
+  if (!sessionId) return '';
+  const now = Date.now();
+  if (!sessionCwdCache.map.size || now - sessionCwdCache.at > 60000) {
+    const root = path.join(homedir(), '.dsh', 'sessions');
+    const map = new Map();
+    try {
+      for (const dirName of readdirSync(root)) {
+        const cwd = demangleCwd(dirName);
+        for (const sub of readdirSync(path.join(root, dirName))) {
+          if (sub.startsWith('session-')) map.set(sub.slice('session-'.length), cwd);
+        }
+      }
+    } catch (_) { /* 没有会话目录就当查不到 */ }
+    sessionCwdCache.map = map;
+    sessionCwdCache.at = now;
+  }
+  return sessionCwdCache.map.get(String(sessionId)) || '';
+}
 
 function failKind(error) {
   const raw = String((error && (error.kind || error.code)) || (error && error.message) || '');
@@ -53,6 +84,7 @@ export function createUsageLog({ stateDir, sessionId }) {
         ts: Date.now(), tool, scene: String(scene || ''), ok: !!ok,
         ms: Math.round(Number(ms) || 0),
         session_id: id, call_seq: callSeq,
+        cwd: cwdForSession(id),
         args_bytes: Math.round(Number(extra.argsBytes) || 0),
         result_bytes: Math.round(Number(extra.resultBytes) || 0),
         fail_kind: ok ? '' : (extra.failKind || ''),
