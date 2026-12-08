@@ -368,10 +368,13 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
             return {"url": url, "scene": info.get("scene") or self.scene_name,
                     "pid": info.get("pid")}
         try:
-            # H21b：先读页面登记；登记里没有活页就立刻返回，别扫 8 个端口（冷启动省 ~6s）
+            # H21b：先读页面登记；没有同场景活页就立刻返回，别扫 8 个端口（冷启动省 ~6s）
             found = _wi.find_registered(self.paths, self.scene_name)
             if found is not None:
-                return found or ""
+                if found:
+                    return found
+                # H24-2：同场景没有，但别的场景在跑也要拒绝（P1：同时只允许一个页面）
+                return _wi.find_other(self.paths, self.scene_name) or ""
             found = _wi.find_existing(self.scene_name, url) or _wi.find_any(url)
             return found or ""
         except Exception as exc:  swallow("supervisor.py:p1", exc)

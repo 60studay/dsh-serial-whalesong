@@ -26,8 +26,8 @@ def url_alive(url, timeout=0.2):
 def find_registered(paths, scene_name):
     """H21b：先看页面自己的登记（state/pages.json），别一上来扫 8 个端口。
 
-    - 有活页：只探活它们登记的 url（最多几个，每个 0.4s 上限）
-    - 没有活页：立刻返回 ""（冷启动快路径）
+    - 有活页：只探活它们登记的 url（最多几个，每个 0.3s 上限）
+    - 没有**同场景**活页：返回 ""（冷启动快路径，绝不借别的场景的页面）
     - 读登记失败：返回 None，让调用方退回原来的端口扫描
     """
     try:
@@ -37,8 +37,9 @@ def find_registered(paths, scene_name):
         return None
     if not rows:
         return ""
-    any_row = ""
     for row in rows:
+        if str(row.get("scene") or "") != str(scene_name):
+            continue
         probe = str(row.get("url") or "").rstrip("/")
         if not probe:
             continue
@@ -48,13 +49,31 @@ def find_registered(paths, scene_name):
                     continue
         except Exception:
             continue
-        item = {"url": probe,
-                "scene": row.get("scene") or "",
-                "pid": row.get("pid")}
-        if item["scene"] == scene_name:
-            return item
-        any_row = any_row or item
-    return any_row
+        return {"url": probe, "scene": str(scene_name), "pid": row.get("pid")}
+    return ""
+
+
+def find_other(paths, scene_name):
+    """有没有**别的场景**的活页（P1：同一时间只允许一个页面，撞到要拒绝）。"""
+    try:
+        from . import page_registry
+        rows = page_registry.alive_rows(paths)
+    except Exception:
+        return ""
+    for row in rows:
+        if str(row.get("scene") or "") == str(scene_name):
+            continue
+        probe = str(row.get("url") or "").rstrip("/")
+        if not probe:
+            continue
+        try:
+            with urllib.request.urlopen(probe + "/ping", timeout=0.3) as resp:
+                if resp.status != 200:
+                    continue
+        except Exception:
+            continue
+        return {"url": probe, "scene": str(row.get("scene") or ""), "pid": row.get("pid")}
+    return ""
 
 
 def find_existing(scene_name, skip_url=""):
