@@ -44,16 +44,35 @@ window.__ModuleLoader__.load({
         + 'background:#1c2433;color:#dfe7f5;font:14px system-ui;cursor:pointer}'
         + 'p.reason{max-width:560px;margin:6px auto 0;color:#f3a6a6;word-break:break-all}'
         + '</style>';
+      const BTN_CSS = 'button{margin:16px 6px 0;padding:8px 18px;border-radius:8px;'
+        + 'border:1px solid #5b8cff;background:#1c2433;color:#dfe7f5;font:14px system-ui;'
+        + 'cursor:pointer}button:active{background:#2a3a55}'
+        + 'button[disabled]{opacity:.6;cursor:default}';
       const PLACEHOLDER_HTML = '<!doctype html><html><head><meta charset="utf-8">'
-        + '<title>鲸歌</title>' + PAGE_CSS + '</head><body><div>'
+        + '<title>鲸歌</title>' + PAGE_CSS + BTN_CSS + '</head><body><div>'
         + '<div class="d"><i></i><i></i><i></i></div>'
         + '<div>正在启动鲸歌…</div></div></body></html>';
-      const errorHtml = (reason) => '<!doctype html><html><head><meta charset="utf-8">'
-        + '<title>鲸歌 · 打开失败</title>' + PAGE_CSS + '</head><body><div>'
+      const esc = (text) => String(text == null ? '' : text)
+        .replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c] || c));
+      const errorHtml = (reason, retryLabel) => '<!doctype html><html><head><meta charset="utf-8">'
+        + '<title>鲸歌 · 打开失败</title>' + PAGE_CSS + BTN_CSS + '</head><body><div>'
         + '<div style="font-size:16px;font-weight:600">打开失败</div>'
-        + '<p class="reason">' + String(reason || '未知错误').replace(/[<>&]/g, (c) => (
-          { '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c] || c)) + '</p>'
-        + '<button onclick="window.__wsRetry&&window.__wsRetry()">重试</button>'
+        + '<p class="reason">' + esc(reason || '未知错误') + '</p>'
+        + '<button onclick="this.disabled=1;this.textContent=\'正在重试…\';'
+        + 'window.__wsRetry&&window.__wsRetry()">' + esc(retryLabel || '重试') + '</button>'
+        + '</div></body></html>';
+      // 别的场景页面在跑：给两条明确的出路，而不是只让人反复点“重试”
+      const otherSceneHtml = (running, wanted) => '<!doctype html><html><head>'
+        + '<meta charset="utf-8"><title>鲸歌 · 已有页面在跑</title>'
+        + PAGE_CSS + BTN_CSS + '</head><body><div>'
+        + '<div style="font-size:16px;font-weight:600">已有「' + esc(running.scene) + '」页面在跑</div>'
+        + '<p class="reason">同一时间只能开一个页面。可以直接打开它，'
+        + '或者停掉它再启动「' + esc(wanted) + '」。</p>'
+        + '<button onclick="this.disabled=1;this.textContent=\'正在打开…\';'
+        + 'window.__wsOpenRunning&&window.__wsOpenRunning()">打开「'
+        + esc(running.scene) + '」页面</button>'
+        + '<button onclick="this.disabled=1;this.textContent=\'正在切换…\';'
+        + 'window.__wsSwitch&&window.__wsSwitch()">停掉它，启动「' + esc(wanted) + '」</button>'
         + '</div></body></html>';
 
       // 挂载 key = 包名（DSH 按包名把这一格派发到插件详情页）
@@ -213,11 +232,33 @@ window.__ModuleLoader__.load({
           setBusy('open');
           setError('');
           try {
-            const json = await jpost('/open', { scene });
+            const resp = await fetch(API + '/open', {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ scene }),
+              credentials: 'same-origin',
+            });
+            const json = await resp.json().catch(() => null);
             const info = (json && json.data) || {};
+            if (resp.status === 409 && json && json.error === 'other_scene_running') {
+              const running = json.running || {};
+              setError(String(json.message || '已有别的场景页面在跑'));
+              if (win) {
+                paint(win, otherSceneHtml(running, scene));
+                try {
+                  win.__wsOpenRunning = () => { try { win.location.replace(String(running.url || '')); } catch { /* 关了 */ } };
+                  win.__wsSwitch = async () => {
+                    try { await jpost('/stop', { scene: running.scene }); } catch { /* 停失败也再试开 */ }
+                    await runOpen(win);
+                  };
+                } catch { /* 跨源被拒 */ }
+              }
+              return;
+            }
             if (!json || !json.ok || !info.url) {
               const err = json && json.error;
-              const reason = typeof err === 'string' ? err : ((err && err.message) || '起页面失败');
+              let reason = typeof err === 'string' ? err : ((err && err.message) || '起页面失败');
+              if (json && json.message) reason = json.message + (json.hint ? '\n' + json.hint : '');
               setError(reason);
               if (win) paint(win, errorHtml(reason));
               return;

@@ -277,6 +277,19 @@ export function registerPrefsApi(ctx, { runCli, runtimeRoot = '' }) {
           }
           const argv = ['webctl', '--action', action, '--scene', scene];
           if (action === 'open') {
+            // 别的场景已经在跑：不要丢给 CLI 报"device not found"那种含糊错误，
+            // 直接把现场交给客户端（它可以「打开那个页面」或「停掉再启动」）。
+            const alivePages = await listAlivePages(runtimeRoot);
+            const other = alivePages.find((row) => row.scene && row.scene !== scene);
+            if (other) {
+              return send(res, 409, {
+                ok: false,
+                error: 'other_scene_running',
+                message: '已有「' + other.scene + '」页面在跑（pid ' + (other.pid ?? '?') + '）',
+                running: other,
+                requested: scene,
+              });
+            }
             // 只负责起服务；浏览器标签由客户端 window.open 打开（否则会开两个）
             argv.push('--by', 'human');
           }
