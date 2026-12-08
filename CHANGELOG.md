@@ -2,6 +2,12 @@
 
 ## 2.8（未发布）
 
+### 新增
+- **工具使用观测（H29-a）**：记录改成按月文件 `tool-usage-YYYYMM.jsonl`（保留 6 个月，
+  自动清理），字段补 `session_id / call_seq / args_bytes / result_bytes / fail_kind / source`；
+  新增 `python bridge.py usage`（人读报告：top 7/30 天、从未使用、只在一个场景用过、
+  失败率最高、平均最慢、建议默认 12 个）与 `usage --json`（机器读），它不是工具、不占上下文
+
 ### 修复
 - **零场景也能开网页**（H28）：`protocols/` 被清空（场景数 0）时，`webctl open` 以前直接
   `scene_missing`，页面完全起不来。现在用临时「直连」场景启动（只活在内存，不写

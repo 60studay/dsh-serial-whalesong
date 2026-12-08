@@ -20,6 +20,7 @@ import { promisify } from 'node:util';
 import { makeEnv, readJson, readJsonSync } from './helpers/env.js';
 import { renderError } from './helpers/errors.js';
 import { maybeAutoOpen } from './helpers/autoopen.js';
+import { createUsageLog } from './helpers/usage_log.js';
 import { promptSession } from './helpers/dshwake.js';
 import { registerPrefsApi } from './helpers/prefs_api.js';
 import { register as registerSerialTools } from './tools/serial.js';
@@ -608,24 +609,13 @@ export function apply(ctx, config = {}) {
     if (toolProfile === 'custom') return checkedTools ? checkedTools.has(String(name || '')) : true;
     return CORE_TOOLS ? CORE_TOOLS.has(name) : true;
   };
-  // H11：工具使用埋点（先量后改）。写盘失败绝不影响工具返回。
-  const usageFile = path.join(runtimeRoot, 'state', 'tool-usage.jsonl');
-  const MAX_USAGE_LINES = 5000;
-  const appendUsage = (tool, scene, ok, ms) => {
-    try {
-      fsModule.mkdirSync(path.dirname(usageFile), { recursive: true });
-      fsModule.appendFileSync(usageFile,
-        JSON.stringify({ ts: Date.now(), tool, scene: String(scene || ''), ok: !!ok,
-                         ms: Math.round(Number(ms) || 0) }) + '\n', 'utf8');
-      const stat = fsModule.statSync(usageFile);
-      if (stat.size > 1024 * 1024) {
-        const rows = readFileSync(usageFile, 'utf8').trim().split('\n');
-        if (rows.length > MAX_USAGE_LINES) {
-          fsModule.writeFileSync(usageFile, rows.slice(-2000).join('\n') + '\n', 'utf8');
-        }
-      }
-    } catch (_) { /* 打点不能影响工具 */ }
-  };
+  // H11：工具使用埋点（H29-a：月度文件 + 明细字段，实现在 helpers/usage_log.js）
+  const usageLog = createUsageLog({
+    stateDir: path.join(runtimeRoot, 'state'),
+    sessionId: () => {
+      try { return String(activeSessionId || readLastSession() || ''); } catch (_) { return ''; }
+    },
+  });
   const withUsage = (def) => {
     const original = def?.execute;
     if (typeof original !== 'function') return def;
@@ -633,15 +623,23 @@ export function apply(ctx, config = {}) {
       ...def,
       async execute(...callArgs) {
         const started = Date.now();
+        let argsBytes = 0;
+        try { argsBytes = String(JSON.stringify(callArgs[0] || {})).length; } catch (_) { argsBytes = 0; }
         let ok = true;
+        let failKind = '';
+        let resultBytes = 0;
         try {
-          return await original.apply(this, callArgs);
+          const result = await original.apply(this, callArgs);
+          try { resultBytes = String(JSON.stringify(result ?? '')).length; } catch (_) { resultBytes = 0; }
+          return result;
         } catch (error) {
           ok = false;
+          failKind = usageLog.failKind(error);
           throw error;
         } finally {
           const scene = callArgs[0] && callArgs[0].scene;
-          appendUsage(def.name, scene, ok, Date.now() - started);
+          usageLog.append(def.name, scene, ok, Date.now() - started,
+            { argsBytes, resultBytes, failKind });
         }
       },
     };

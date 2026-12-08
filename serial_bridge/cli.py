@@ -42,6 +42,7 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 from . import cli_forward
 from . import diag
 from . import cli_clock, cli_kb, cli_prune, cli_listen, cli_silence
+from . import cli_usage
 from . import (cli_directory, cli_segments, cli_events, cli_tap, cli_raw, cli_poll, cli_ladder, cli_index, cli_stream, cli_help, cli_calc, cli_scenecheck)
 from . import cli_misc
 from .cli_base import (BASE, Logger, _coerce, _emit, _fail, _guard_refuse, _guard_stop, _ok, _paths,
@@ -240,6 +241,9 @@ def build_parser():
     daemon.add_argument("--port", type=int, default=0)
     daemon.add_argument("--idle", type=int, default=0, help="空闲多少秒自动退出")
     cli_web.add_parsers(sub)
+    usage_cmd = sub.add_parser("usage", help="工具使用报告（人读；--json 机器读）")
+    usage_cmd.add_argument("--json", action="store_true")
+    usage_cmd.set_defaults(func=cli_usage.cmd_usage)
     return parser
 def main(argv=None):
     parser = build_parser()
@@ -279,7 +283,8 @@ def main(argv=None):
         "scene-delete": cli_misc.cmd_scene_delete,
         "probe-novel": cli_misc.cmd_probe_novel,
         "notes": cli_notes.cmd_notes, "clock": cli_clock.cmd_clock, "kb": cli_kb.cmd_kb,
-        "prune": cli_prune.cmd_prune, "listen": cli_listen.cmd_listen, "silence": cli_silence.cmd_silence, "directory": cli_directory.cmd_directory, "segments": cli_segments.cmd_segments, "events": cli_events.cmd_events, "tap": cli_tap.cmd_tap, "poll": cli_poll.cmd_poll, "ladder": cli_ladder.cmd_ladder, "index": cli_index.cmd_index, "live": cli_stream._cmd_live, "seq": cli_stream._cmd_seq, "window": cli_stream._cmd_window, "help": cli_help.cmd_help, "calc": cli_calc.cmd_calc, "scene-check": cli_scenecheck.cmd_scenecheck, "diff": cli_stream._cmd_diff, "tap": cli_tap.cmd_tap,
+        "prune": cli_prune.cmd_prune, "listen": cli_listen.cmd_listen, "silence": cli_silence.cmd_silence,
+        "usage": cli_usage.cmd_usage, "directory": cli_directory.cmd_directory, "segments": cli_segments.cmd_segments, "events": cli_events.cmd_events, "tap": cli_tap.cmd_tap, "poll": cli_poll.cmd_poll, "ladder": cli_ladder.cmd_ladder, "index": cli_index.cmd_index, "live": cli_stream._cmd_live, "seq": cli_stream._cmd_seq, "window": cli_stream._cmd_window, "help": cli_help.cmd_help, "calc": cli_calc.cmd_calc, "scene-check": cli_scenecheck.cmd_scenecheck, "diff": cli_stream._cmd_diff, "tap": cli_tap.cmd_tap,
     }[args.action_name]
     try:
         return handler(paths, args)
