@@ -57,20 +57,17 @@ window.__ModuleLoader__.load({
         + '<title>鲸歌 · 打开失败</title>' + PAGE_CSS + BTN_CSS + '</head><body><div>'
         + '<div style="font-size:16px;font-weight:600">打开失败</div>'
         + '<p class="reason">' + esc(reason || '未知错误') + '</p>'
-        + '<button onclick="this.disabled=1;this.textContent=\'正在重试…\';'
-        + 'window.__wsRetry&&window.__wsRetry()">' + esc(retryLabel || '重试') + '</button>'
-        + '</div></body></html>';
+        + '<button onclick="this.disabled=1;this.textContent=\'正在重试…\';window.__wsRetry'
+        + '&&window.__wsRetry()">' + esc(retryLabel || '重试') + '</button></div></body></html>';
       // 别的场景页面在跑：给两条明确的出路，而不是只让人反复点“重试”
       const otherSceneHtml = (running, wanted) => '<!doctype html><html><head>'
-        + '<meta charset="utf-8"><title>鲸歌 · 已有页面在跑</title>'
-        + PAGE_CSS + BTN_CSS + '</head><body><div>'
-        + '<div style="font-size:16px;font-weight:600">已有「' + esc(running.scene) + '」页面在跑</div>'
-        + '<p class="reason">同一时间只能开一个页面。可以直接打开它，'
-        + '或者停掉它再启动「' + esc(wanted) + '」。</p>'
+        + '<meta charset="utf-8"><title>鲸歌 · 已有页面在跑</title>' + PAGE_CSS + BTN_CSS
+        + '</head><body><div><div style="font-size:16px;font-weight:600">已有「'
+        + esc(running.scene) + '」页面在跑</div><p class="reason">同一时间只能开一个页面。'
+        + '可以直接打开它，或者停掉它再启动「' + esc(wanted) + '」。</p>'
         + '<button onclick="this.disabled=1;this.textContent=\'正在打开…\';'
-        + 'window.__wsOpenRunning&&window.__wsOpenRunning()">打开「'
-        + esc(running.scene) + '」页面</button>'
-        + '<button onclick="this.disabled=1;this.textContent=\'正在切换…\';'
+        + 'window.__wsOpenRunning&&window.__wsOpenRunning()">打开「' + esc(running.scene)
+        + '」页面</button><button onclick="this.disabled=1;this.textContent=\'正在切换…\';'
         + 'window.__wsSwitch&&window.__wsSwitch()">停掉它，启动「' + esc(wanted) + '」</button>'
         + '</div></body></html>';
       // 挂载 key = 包名（DSH 按包名把这一格派发到插件详情页）
@@ -221,13 +218,14 @@ window.__ModuleLoader__.load({
             win.document.close();
           } catch { /* 标签被关/被拦 */ }
         };
-        const runOpen = async (win, viaHostBrowser) => {
+        const runOpen = async (win, viaHostBrowser, appMode) => {
           if (!scene) { setError('先选一个场景'); return; }
           setBusy('open');
           setError('');
           try {
             const body = { scene };
             if (viaHostBrowser) body.open_browser = true;
+            if (appMode) { body.open_browser = true; body.app_mode = true; }
             const resp = await fetch(API + '/open', {
               method: 'POST',
               headers: { 'content-type': 'application/json' },
@@ -272,7 +270,8 @@ window.__ModuleLoader__.load({
               if (win) paint(win, errorHtml(reason));
               return;
             }
-            setLastMsg(String(info.note || (win ? info.url : '已用系统浏览器打开') || '已打开'));
+            setLastMsg(String(info.note || (win ? info.url
+              : (appMode ? '已在浮窗打开' : '已用系统浏览器打开')) || '已打开'));
             if (win) {
               try { win.location.replace(info.url); } catch { /* 标签被关 */ }
             }
@@ -286,17 +285,23 @@ window.__ModuleLoader__.load({
           }
         };
         const act = async (what) => {
-          if (what === 'open') {
-            // 同步打开（await 之后 window.open 会被拦），随后立刻写占位页
-            try { openWin = window.open('', '_blank'); } catch { openWin = null; }
-            if (openWin) {
-              paint(openWin, PLACEHOLDER_HTML);
-              try { openWin.__wsRetry = () => { runOpen(openWin); }; } catch { /* 跨源被拒 */ }
-              await runOpen(openWin);
-              return;
+          if (what === 'open' || what === 'app') {
+            const wantApp = what === 'app';
+            // 桌面版（Electron）里 window.open 会弹出 DSH 自己的浮窗，不该混在“打开网页”里；
+            // 统一改由宿主开系统浏览器 / 由「打开浮窗」显式要 --app。
+            let isDesktop = false;
+            try { isDesktop = /electron/i.test(navigator.userAgent || ''); } catch { /* 取不到当网页 */ }
+            if (!isDesktop && !wantApp) {
+              // 同步打开（await 之后 window.open 会被拦），随后立刻写占位页
+              try { openWin = window.open('', '_blank'); } catch { openWin = null; }
+              if (openWin) {
+                paint(openWin, PLACEHOLDER_HTML);
+                try { openWin.__wsRetry = () => { runOpen(openWin); }; } catch { /* 跨源被拒 */ }
+                await runOpen(openWin);
+                return;
+              }
             }
-            // 桌面版（Electron）window.open 返回 null：让宿主开系统浏览器
-            await runOpen(null, true);
+            await runOpen(null, true, wantApp);
             return;
           }
           if (!scene) { setError('先选一个场景'); return; }
@@ -415,6 +420,11 @@ window.__ModuleLoader__.load({
             h('button', {
               'data-ws-btn': '', type: 'button',
               disabled: busy !== '' || !scene,
+              onClick: () => act('app'),
+            }, '打开浮窗'),
+            h('button', {
+              'data-ws-btn': '', type: 'button',
+              disabled: busy !== '' || !scene,
               onClick: () => act('stop'),
             }, busy === 'stop' ? '正在停止…' : '停止页面'),
             h('button', {
@@ -451,12 +461,10 @@ window.__ModuleLoader__.load({
           error ? h('div', { 'data-ws-error': '' }, error) : null,
         );
       }
-
       // ── 右侧边栏原型（sidebar.right.pane.tab）──────────────────────
       // 只做原型：iframe 嵌入鲸歌页面，复用现成界面，不重写。
       const RIGHT_KIND = 'whalesong-page';
       const RIGHT_ID = 'dsh-whalesong/whale-panel';
-
       function WhalePanel() {
         const [url, setUrl] = React.useState('');
         const [msg, setMsg] = React.useState('检查页面状态…');
@@ -556,11 +564,9 @@ window.__ModuleLoader__.load({
           loading ? h('div', { 'data-ws-embed-load': '' }, '正在加载鲸歌页面…') : null,
         );
       }
-
       function WhaleTabTitle() {
         return h('span', { 'data-ws-tab-title': '' }, '鲸歌');
       }
-
       return {
         inject: ['slots'],
         apply(ctx) {
@@ -579,7 +585,6 @@ window.__ModuleLoader__.load({
                 + '去掉 ?ws-safe=1 或 localStorage.removeItem("dsh-whalesong.safe") 可恢复。');
               return;
             }
-
             const style = document.createElement('style');
             style.setAttribute('data-plugin-css', 'dsh-whalesong');
             style.textContent = CSS;
@@ -587,7 +592,6 @@ window.__ModuleLoader__.load({
             if (typeof ctx.effect === 'function') {
               ctx.effect(() => () => { try { style.remove(); } catch { /* 已移除 */ } }, 'dsh-whalesong: 设置页样式');
             }
-
             const slots = (typeof ctx.get === 'function' ? ctx.get('slots') : undefined) || ctx.slots;
             if (!slots) return;
             slots.inject('plugins.bundle.config', () => slots.register(
@@ -678,7 +682,6 @@ window.__ModuleLoader__.load({
             } catch (err) {
               console.info('[dsh-whalesong] 右侧栏入口跳过（只影响这个入口）', err);
             }
-
           } catch (err) {
             console.warn('[dsh-whalesong] 设置页注册失败（串口功能不受影响）：', err);
           }
