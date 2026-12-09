@@ -3,6 +3,13 @@
 ## 2.8（未发布）
 
 ### 新增
+- **多智能体协作 v0（E3，实验，默认关）**：`multiAgent.enabled` 打开后才注册
+  `serial_peer_list / serial_peer_whoami / serial_peer_send / serial_peer_inbox`；
+  名册 `<runtime>/state/agents.json`（首次自动生成模板），消息写
+  `state/peer-messages.jsonl`（幂等 id、status、reply_to），投递走
+  `sessionController.prompt`（空闲会话会自动 resume）；`allow/control_owner/lease`
+  只解析并记“未启用”；宿主同时提供 `GET peer/roster`、`GET peer/messages`、
+  `POST peer/send` 三组接口给侧边栏面板；设置页开启时显示一行实验说明
 - **页面脱离 DSH 进程树（B62）**：Windows 上页面子进程带 `CREATE_BREAKAWAY_FROM_JOB`
   启动（Job 不允许时自动退回原 flags，保证起得来）；脱离后补了空闲退出兜底
   （`WHALESONG_WEB_IDLE_SECONDS` 或场景配置 `web_idle_hours`，默认 6 小时，`<=0` 不退出），

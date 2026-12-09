@@ -70,6 +70,9 @@ for name, text in tool_sources.items():
     for match in re.finditer(r"name:\s*'(serial_[a-z_]+)'", text):
         tool_names.append(match.group(1))
 unique_names = sorted(set(tool_names))
+# E3 v0：peer_* 是多智能体开关控制的可选工具（默认关），默认/全量注册都不包含它们。
+GATED_NAMES = {name for name in unique_names if name.startswith('serial_peer_')}
+always_names = [name for name in unique_names if name not in GATED_NAMES]
 dup = sorted(n for n in unique_names if tool_names.count(n) > 1)
 check("工具名不重复", not dup, "重复：%s" % dup)
 # 数量断言不再写死区间：读 tool-profile.json + 真跑一次 index.js 的 apply 核对
@@ -144,16 +147,17 @@ if _default_run is None or _core_run is None or _full_run is None:
 else:
     # H10：默认（无配置）= 全部工具；显式 toolProfile=core 才是 10 个
     check("② 默认（无配置）注册数 == 全部工具数",
-          _default_run["count"] == len(unique_names),
-          "%s vs %s" % (_default_run["count"], len(unique_names)))
+          _default_run["count"] == len(always_names)
+          and not (GATED_NAMES & set(_default_run["names"])),
+          "%s vs %s" % (_default_run["count"], len(always_names)))
     check("② 显式 core 注册数 == core 名单长度",
           _core_run["count"] == len(_core),
           "%s vs %s" % (_core_run["count"], len(_core)))
     check("② 显式 core 注册的就是 core 名单",
           sorted(_core_run["names"]) == sorted(_core), _core_run["names"])
     check("③ full 模式注册数 == 全部工具数",
-          _full_run["count"] == len(unique_names),
-          "%s vs %s" % (_full_run["count"], len(unique_names)))
+          _full_run["count"] == len(always_names),
+          "%s vs %s" % (_full_run["count"], len(always_names)))
 
 # ── ③ output 字段是否出现在 render（WARN）─────────────────────────
 for name, text in tool_sources.items():

@@ -46,6 +46,7 @@ async function overviewScan(runCli) {
 }
 
 const REGISTRY_KEY = Symbol.for('dsh-whalesong.prefs-api');
+import { loadRoster, readMessages, sendMessage, extensionNotes, boardPathFor, multiAgentEnabled } from './peer_channel.js';
 
 function registry() {
   if (!globalThis[REGISTRY_KEY]) globalThis[REGISTRY_KEY] = { live: null };
@@ -171,7 +172,7 @@ async function findInstance(runtimeRoot, scene) {
   return findPage(runtimeRoot, scene);
 }
 
-export function registerPrefsApi(ctx, { runCli, runtimeRoot = '' }) {
+export function registerPrefsApi(ctx, { runCli, runtimeRoot = '', config = {} }) {
   if (typeof ctx.inject !== 'function') return;
 
   ctx.inject(['webServer'], (scoped) => {
@@ -192,7 +193,11 @@ export function registerPrefsApi(ctx, { runCli, runtimeRoot = '' }) {
 
         if (url.pathname === `${ROUTE}/prefs`) {
           if (req.method === 'GET') {
-            return send(res, 200, { ok: true, data: await runCli(['prefs']) });
+            const data = await runCli(['prefs']);
+            if (data && typeof data === 'object') {
+              data.multi_agent_enabled = multiAgentEnabled(config, runtimeRoot);
+            }
+            return send(res, 200, { ok: true, data });
           }
           if (req.method !== 'POST') {
             return send(res, 405, { ok: false, error: '只支持 GET / POST' });
@@ -279,45 +284,48 @@ export function registerPrefsApi(ctx, { runCli, runtimeRoot = '' }) {
           });
         }
 
-        // E3 第 0 步探针：只读列会话；带 target 时用 sessionController.prompt
-        // 往那个会话投一句话（跨会话投递的最小验证）。不进正式工具面。
-        if (url.pathname === `${ROUTE}/peer-probe`) {
-          const targetId = String(url.searchParams.get('target') || '');
-          const text = String(url.searchParams.get('text') || 'E3 探针：如果你收到这条，回复 dsh-peer-ok');
-          const mode = String(url.searchParams.get('mode') || 'queue');
-          let sessionSvc;
-          try { sessionSvc = ctx.get('sessionController'); } catch (error) { sessionSvc = undefined; }
-          if (!sessionSvc) return send(res, 500, { ok: false, error: 'no sessionController service' });
-          let summaries = [];
+        // E3 v0 正式三组接口（协作面板与工具共用同一份事实）。
+        if (url.pathname === `${ROUTE}/peer/roster`) {
+          const roster = loadRoster(runtimeRoot);
+          let sessions = new Map();
           try {
-            const listed = await sessionSvc.list({}, AbortSignal.timeout(8000));
-            summaries = (listed.items || []).map((row) => ({
-              id: String(row.sessionId),
-              running: Boolean(row.running),
-              agentAvailable: Boolean(row.agentAvailable),
-              blank: Boolean(row.blank),
-              cwd: row.cwd || '',
-              updatedAt: row.updatedAt || 0,
-            }));
-          } catch (error) {
-            return send(res, 500, { ok: false, error: 'list failed: ' + String(error?.message ?? error) });
-          }
-          if (!targetId) return send(res, 200, { ok: true, sessions: summaries.slice(0, 30) });
-          let accepted = null;
-          let errorText = '';
-          try {
-            accepted = await sessionSvc.prompt({
-              requestId: randomUUID(),
-              sessionId: targetId,
-              mode: mode === 'steer' ? 'steer' : 'queue',
-              content: [{ type: 'text', text }],
-            }, AbortSignal.timeout(15000));
-          } catch (error) {
-            errorText = String(error?.message ?? error);
-          }
-          return send(res, errorText ? 500 : 200, {
-            ok: !errorText, target: targetId, mode, accepted,
-            error: errorText, sessions: summaries.slice(0, 30),
+            const svc = ctx.get('sessionController');
+            const listed = await svc.list({}, AbortSignal.timeout(8000));
+            sessions = new Map((listed.items || []).map((row) => [String(row.sessionId), row]));
+          } catch (error) { sessions = new Map(); }
+          const rows = roster.rows.map((row) => {
+            const live = row.session ? sessions.get(row.session) : null;
+            return { ...row, bound: Boolean(row.session),
+              running: Boolean(live && live.running),
+              agentAvailable: Boolean(live && live.agentAvailable) };
+          });
+          return send(res, 200, { ok: true, file: roster.file, created: roster.created,
+            enabled: multiAgentEnabled(config, runtimeRoot),
+            notes: extensionNotes(roster.rows), rows });
+        }
+
+        if (url.pathname === `${ROUTE}/peer/messages`) {
+          const since = Math.max(0, Math.trunc(Number(url.searchParams.get('since')) || 0));
+          const limit = Math.min(200, Math.max(1, Math.trunc(Number(url.searchParams.get('limit')) || 50)));
+          return send(res, 200, { ok: true, ...readMessages(runtimeRoot, since, limit) });
+        }
+
+        if (url.pathname === `${ROUTE}/peer/send`) {
+          if (req.method !== 'POST') return send(res, 405, { ok: false, error: '只支持 POST' });
+          const body = await readJsonBody(req);
+          if (body === undefined) return send(res, 400, { ok: false, error: '请求体必须是 JSON 对象' });
+          const roster = loadRoster(runtimeRoot);
+          const result = await sendMessage({
+            hostCtx: ctx, runtimeRoot, rows: roster.rows,
+            from: String(body.from || 'human-panel'), to: body.to,
+            kind: body.kind, text: body.text, reply_to: body.reply_to, id: body.id,
+            logBoard: Boolean(body.log_board),
+            boardPath: boardPathFor(String(body.cwd || '')) || boardPathFor(process.cwd()),
+          });
+          return send(res, result.ok ? 200 : 400, {
+            ok: Boolean(result.ok), duplicate: Boolean(result.duplicate),
+            code: result.code || '', error: result.error || '',
+            message: result.message || null, delivered: result.delivered || null,
           });
         }
 

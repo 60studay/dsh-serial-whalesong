@@ -12,3 +12,8 @@
         pythonPath: ''
         # 留空则默认写到 <插件目录>/logs（跟着插件走，不碰用户家目录）
         logRoot: ''
+        # E3 v0：多智能体协作（实验，默认关）。关着时 peer_* 工具根本不注册。
+        # 打开方式：multiAgent.enabled: true（或运行时 state/multi-agent.json {"enabled":true}，
+        # 或环境变量 WHALESONG_MULTI_AGENT=1）
+        multiAgent:
+          enabled: false

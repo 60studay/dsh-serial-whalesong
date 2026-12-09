@@ -453,11 +453,9 @@ window.__ModuleLoader__.load({
               h('option', { value: 'core' }, '精简（10 个）'),
               h('option', { value: 'full' }, '全部（' + ((tools && tools.all && tools.all.length) || 30) + ' 个）'),
               h('option', { value: 'custom' }, '自定义')),
-            h('span', { 'data-ws-value': '' },
-              '当前：' + ((tools && tools.profile) === 'full' ? '全部'
-                : ((tools && tools.profile) === 'custom' ? '自定义' : '精简'))
-              + ' · 改完要重启 DSH 会话'),
+            h('span', { 'data-ws-value': '' }, '当前：' + ((tools && tools.profile) === 'full' ? '全部' : ((tools && tools.profile) === 'custom' ? '自定义' : '精简')) + ' · 改完要重启 DSH 会话'),
           ),
+          prefs && prefs.multi_agent_enabled ? h('div', { 'data-ws-note': '' }, '多智能体协作（实验）：已开启（peer_* 工具；名册见 state/agents.json）') : null,
           error ? h('div', { 'data-ws-error': '' }, error) : null,
         );
       }

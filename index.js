@@ -21,28 +21,10 @@ import { makeEnv, readJson, readJsonSync } from './helpers/env.js';
 import { renderError } from './helpers/errors.js';
 import { maybeAutoOpen } from './helpers/autoopen.js';
 import { createUsageLog } from './helpers/usage_log.js';
+import { multiAgentEnabled, boardPathFor } from './helpers/peer_channel.js';
 import { promptSession } from './helpers/dshwake.js';
 import { registerPrefsApi } from './helpers/prefs_api.js';
-import { register as registerSerialTools } from './tools/serial.js';
-import { register as registerLoopbackTools } from './tools/loopback.js';
-import { register as registerNoteTools } from './tools/notes.js';
-import { register as registerProbeTools } from './tools/probe.js';
-import { register as registerControlTools } from './tools/control.js';
-import { register as registerDaemonTools } from './tools/daemon.js';
-import { register as registerGuardTools } from './tools/guard.js';
-import { register as registerWaitTools } from './tools/wait.js';
-import { register as registerRawTools } from './tools/raw.js';
-import { register as registerWebTools } from './tools/web.js';
-import { register as registerSceneTools } from './tools/scene.js';
-import { register as registerClockTools } from './tools/clock.js';
-import { register as registerKbTools } from './tools/kb.js';
-import { register as registerTapTools } from './tools/tap.js';
-import { register as registerLadderTools } from './tools/ladder.js';
-import { register as registerLiveTools } from './tools/live.js';
-import { register as registerSeqTools } from './tools/seq.js';
-import { register as registerDiffTools } from './tools/diff.js';
-import { register as registerHelpTools } from './tools/help.js';
-import { register as registerSceneCheckTools } from './tools/scenecheck.js';
+import { registerAll } from './tools/all.js';
 
 const execFileAsync = promisify(execFile);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -671,29 +653,30 @@ export function apply(ctx, config = {}) {
     return register(withUsage(def));
   };
 
+  // E3 v0：多智能体开关（默认关）。关着时 peer 为 null，peer_* 工具根本不注册。
+  const peerEnabled = multiAgentEnabled(config, runtimeRoot);
+  const peer = peerEnabled ? {
+    enabled: true,
+    runtimeRoot,
+    hostCtx: ctx,
+    selfSession: () => {
+      try {
+        const agents = ctx.get('agents');
+        return String(agents?.currentInitiator()?.id || '');
+      } catch (_) { return ''; }
+    },
+    boardPath: () => {
+      try {
+        const agents = ctx.get('agents');
+        const cwd = agents?.currentInitiator()?.session?.header?.cwd;
+        return boardPathFor(cwd || process.cwd());
+      } catch (_) { return boardPathFor(process.cwd()); }
+    },
+  } : null;
   const toolCtx = { register: registerTool, runCli, sceneParam, logRoot, autoOpen,
-    catalog: toolCatalog };
-  registerGuardTools(toolCtx);
-  registerWaitTools(toolCtx);
-  registerRawTools(toolCtx);
-  registerSerialTools(toolCtx);
-  registerLoopbackTools(toolCtx);
-  registerNoteTools(toolCtx);
-  registerProbeTools(toolCtx);
-  registerControlTools(toolCtx);
-  registerDaemonTools(toolCtx);
-  registerWebTools(toolCtx);
-registerSceneTools(toolCtx);
-  registerClockTools(toolCtx);
-  registerKbTools(toolCtx);
-  registerTapTools(toolCtx);
-  registerLadderTools(toolCtx);
-  registerLiveTools(toolCtx);
-  registerSeqTools(toolCtx);
-  registerDiffTools(toolCtx);
-  registerHelpTools(toolCtx);
-  registerSceneCheckTools(toolCtx);
+    catalog: toolCatalog, peer };
+  registerAll(toolCtx);
 
   // 设置页那一个开关的后端入口（没有 webServer 的宿主里自动跳过）。
-  registerPrefsApi(ctx, { runCli, runtimeRoot });
+  registerPrefsApi(ctx, { runCli, runtimeRoot, config });
 }
