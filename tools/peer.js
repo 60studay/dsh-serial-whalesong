@@ -5,7 +5,7 @@
  */
 import {
   KINDS, buildMessageBody, findSelf, loadRoster, extensionNotes,
-  readMessages, sendMessage, messagesPath, rosterPath,
+  readMessages, sendMessage, messagesPath, rosterPath, bindAgent,
 } from '../helpers/peer_channel.js';
 
 function jsonOutput() {
@@ -96,6 +96,7 @@ export function register({ register, peer }) {
       to: { type: 'string', description: '名册里的 id 或名字（如 dev / lead）' },
       text: { type: 'string', description: '消息正文' },
       kind: { type: 'string', enum: KINDS, description: '默认 info' },
+      mode: { type: 'string', enum: ['queue', 'steer'], description: 'queue=下一轮（默认），steer=当前轮插话' },
       reply_to: { type: 'string', description: '回复哪条消息 id（可选）' },
       id: { type: 'string', description: '幂等 id（可选；重复 id 不重复投递）' },
       log_board: { type: 'boolean', description: '同时往通讯板镜像一行（可选，默认关）' },
@@ -108,13 +109,13 @@ export function register({ register, peer }) {
       const result = await sendMessage({
         hostCtx: peer.hostCtx, runtimeRoot: peer.runtimeRoot, rows: roster.rows,
         from: me ? me.id : 'unknown', to: args && args.to,
-        kind: args && args.kind, text: args && args.text,
+        kind: args && args.kind, mode: args && args.mode, text: args && args.text,
         reply_to: args && args.reply_to, id: args && args.id,
         logBoard: Boolean(args && args.log_board), boardPath: peer.boardPath(),
       });
       return {
         ok: Boolean(result.ok), duplicate: Boolean(result.duplicate),
-        code: result.code || '', error: result.error || '',
+        code: result.code || '', error: result.error || '', mode: result.mode || '',
         message: result.message || null, delivered: result.delivered || null,
         file: messagesPath(peer.runtimeRoot),
       };
@@ -127,6 +128,7 @@ export function register({ register, peer }) {
     parameters: {
       since: { type: 'number', description: '从第几条开始（0 起；默认 0）' },
       limit: { type: 'number', description: '最多几条（默认 50，最大 200）' },
+      outbox: { type: 'boolean', description: 'true 时把“我发的”也一起返回（默认只看收件）' },
       text: { type: 'boolean', description: 'true 时直接给可读文本（默认 JSON）' },
     },
     output: jsonOutput(),
@@ -134,17 +136,48 @@ export function register({ register, peer }) {
     async execute(args) {
       const roster = loadRoster(peer.runtimeRoot);
       const me = findSelf(roster.rows, selfSession());
+      const myId = me ? me.id : '';
       const since = Math.max(0, Math.trunc(Number(args && args.since) || 0));
       const limit = Math.min(200, Math.max(1, Math.trunc(Number(args && args.limit) || 50)));
+      const outbox = Boolean(args && args.outbox);
       const all = readMessages(peer.runtimeRoot, 0, 100000);
-      const mine = all.rows.filter((row) => row.to === (me ? me.id : '') || row.from === (me ? me.id : ''));
-      const page = mine.slice(since, since + limit);
+      const mine = all.rows.filter((row) => row.to === myId || (outbox && row.from === myId));
+      const page = mine.slice(since, since + limit).map((row) => ({
+        ...row, direction: row.from === myId ? 'out' : 'in',
+      }));
+      if (args && args.text) {
+        const lines = page.map((row) => '[' + row.direction + '] ' + row.from + ' → ' + row.to
+          + ' · ' + row.kind + ' · ' + row.status + '\n' + row.text).join('\n\n');
+        return { text: lines || '（没有消息）', chars: (lines || '').length };
+      }
       return {
-        ok: true, self: me ? me.id : '', session: selfSession(),
+        ok: true, self: myId, session: selfSession(), outbox,
         total: mine.length, since, nextSince: since + page.length,
         file: messagesPath(peer.runtimeRoot), roster: rosterPath(peer.runtimeRoot),
         messages: page,
       };
+    },
+  });
+
+  register({
+    name: 'serial_peer_bind',
+    description: '把当前会话绑到名册里的某个 id（不存在就新建），解决“whoami 认错”。',
+    parameters: {
+      as: { type: 'string', description: '名册 id 或名字（如 dev / lead）' },
+      role: { type: 'string', enum: ['brain', 'spine', 'human-proxy'], description: '角色（可选）' },
+      hardware: { type: 'boolean', description: '是否直接管硬件（可选）' },
+      notes: { type: 'string', description: '备注（可选）' },
+    },
+    output: jsonOutput(),
+    isConcurrencySafe: () => false,
+    async execute(args) {
+      const session = selfSession();
+      if (!session) return { ok: false, error: '拿不到当前会话 id（ctx.agents 不可用）' };
+      const result = bindAgent(peer.runtimeRoot, session, {
+        as: args && args.as, role: args && args.role,
+        hardware: args && args.hardware, notes: args && args.notes,
+      });
+      return { ...result, session };
     },
   });
 }

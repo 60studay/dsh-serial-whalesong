@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""E3 v0 自检：名册/四个工具/投递/幂等/扩展位（node 直接加载 tools/peer.js）。"""
+"""E3 v0 自检：名册/工具/投递/幂等/收件箱只收件/blank 拒绝/mode/绑定/扩展位。"""
 
 import json
 import os
@@ -13,7 +13,6 @@ NODE = os.environ.get("DSH_NODE") or r"C:\Users\Lenovo\.dsh\dsh-runtimes\dsh-pri
 
 HARNESS = r"""
 import fs from 'node:fs';
-import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const ROOT = process.env.PEER_ROOT;
@@ -21,8 +20,9 @@ const mod = await import(pathToFileURL(ROOT + '/tools/peer.js').href);
 
 const prompts = [];
 const sessions = new Map([
-  ['session-lead', { sessionId: 'session-lead', running: true, agentAvailable: true }],
-  ['session-dev', { sessionId: 'session-dev', running: false, agentAvailable: false }],
+  ['session-lead', { sessionId: 'session-lead', running: true, agentAvailable: true, blank: false }],
+  ['session-dev', { sessionId: 'session-dev', running: false, agentAvailable: false, blank: false }],
+  ['session-blank', { sessionId: 'session-blank', running: false, agentAvailable: false, blank: true }],
 ]);
 const hostCtx = {
   get: (name) => (name === 'sessionController' ? {
@@ -40,22 +40,35 @@ const peer = {
 
 const defs = new Map();
 mod.register({ register: (def) => defs.set(def.name, def), peer });
-if (defs.size !== 4) { console.log(JSON.stringify({ fatal: 'expected 4 tools, got ' + defs.size })); process.exit(0); }
+if (defs.size !== 5) { console.log(JSON.stringify({ fatal: 'expected 5 tools, got ' + defs.size })); process.exit(0); }
 
 const list = await defs.get('serial_peer_list').execute({});
 const who = await defs.get('serial_peer_whoami').execute({});
-const sent = await defs.get('serial_peer_send').execute({ to: 'dev', kind: 'question', text: 'ping', id: 'm-1' });
+const sent = await defs.get('serial_peer_send').execute({ to: 'dev', kind: 'question', text: 'ping', id: 'm-1', mode: 'steer' });
 const dup = await defs.get('serial_peer_send').execute({ to: 'dev', kind: 'info', text: 'again', id: 'm-1' });
+const promptsAfterDup = prompts.length;
 const bad = await defs.get('serial_peer_send').execute({ to: 'nobody', kind: 'info', text: 'x' });
-const inbox = await defs.get('serial_peer_inbox').execute({});
-const ext = await defs.get('serial_peer_list').execute({});
+const blank = await defs.get('serial_peer_send').execute({ to: 'blanky', kind: 'info', text: 'x', id: 'm-blank' });
+const inboxPlain = await defs.get('serial_peer_inbox').execute({});
+const inboxOut = await defs.get('serial_peer_inbox').execute({ outbox: true });
+
+// dev 回一条给 lead，收件箱应能看到
+peer.selfSession = () => 'session-dev';
+const reply = await defs.get('serial_peer_send').execute({ to: 'lead', kind: 'info', text: 'pong', id: 'm-2' });
+peer.selfSession = () => 'session-lead';
+const inboxAfter = await defs.get('serial_peer_inbox').execute({});
+
+const bind = await defs.get('serial_peer_bind').execute({ as: 'qa', role: 'human-proxy', hardware: false });
+const whoAfterBind = await defs.get('serial_peer_whoami').execute({});
 
 let disabled = 0;
 mod.register({ register: () => { disabled += 1; }, peer: null });
 
 console.log(JSON.stringify({
-  count: defs.size, list, who, sent, dup, bad, inbox, ext,
-  prompts: prompts.length, disabled,
+  count: defs.size, list, who, sent, dup, bad, blank, inboxPlain, inboxOut, reply,
+  inboxAfter, bind, whoAfterBind, prompts: prompts.length,
+  promptModes: prompts.map((p) => p.mode), promptsAfterDup, disabled,
+  roster: JSON.parse(fs.readFileSync(process.env.PEER_RUNTIME + '/state/agents.json', 'utf8')),
 }));
 """
 
@@ -71,6 +84,8 @@ def main():
              "hardware": False, "can": [], "notes": "boss", "allow": ["dev"]},
             {"id": "dev", "name": "dev", "session": "session-dev", "role": "spine",
              "hardware": True, "can": ["serial_*"], "notes": "worker"},
+            {"id": "blanky", "name": "blanky", "session": "session-blank", "role": "spine",
+             "hardware": False, "can": []},
         ],
     }
     with open(os.path.join(runtime, "state", "agents.json"), "w", encoding="utf-8") as handle:
@@ -93,42 +108,53 @@ def main():
 
     try:
         if proc.returncode != 0:
-            print("node failed:", (proc.stdout or "")[-500:], (proc.stderr or "")[-500:])
+            print("node failed:", (proc.stdout or "")[-400:], (proc.stderr or "")[-400:])
             print("PASS 0 / FAIL 1")
             return 1
         data = json.loads(proc.stdout.strip().splitlines()[-1])
         if data.get("fatal"):
             print("fatal:", data["fatal"])
             return 1
-        check("注册了 4 个 peer 工具", data.get("count") == 4, data.get("count"))
-        listing = data["list"]
-        ids = [row["id"] for row in listing["rows"]]
-        check("名册列出 lead/dev", ids == ["lead", "dev"], ids)
-        selfs = [row["id"] for row in listing["rows"] if row["self"]]
-        check("self 标注正确", selfs == ["lead"], selfs)
-        dev = [row for row in listing["rows"] if row["id"] == "dev"][0]
-        check("dev 显示空闲/已绑定", dev["running"] is False and dev["bound"] is True, dev)
-        check("扩展位 allow 被记录为未启用",
-              any(note["field"] == "allow" for note in listing["notes"]), listing["notes"])
+        check("注册了 5 个 peer 工具", data["count"] == 5, data["count"])
+        rows = {row["id"]: row for row in data["list"]["rows"]}
+        check("名册 lead/dev/blanky", sorted(rows) == ["blanky", "dev", "lead"], sorted(rows))
+        check("self = lead", [row["id"] for row in data["list"]["rows"] if row["self"]] == ["lead"])
+        check("dev 空闲/已绑定", rows["dev"]["running"] is False and rows["dev"]["bound"] is True)
+        check("allow 扩展位记为未启用",
+              any(note["field"] == "allow" for note in data["list"]["notes"]))
         check("whoami = lead", data["who"]["id"] == "lead", data["who"])
-        check("投递成功", data["sent"]["ok"] is True and data["sent"]["message"]["status"] == "delivered", data["sent"])
-        check("投递只调一次 prompt", data["prompts"] == 1, data["prompts"])
-        check("幂等：重复 id 不再投", data["dup"].get("duplicate") is True and data["prompts"] == 1, data["dup"])
-        check("未知目标报错清晰", data["bad"]["ok"] is False and data["bad"]["code"] == "peer/unknown-target", data["bad"])
-        check("inbox 能读回消息", len(data["inbox"]["messages"]) == 1, data["inbox"])
+        check("投递成功", data["sent"]["ok"] is True and data["sent"]["message"]["status"] == "delivered")
+        check("mode=steer 透传到 prompt", "steer" in data["promptModes"], data["promptModes"])
+        check("返回里标明 mode", data["sent"].get("mode") == "steer", data["sent"].get("mode"))
+        check("幂等：重复 id 不再投", data["dup"].get("duplicate") is True
+              and data.get("promptsAfterDup") == 1, data.get("promptsAfterDup"))
+        check("未知目标报错清晰",
+              data["bad"]["ok"] is False and data["bad"]["code"] == "peer/unknown-target", data["bad"])
+        check("blank 目标被拒绝",
+              data["blank"]["ok"] is False and data["blank"]["code"] == "peer/blank-target", data["blank"])
+        check("收件箱默认不含自己发的", data["inboxPlain"]["total"] == 0, data["inboxPlain"]["total"])
+        check("outbox=true 能看到自己发的", data["inboxOut"]["total"] == 2, data["inboxOut"]["total"])
+        check("对方回执后收件箱=1", data["inboxAfter"]["total"] == 1, data["inboxAfter"]["total"])
+        check("收件箱方向标记 in", data["inboxAfter"]["messages"][0]["direction"] == "in",
+              data["inboxAfter"]["messages"][0].get("direction"))
+        check("peer_bind 新建并绑定", data["bind"]["ok"] and data["bind"]["id"] == "qa", data["bind"])
+        check("绑定后 whoami = qa", data["whoAfterBind"]["id"] == "qa", data["whoAfterBind"])
+        bound = [row for row in data["roster"]["agents"] if row.get("session") == "session-lead"]
+        check("同一个会话只留在一条名册记录上", len(bound) == 1, bound)
         check("关着时不注册任何 peer 工具", data["disabled"] == 0, data["disabled"])
         files = os.listdir(os.path.join(runtime, "state"))
-        check("落地文件：peer-messages.jsonl / peer-events.jsonl",
+        check("落地文件齐全",
               "peer-messages.jsonl" in files and "peer-events.jsonl" in files, files)
-        rows = open(os.path.join(runtime, "state", "peer-messages.jsonl"), encoding="utf-8").read().strip().splitlines()
-        check("幂等后 jsonl 只有 1 条", len(rows) == 1, len(rows))
+        lines = open(os.path.join(runtime, "state", "peer-messages.jsonl"),
+                     encoding="utf-8").read().strip().splitlines()
+        check("幂等 + blank 记录都在（3 条投递尝试）", len(lines) == 3, len(lines))
     finally:
         shutil.rmtree(root, ignore_errors=True)
 
     failed = [row for row in results if not row[1]]
     print("=" * 70)
     print("PASS %d / FAIL %d" % (len(results) - len(failed), len(failed)))
-    for name, _c, detail in failed:
+    for name, _cond, detail in failed:
         print("  · %s | %s" % (name, detail))
     print("=" * 70)
     return 0 if not failed else 1

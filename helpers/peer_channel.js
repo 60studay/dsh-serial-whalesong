@@ -119,8 +119,21 @@ export function appendMessage(runtimeRoot, record) {
   return record;
 }
 
-/** 投递到目标会话：sessionController.prompt（目标空闲会自动 resume）。 */
-export async function deliver(hostCtx, sessionId, text) {
+/** 查一个会话的可见信息（不存在/不可见返回 null）。 */
+export async function sessionInfo(hostCtx, sessionId) {
+  let svc;
+  try { svc = hostCtx?.get ? hostCtx.get('sessionController') : undefined; } catch (error) { svc = undefined; }
+  if (!svc || !sessionId) return null;
+  try {
+    const listed = await svc.list({}, AbortSignal.timeout(8000));
+    return (listed.items || []).find((row) => String(row.sessionId) === String(sessionId)) || null;
+  } catch (error) {
+    return null;
+  }
+}
+
+/** 投递到目标会话：sessionController.prompt（目标空闲会自动 resume；空白会话拒绝）。 */
+export async function deliver(hostCtx, sessionId, text, mode = 'queue') {
   let svc;
   try { svc = hostCtx?.get ? hostCtx.get('sessionController') : undefined; } catch (error) { svc = undefined; }
   if (!svc) return { ok: false, error: 'sessionController 不可用（宿主没有这个服务）' };
@@ -128,12 +141,12 @@ export async function deliver(hostCtx, sessionId, text) {
     const value = await svc.prompt({
       requestId: randomUUID(),
       sessionId,
-      mode: 'queue',
+      mode: mode === 'steer' ? 'steer' : 'queue',
       content: [{ type: 'text', text }],
     }, AbortSignal.timeout(15000));
-    return { ok: Boolean(value && value.accepted), accepted: value };
+    return { ok: Boolean(value && value.accepted), accepted: value, mode };
   } catch (error) {
-    return { ok: false, error: String(error?.message ?? error) };
+    return { ok: false, error: String(error?.message ?? error), mode };
   }
 }
 
@@ -158,7 +171,7 @@ export function makeRecord({ from, to, kind, text, reply_to = '', id = '', ttl =
   };
 }
 
-export async function sendMessage({ hostCtx, runtimeRoot, rows, from, to, kind, text, reply_to, id, logBoard, boardPath }) {
+export async function sendMessage({ hostCtx, runtimeRoot, rows, from, to, kind, text, reply_to, id, mode, logBoard, boardPath }) {
   const target = findTarget(rows, to);
   if (!target) {
     return { ok: false, error: '目标不在名册里：' + String(to), code: 'peer/unknown-target' };
@@ -167,18 +180,34 @@ export async function sendMessage({ hostCtx, runtimeRoot, rows, from, to, kind, 
   if (duplicate) {
     return { ok: true, duplicate: true, message: duplicate };
   }
+  const wantedMode = mode === 'steer' ? 'steer' : 'queue';
   const record = makeRecord({ from, to: target.id, kind, text, reply_to, id });
+  record.deliver_mode = wantedMode;
   if (!target.session) {
     record.status = 'undelivered';
     appendMessage(runtimeRoot, record);
     appendEvent(runtimeRoot, { event: 'send', id: record.id, from: record.from, to: record.to, status: record.status, reason: 'target session not bound' });
     return { ok: false, error: '目标还没有绑定会话（名册里 session 为空）：' + target.id, message: record, code: 'peer/no-session' };
   }
-  const delivered = await deliver(hostCtx, target.session, buildMessageBody(record));
+  // v0 判据：blank 会话会被“用掉”，必须先拒绝并说清原因
+  const live = await sessionInfo(hostCtx, target.session);
+  if (!live) {
+    record.status = 'undelivered';
+    appendMessage(runtimeRoot, record);
+    appendEvent(runtimeRoot, { event: 'send', id: record.id, from: record.from, to: record.to, status: record.status, reason: 'target session not visible' });
+    return { ok: false, error: '目标会话不存在或当前不可见：' + target.session, message: record, code: 'peer/unknown-session' };
+  }
+  if (live.blank) {
+    record.status = 'blocked';
+    appendMessage(runtimeRoot, record);
+    appendEvent(runtimeRoot, { event: 'send', id: record.id, from: record.from, to: record.to, status: record.status, reason: 'target session is blank' });
+    return { ok: false, error: '目标是空白会话（投递会把它用掉），已拒绝；请先在那边打开/发一条消息再投', message: record, code: 'peer/blank-target' };
+  }
+  const delivered = await deliver(hostCtx, target.session, buildMessageBody(record), wantedMode);
   record.status = delivered.ok ? 'delivered' : 'failed';
   if (!delivered.ok) record.error = delivered.error;
   appendMessage(runtimeRoot, record);
-  appendEvent(runtimeRoot, { event: 'send', id: record.id, from: record.from, to: record.to, status: record.status, error: delivered.error || '' });
+  appendEvent(runtimeRoot, { event: 'send', id: record.id, from: record.from, to: record.to, status: record.status, mode: wantedMode, error: delivered.error || '' });
   if (logBoard && boardPath) {
     try {
       ensureDir(path.dirname(boardPath));
@@ -187,10 +216,41 @@ export async function sendMessage({ hostCtx, runtimeRoot, rows, from, to, kind, 
     } catch (error) { /* 镜像失败不影响投递 */ }
   }
   return {
-    ok: delivered.ok, duplicate: false, message: record,
+    ok: delivered.ok, duplicate: false, message: record, mode: wantedMode,
     delivered: delivered.accepted || null, error: delivered.error || '',
     code: delivered.ok ? '' : 'peer/delivery-failed',
   };
+}
+
+/** 把当前会话绑定到名册里的某个 id（不存在则新建）。 */
+export function bindAgent(runtimeRoot, sessionId, { as, name, role, hardware, notes } = {}) {
+  const file = rosterPath(runtimeRoot);
+  let data = readJson(file);
+  if (!data || typeof data !== 'object') data = JSON.parse(JSON.stringify(ROSTER_TEMPLATE));
+  const list = Array.isArray(data.agents) ? data.agents : [];
+  const key = String(as || '').trim();
+  let row = list.find((item) => String(item.id) === key || String(item.name) === key);
+  for (const item of list) {
+    if (String(item.session || '') === String(sessionId)) item.session = '';
+  }
+  if (!row) {
+    row = {
+      id: key || ('agent-' + String(sessionId).replace(/^session-/, '').slice(0, 6)),
+      name: key || name || 'agent',
+      session: '', role: role || 'spine', hardware: Boolean(hardware), can: [], notes: notes || '',
+    };
+    list.push(row);
+  }
+  row.session = String(sessionId);
+  if (name) row.name = String(name);
+  if (role) row.role = String(role);
+  if (hardware !== undefined) row.hardware = Boolean(hardware);
+  if (notes !== undefined) row.notes = String(notes || '');
+  data.agents = list;
+  ensureDir(stateDir(runtimeRoot));
+  try { writeFileSync(file, JSON.stringify(data, null, 2) + '\n', 'utf8'); } catch (error) { /* 只读环境 */ }
+  appendEvent(runtimeRoot, { event: 'bind', id: row.id, session: String(sessionId) });
+  return { ok: true, id: row.id, name: row.name, session: String(sessionId), file };
 }
 
 export function extensionNotes(rows) {
@@ -204,7 +264,9 @@ export function extensionNotes(rows) {
 }
 
 export function multiAgentEnabled(config, runtimeRoot, env = process.env) {
-  if (String(env.WHALESONG_MULTI_AGENT || '') === '1') return true;
+  const flag = String(env.WHALESONG_MULTI_AGENT || '');
+  if (flag === '1') return true;
+  if (flag === '0') return false;      // 自检/临时关闭用；优先于状态文件
   try {
     if (config && config.multiAgent && config.multiAgent.enabled === true) return true;
   } catch (error) { /* 配置坏了当关 */ }

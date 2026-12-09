@@ -127,7 +127,8 @@ def _registered(mode):
         handle.write(_NODE)
         handle.close()
         run = _subprocess.run([node, handle.name, mode], cwd=str(ROOT), capture_output=True,
-                              text=True, encoding="utf-8", timeout=120)
+                              text=True, encoding="utf-8", timeout=120,
+                              env=dict(os.environ, WHALESONG_MULTI_AGENT="0"))
         rows = [line for line in run.stdout.splitlines() if line.strip().startswith("{")]
         return _json.loads(rows[-1]) if rows else None
     except (OSError, _subprocess.SubprocessError, ValueError):
