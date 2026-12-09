@@ -7,6 +7,7 @@ import {
   KINDS, buildMessageBody, findSelf, loadRoster, extensionNotes,
   readMessages, sendMessage, messagesPath, rosterPath, bindAgent,
 } from '../helpers/peer_channel.js';
+import { createDraft, draftsPath } from '../helpers/dispatch.js';
 
 function jsonOutput() {
   return {
@@ -178,6 +179,35 @@ export function register({ register, peer }) {
         hardware: args && args.hardware, notes: args && args.notes,
       });
       return { ...result, session };
+    },
+  });
+
+  register({
+    name: 'serial_peer_draft',
+    description: '建一条派工草稿，等人确认后再发（confirm 模式用，不直接发）。',
+    parameters: {
+      target: { type: 'string', description: '派给谁（名册 id，如 dev）' },
+      title: { type: 'string', description: '一句话标题（卡片上显示）' },
+      why: { type: 'string', description: '为什么派这个（可选）' },
+      accept: { type: 'string', description: '验收标准（可选）' },
+      body: { type: 'string', description: '正文（可选，可展开看）' },
+    },
+    output: jsonOutput(),
+    isConcurrencySafe: () => false,
+    async execute(args) {
+      const roster = loadRoster(peer.runtimeRoot);
+      const me = findSelf(roster.rows, selfSession());
+      const result = createDraft(peer.runtimeRoot, {
+        from: me ? me.id : 'unknown',
+        target: args && args.target, title: args && args.title,
+        why: args && args.why, accept: args && args.accept, body: args && args.body,
+      });
+      return {
+        ok: Boolean(result.ok), error: result.error || '',
+        draft: result.draft || null, autonomy: peer.autonomy || 'confirm',
+        file: draftsPath(peer.runtimeRoot),
+        note: '草稿要人在协作页签里点「发送」才会发给目标',
+      };
     },
   });
 }

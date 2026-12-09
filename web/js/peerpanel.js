@@ -20,7 +20,7 @@
     return '/peer/' + path + (path.indexOf('?') >= 0 ? '&' : '?') + 'host=' + encodeURIComponent(host);
   }
 
-  var state = { roster: [], messages: [], board: [], tab: 'messages', timer: null };
+  var state = { roster: [], messages: [], board: [], drafts: [], tab: 'messages', timer: null, editing: '' };
 
   var style = document.createElement('style');
   style.textContent = [
@@ -42,7 +42,8 @@
     '#peerError[data-on="1"]{display:block}',
     '#peerMessages{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:4px 8px;display:flex;',
     'flex-direction:column;gap:6px}',
-    '#peerMessages[hidden],#peerComposer[hidden],#peerTo[hidden],#peerBoardView[hidden]{display:none!important}',
+    '#peerMessages[hidden],#peerComposer[hidden],#peerTo[hidden],#peerBoardView[hidden],',
+    '#peerDraftsBar[hidden],#peerDrafts[hidden]{display:none!important}',
     '.peer-msg{border-left:3px solid rgba(91,140,255,.45);padding:2px 6px;font-size:12px;',
     'white-space:pre-wrap;word-break:break-word;max-width:100%}',
     '.peer-msg[data-failed="1"]{border-left-color:#d9534f}',
@@ -64,6 +65,30 @@
     '#peerBoard{white-space:pre-wrap;word-break:break-word;font:11px/1.5 ui-monospace,Consolas,monospace;',
     'color:var(--muted,#aab2bd);margin:0}',
     '#peerStatus{font-size:11px;color:var(--muted,#8a9099);padding:0 8px 6px}',
+    '#peerDraftsBar{display:flex;align-items:center;gap:6px;padding:2px 8px}',
+    '#peerDraftsBadge{font-size:11px;border:1px solid rgba(224,176,80,.6);color:#e0b050;',
+    'border-radius:999px;padding:1px 8px}',
+    '#peerDraftsBadge[data-on="0"]{border-color:rgba(128,128,128,.35);color:var(--muted,#8a9099)}',
+    '#peerNewDraft{margin-left:auto;border:1px solid rgba(91,140,255,.5);background:transparent;',
+    'color:inherit;border-radius:6px;padding:2px 8px;font:11px system-ui;cursor:pointer}',
+    '#peerDrafts{display:flex;flex-direction:column;gap:6px;padding:2px 8px;max-height:34%;overflow:auto}',
+    '.peer-draft{border:1px solid rgba(224,176,80,.45);border-radius:8px;padding:6px 8px;font-size:12px}',
+    '.peer-draft .title{font-weight:600;margin-bottom:2px}',
+    '.peer-draft .line{color:var(--muted,#8a9099);font-size:11px;white-space:pre-wrap;word-break:break-word}',
+    '.peer-draft .acts{display:flex;gap:6px;margin-top:4px;flex-wrap:wrap}',
+    '.peer-draft .acts button{border:1px solid rgba(128,128,128,.4);background:transparent;color:inherit;',
+    'border-radius:6px;padding:1px 8px;font:11px system-ui;cursor:pointer}',
+    '.peer-draft .acts button[data-act="approve"]{border-color:rgba(91,140,255,.6)}',
+    '.peer-draft .acts button[data-act="discard"]{border-color:rgba(217,83,79,.5);color:#f3a6a6}',
+    '.peer-draft textarea,.peer-draft input{width:100%;box-sizing:border-box;border-radius:6px;',
+    'border:1px solid rgba(128,128,128,.35);background:transparent;color:inherit;padding:3px 5px;',
+    'font:11px/1.5 system-ui;margin-top:2px}',
+    '.peer-draft textarea{min-height:42px;resize:vertical}',
+    '#peerDraftForm{display:flex;flex-direction:column;gap:4px;padding:4px 8px;border:1px dashed rgba(91,140,255,.4);border-radius:8px;margin:0 8px}',
+    '#peerDraftForm[hidden]{display:none!important}',
+    '#peerDraftForm input,#peerDraftForm textarea,#peerDraftForm select{border:1px solid rgba(128,128,128,.35);',
+    'background:transparent;color:inherit;border-radius:6px;padding:3px 5px;font:11px system-ui}',
+    '#peerDraftForm textarea{min-height:42px;resize:vertical}',
   ].join('');
   document.head.appendChild(style);
 
@@ -121,6 +146,7 @@
       if (!data || !data.ok) throw new Error((data && data.error) || '名册读取失败');
       state.roster = data.rows || [];
       renderRoster(state.roster);
+      fillDraftTargets();
       document.getElementById('peerStatus').textContent =
         '名册 ' + state.roster.length + ' 个 · ' + (data.enabled ? '协作已开启' : '协作未开启');
     });
@@ -144,13 +170,121 @@
       });
   }
 
+  function renderDrafts() {
+    var badge = document.getElementById('peerDraftsBadge');
+    var count = state.drafts.length;
+    badge.textContent = '待派工 ' + count;
+    badge.dataset.on = count ? '1' : '0';
+    var box = document.getElementById('peerDrafts');
+    box.innerHTML = state.drafts.map(function (draft) {
+      var editing = state.editing === draft.id;
+      var head = '<div class="peer-draft" data-id="' + esc(draft.id) + '">'
+        + '<div class="title">' + esc(draft.title) + '</div>'
+        + '<div class="line">目标：' + esc(draft.target)
+        + (draft.why ? ' · ' + esc(draft.why.slice(0, 60)) : '') + '</div>';
+      if (editing) {
+        head += '<input data-field="title" value="' + esc(draft.title) + '" />'
+          + '<input data-field="why" value="' + esc(draft.why) + '" placeholder="为什么派" />'
+          + '<input data-field="accept" value="' + esc(draft.accept) + '" placeholder="验收标准" />'
+          + '<textarea data-field="body" placeholder="正文">' + esc(draft.body) + '</textarea>';
+      } else if (draft.body) {
+        head += '<div class="line">' + esc(draft.body.slice(0, 160)) + '</div>';
+      }
+      var acts = editing
+        ? '<button data-act="save">保存</button><button data-act="cancel">取消</button>'
+          + '<button data-act="approve">保存并发送</button>'
+        : '<button data-act="approve">发送</button><button data-act="edit">编辑</button>'
+          + '<button data-act="discard">丢弃</button>';
+      return head + '<div class="acts">' + acts + '</div></div>';
+    }).join('');
+  }
+
+  function refreshDrafts() {
+    return request('drafts?status=pending').then(function (resp) { return resp.json(); })
+      .then(function (data) {
+        if (!data || !data.ok) throw new Error((data && data.error) || '草稿读取失败');
+        state.drafts = data.rows || [];
+        renderDrafts();
+      });
+  }
+
+  function draftPost(path, payload) {
+    return request(path, { method: 'POST', body: JSON.stringify(payload || {}) })
+      .then(function (resp) { return resp.json(); });
+  }
+
+  function fieldsOf(card) {
+    var fields = {};
+    card.querySelectorAll('[data-field]').forEach(function (node) { fields[node.dataset.field] = node.value; });
+    return fields;
+  }
+
+  function draftAction(act, id, card) {
+    setError('');
+    if (act === 'edit') { state.editing = id; renderDrafts(); return; }
+    if (act === 'cancel') { state.editing = ''; renderDrafts(); return; }
+    var done = function (data) {
+      if (!data || !data.ok) throw new Error((data && (data.error || data.code)) || '操作失败');
+      state.editing = '';
+      return Promise.all([refreshDrafts(), refreshMessages()]);
+    };
+    var fail = function (error) { setError('派工操作失败：' + String(error && error.message || error)); };
+    if (act === 'discard') {
+      draftPost('dispatch/' + encodeURIComponent(id) + '/discard', { by: 'panel' }).then(done).catch(fail);
+      return;
+    }
+    if (act === 'save') {
+      draftPost('dispatch/' + encodeURIComponent(id) + '/update', fieldsOf(card)).then(done).catch(fail);
+      return;
+    }
+    // approve：编辑态先保存字段，再带最新 body 发送
+    var fields = card ? fieldsOf(card) : null;
+    var chain = fields && Object.keys(fields).length
+      ? draftPost('dispatch/' + encodeURIComponent(id) + '/update', fields)
+      : Promise.resolve({ ok: true });
+    chain.then(function (saved) {
+      if (saved && saved.ok === false) throw new Error(saved.error || '保存失败');
+      return draftPost('dispatch/' + encodeURIComponent(id) + '/approve',
+        { by: 'panel', body: fields && fields.body !== undefined ? fields.body : undefined });
+    }).then(done).catch(fail);
+  }
+
+  function fillDraftTargets() {
+    var select = document.getElementById('draftTarget');
+    if (!select) return;
+    var keep = select.value;
+    select.innerHTML = state.roster.map(function (row) {
+      return '<option value="' + esc(row.id) + '">' + esc(row.id) + '</option>';
+    }).join('');
+    if (keep) select.value = keep;
+  }
+
+  function createDraftFromForm() {
+    var title = String(document.getElementById('draftTitle').value || '').trim();
+    var target = String(document.getElementById('draftTarget').value || '').trim();
+    if (!title || !target) { setError('派工至少要有目标与标题'); return; }
+    draftPost('draft', {
+      from: 'panel', target: target, title: title,
+      why: document.getElementById('draftWhy').value,
+      accept: document.getElementById('draftAccept').value,
+      body: document.getElementById('draftBody').value,
+    }).then(function (data) {
+      if (!data || !data.ok) throw new Error((data && data.error) || '建草稿失败');
+      ['draftTitle', 'draftWhy', 'draftAccept', 'draftBody'].forEach(function (id) {
+        document.getElementById(id).value = '';
+      });
+      document.getElementById('peerDraftForm').hidden = true;
+      return Promise.all([refreshDrafts(), refreshMessages()]);
+    }).catch(function (error) { setError('建草稿失败：' + String(error && error.message || error)); });
+  }
+
   function refreshAll() {
     if (state.tab === 'board') {
       refreshBoard().then(function () { setError(''); })
         .catch(function (error) { setError('看板读取失败：' + String(error && error.message || error)); });
       return;
     }
-    Promise.all([refreshRoster(), refreshMessages()]).then(function () { setError(''); })
+    Promise.all([refreshRoster(), refreshMessages(), refreshDrafts()]).then(function () { setError(''); })
       .catch(function (error) {
         setError('协作页签连不上宿主：' + String(error && error.message || error)
           + (host ? '' : '\n（没有 host 来源：请从 DSH 右侧栏打开）'));
@@ -183,6 +317,9 @@
     document.getElementById('peerMessages').hidden = which !== 'messages';
     document.getElementById('peerComposer').hidden = which !== 'messages';
     document.getElementById('peerTo').hidden = which !== 'messages';
+    document.getElementById('peerDraftsBar').hidden = which !== 'messages';
+    document.getElementById('peerDrafts').hidden = which !== 'messages';
+    document.getElementById('peerDraftForm').hidden = true;
     document.getElementById('peerBoardView').hidden = which !== 'board';
     document.querySelectorAll('#peerSubtabs button').forEach(function (node) {
       node.dataset.active = node.dataset.kind === which ? '1' : '0';
@@ -209,6 +346,22 @@
       '<div id="peerSubtabs">',
       '  <button type="button" data-kind="messages" data-active="1">消息</button>',
       '  <button type="button" data-kind="board" data-active="0">看板</button>',
+      '</div>',
+      '<div id="peerDraftsBar">',
+      '  <span id="peerDraftsBadge" data-on="0">待派工 0</span>',
+      '  <button id="peerNewDraft" type="button">+ 新建派工</button>',
+      '</div>',
+      '<div id="peerDrafts"></div>',
+      '<div id="peerDraftForm" hidden>',
+      '  <select id="draftTarget"></select>',
+      '  <input id="draftTitle" placeholder="标题（一句话）" />',
+      '  <input id="draftWhy" placeholder="为什么派（可选）" />',
+      '  <input id="draftAccept" placeholder="验收标准（可选）" />',
+      '  <textarea id="draftBody" placeholder="正文（可选）"></textarea>',
+      '  <div style="display:flex;gap:6px">',
+      '    <button id="draftSave" type="button">建草稿</button>',
+      '    <button id="draftCancel" type="button">取消</button>',
+      '  </div>',
       '</div>',
       '<div id="peerRoster"></div>',
       '<div id="peerError"></div>',
@@ -247,6 +400,21 @@
     document.getElementById('peerSend').addEventListener('click', send);
     document.getElementById('peerText').addEventListener('keydown', function (event) {
       if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); send(); }
+    });
+    document.getElementById('peerNewDraft').addEventListener('click', function () {
+      var form = document.getElementById('peerDraftForm');
+      form.hidden = !form.hidden;
+      if (!form.hidden) document.getElementById('draftTitle').focus();
+    });
+    document.getElementById('draftCancel').addEventListener('click', function () {
+      document.getElementById('peerDraftForm').hidden = true;
+    });
+    document.getElementById('draftSave').addEventListener('click', createDraftFromForm);
+    document.getElementById('peerDrafts').addEventListener('click', function (event) {
+      var button = event.target.closest('button[data-act]');
+      if (!button) return;
+      var card = button.closest('.peer-draft');
+      draftAction(button.dataset.act, card.dataset.id, card);
     });
   }
 

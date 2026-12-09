@@ -22,6 +22,7 @@ import { renderError } from './helpers/errors.js';
 import { maybeAutoOpen } from './helpers/autoopen.js';
 import { createUsageLog } from './helpers/usage_log.js';
 import { multiAgentEnabled, boardPathFor } from './helpers/peer_channel.js';
+import { dispatchAutonomy } from './helpers/dispatch.js';
 import { promptSession } from './helpers/dshwake.js';
 import { registerPrefsApi } from './helpers/prefs_api.js';
 import { registerAll } from './tools/all.js';
@@ -658,6 +659,7 @@ export function apply(ctx, config = {}) {
   const peer = peerEnabled ? {
     enabled: true,
     runtimeRoot,
+    autonomy: dispatchAutonomy(config, runtimeRoot),
     hostCtx: ctx,
     selfSession: () => {
       try {

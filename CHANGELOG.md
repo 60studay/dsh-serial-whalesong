@@ -3,6 +3,11 @@
 ## 2.8（未发布）
 
 ### 新增
+- **派工草稿 + 人工确认（E3）**：`dispatch.autonomy`（confirm 默认 / auto / off）；
+  AI 侧只新增 `serial_peer_draft`（建草稿，不发）；草稿存 `state/dispatch-drafts.jsonl`
+  （同一 id 追加折叠），协作页签顶部显示「待派工 N」，卡片可展开全文、发送（可带编辑后的
+  body，`POST peer/dispatch/{id}/approve`）、编辑、丢弃（留痕不再发）；发送成功后写一条
+  peer-messages（`reply_to=草稿 id`）并镜像板子；面板也能手工新建派工
 - **侧栏不同步三修**：`static_stamp` 从 3 个键扩到整棵 `web/` 的 js/css/html（39 个，
   含拆出去的 `web/js/*.js`、`web/css/*.css`）；页面轮询 `/status` 发现过期时右下角出现
   「有新版 · 刷新」chip（点击 `location.reload()`，侧栏里 #buildNo 被隐藏也能看见）；

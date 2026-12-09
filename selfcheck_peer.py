@@ -40,7 +40,7 @@ const peer = {
 
 const defs = new Map();
 mod.register({ register: (def) => defs.set(def.name, def), peer });
-if (defs.size !== 5) { console.log(JSON.stringify({ fatal: 'expected 5 tools, got ' + defs.size })); process.exit(0); }
+if (defs.size !== 6) { console.log(JSON.stringify({ fatal: 'expected 6 tools, got ' + defs.size })); process.exit(0); }
 
 const list = await defs.get('serial_peer_list').execute({});
 const who = await defs.get('serial_peer_whoami').execute({});
@@ -61,6 +61,36 @@ const inboxAfter = await defs.get('serial_peer_inbox').execute({});
 const bind = await defs.get('serial_peer_bind').execute({ as: 'qa', role: 'human-proxy', hardware: false });
 const whoAfterBind = await defs.get('serial_peer_whoami').execute({});
 
+// 派工草稿：建 -> 改 -> 发（带编辑后的 body）-> 重复发失败；丢弃不发但留痕
+const dispatchMod = await import(pathToFileURL(ROOT + '/helpers/dispatch.js').href);
+const channelMod = await import(pathToFileURL(ROOT + '/helpers/peer_channel.js').href);
+const draftTool = await defs.get('serial_peer_draft').execute({
+  target: 'dev', title: '跑一轮自检', why: '验证草稿链路', accept: '面板看到卡片', body: 'body 原始',
+});
+const draftId = draftTool.draft.id;
+const pendingAfterCreate = dispatchMod.pendingCount(process.env.PEER_RUNTIME);
+const rows = channelMod.loadRoster(process.env.PEER_RUNTIME).rows;
+const promptsBeforeApprove = prompts.length;
+const approve = await dispatchMod.approveDraft({
+  runtimeRoot: process.env.PEER_RUNTIME, hostCtx, rows, id: draftId, body: 'body 改后', by: 'panel',
+});
+const approve2 = await dispatchMod.approveDraft({
+  runtimeRoot: process.env.PEER_RUNTIME, hostCtx, rows, id: draftId, by: 'panel',
+});
+const pendingAfterApprove = dispatchMod.pendingCount(process.env.PEER_RUNTIME);
+const lastPromptText = String((prompts[prompts.length - 1] || {}).content?.[0]?.text || '');
+const lastMessage = JSON.parse(fs.readFileSync(process.env.PEER_RUNTIME + '/state/peer-messages.jsonl', 'utf8')
+  .trim().split('\n').pop());
+const throwaway = dispatchMod.createDraft(process.env.PEER_RUNTIME, {
+  from: 'lead', target: 'dev', title: '要丢的', body: 'dont send',
+});
+const promptsBeforeDiscard = prompts.length;
+const discard = dispatchMod.discardDraft(process.env.PEER_RUNTIME, throwaway.draft.id, 'panel');
+const promptsAfterDiscard = prompts.length;
+const pendingAfterDiscard = dispatchMod.pendingCount(process.env.PEER_RUNTIME);
+const draftLines = fs.readFileSync(process.env.PEER_RUNTIME + '/state/dispatch-drafts.jsonl', 'utf8')
+  .trim().split('\n').length;
+
 let disabled = 0;
 mod.register({ register: () => { disabled += 1; }, peer: null });
 
@@ -68,6 +98,9 @@ console.log(JSON.stringify({
   count: defs.size, list, who, sent, dup, bad, blank, inboxPlain, inboxOut, reply,
   inboxAfter, bind, whoAfterBind, prompts: prompts.length,
   promptModes: prompts.map((p) => p.mode), promptsAfterDup, disabled,
+  draftId, draftTool, pendingAfterCreate, approve, approve2, pendingAfterApprove, lastPromptText, lastMessage,
+  promptsBeforeApprove, promptsBeforeDiscard, promptsAfterDiscard,
+  discard, pendingAfterDiscard, draftLines,
   roster: JSON.parse(fs.readFileSync(process.env.PEER_RUNTIME + '/state/agents.json', 'utf8')),
 }));
 """
@@ -115,7 +148,7 @@ def main():
         if data.get("fatal"):
             print("fatal:", data["fatal"])
             return 1
-        check("注册了 5 个 peer 工具", data["count"] == 5, data["count"])
+        check("注册了 6 个 peer 工具", data["count"] == 6, data["count"])
         rows = {row["id"]: row for row in data["list"]["rows"]}
         check("名册 lead/dev/blanky", sorted(rows) == ["blanky", "dev", "lead"], sorted(rows))
         check("self = lead", [row["id"] for row in data["list"]["rows"] if row["self"]] == ["lead"])
@@ -142,12 +175,39 @@ def main():
         bound = [row for row in data["roster"]["agents"] if row.get("session") == "session-lead"]
         check("同一个会话只留在一条名册记录上", len(bound) == 1, bound)
         check("关着时不注册任何 peer 工具", data["disabled"] == 0, data["disabled"])
+        # 派工草稿 + 人工确认
+        draft_tool = data["draftTool"]
+        check("serial_peer_draft 建出 pending 草稿",
+              draft_tool.get("ok") is True and draft_tool["draft"]["status"] == "pending", draft_tool)
+        check("草稿工具报 confirm 模式", draft_tool.get("autonomy") == "confirm", draft_tool.get("autonomy"))
+        check("建草稿后待派工=1", data["pendingAfterCreate"] == 1, data["pendingAfterCreate"])
+        check("审批后状态 sent",
+              data["approve"].get("ok") is True and data["approve"]["draft"]["status"] == "sent",
+              data["approve"])
+        check("审批只发一次 prompt", data["prompts"] == data["promptsBeforeApprove"] + 1,
+              (data["promptsBeforeApprove"], data["prompts"]))
+        check("发送的是编辑后的正文",
+              "body 改后" in data["lastPromptText"] and "body 原始" not in data["lastPromptText"],
+              data["lastPromptText"][:120])
+        check("消息 reply_to = 草稿 id", data["lastMessage"].get("reply_to") == data["draftId"],
+              data["lastMessage"].get("reply_to"))
+        check("重复审批被拒",
+              data["approve2"].get("ok") is False and data["approve2"].get("code") == "dispatch/not-pending",
+              data["approve2"])
+        check("审批后待派工=0", data["pendingAfterApprove"] == 0, data["pendingAfterApprove"])
+        check("丢弃不发消息", data["discard"].get("ok") is True
+              and data["discard"]["draft"]["status"] == "discarded"
+              and data["promptsAfterDiscard"] == data["promptsBeforeDiscard"],
+              (data["discard"], data["promptsBeforeDiscard"], data["promptsAfterDiscard"]))
+        check("丢弃后待派工=0", data["pendingAfterDiscard"] == 0, data["pendingAfterDiscard"])
+        check("草稿 jsonl 有留痕（创建/审批/丢弃都追加）", data["draftLines"] == 4, data["draftLines"])
         files = os.listdir(os.path.join(runtime, "state"))
         check("落地文件齐全",
-              "peer-messages.jsonl" in files and "peer-events.jsonl" in files, files)
+              "peer-messages.jsonl" in files and "peer-events.jsonl" in files
+              and "dispatch-drafts.jsonl" in files, files)
         lines = open(os.path.join(runtime, "state", "peer-messages.jsonl"),
                      encoding="utf-8").read().strip().splitlines()
-        check("幂等 + blank 记录都在（3 条投递尝试）", len(lines) == 3, len(lines))
+        check("消息记录 4 条（m-1/m-blank/m-2/派工）", len(lines) == 4, len(lines))
     finally:
         shutil.rmtree(root, ignore_errors=True)
 

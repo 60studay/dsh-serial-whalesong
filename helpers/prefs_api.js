@@ -47,6 +47,7 @@ async function overviewScan(runCli) {
 
 const REGISTRY_KEY = Symbol.for('dsh-whalesong.prefs-api');
 import { loadRoster, readMessages, sendMessage, extensionNotes, boardPathFor, multiAgentEnabled } from './peer_channel.js';
+import { readDrafts, pendingCount, createDraft, updateDraft, approveDraft, discardDraft, draftsPath, dispatchAutonomy } from './dispatch.js';
 
 function registry() {
   if (!globalThis[REGISTRY_KEY]) globalThis[REGISTRY_KEY] = { live: null };
@@ -340,6 +341,48 @@ export function registerPrefsApi(ctx, { runCli, runtimeRoot = '', config = {} })
             code: result.code || '', error: result.error || '',
             message: result.message || null, delivered: result.delivered || null,
           });
+        }
+
+        // E3 派工草稿：建/改/发/丢都在面板里做，AI 只有 serial_peer_draft
+        if (url.pathname === `${ROUTE}/peer/drafts`) {
+          const status = String(url.searchParams.get('status') || '');
+          const rows = readDrafts(runtimeRoot, status);
+          return send(res, 200, {
+            ok: true, pending: pendingCount(runtimeRoot), rows,
+            autonomy: dispatchAutonomy(config, runtimeRoot),
+            file: draftsPath(runtimeRoot),
+          });
+        }
+        if (url.pathname === `${ROUTE}/peer/draft`) {
+          if (req.method !== 'POST') return send(res, 405, { ok: false, error: '只支持 POST' });
+          const body = await readJsonBody(req);
+          if (body === undefined) return send(res, 400, { ok: false, error: '请求体必须是 JSON 对象' });
+          const result = createDraft(runtimeRoot, {
+            from: String(body.from || 'panel'), target: body.target, title: body.title,
+            why: body.why, accept: body.accept, body: body.body,
+          });
+          return send(res, result.ok ? 200 : 400, { ...result, pending: pendingCount(runtimeRoot) });
+        }
+        const dispatchMatch = url.pathname.match(new RegExp('^' + ROUTE + '/peer/dispatch/([^/]+)/(approve|update|discard)$'));
+        if (dispatchMatch && req.method === 'POST') {
+          const draftId = decodeURIComponent(dispatchMatch[1]);
+          const action = dispatchMatch[2];
+          const body = (await readJsonBody(req)) || {};
+          const roster = loadRoster(runtimeRoot);
+          if (action === 'approve') {
+            const result = await approveDraft({
+              runtimeRoot, hostCtx: ctx, rows: roster.rows, id: draftId,
+              body: body.body, by: String(body.by || 'panel'),
+              boardPath: boardPathFor(String(body.cwd || '')) || boardPathFor(process.cwd()),
+            });
+            return send(res, result.ok ? 200 : 400, { ...result, pending: pendingCount(runtimeRoot) });
+          }
+          if (action === 'update') {
+            const result = updateDraft(runtimeRoot, draftId, body);
+            return send(res, result.ok ? 200 : 400, { ...result, pending: pendingCount(runtimeRoot) });
+          }
+          const result = discardDraft(runtimeRoot, draftId, String(body.by || 'panel'));
+          return send(res, result.ok ? 200 : 400, { ...result, pending: pendingCount(runtimeRoot) });
         }
 
         if (url.pathname === `${ROUTE}/open` || url.pathname === `${ROUTE}/stop`) {

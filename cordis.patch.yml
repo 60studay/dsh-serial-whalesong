@@ -17,3 +17,6 @@
         # 或环境变量 WHALESONG_MULTI_AGENT=1）
         multiAgent:
           enabled: false
+        # 派工草稿：confirm=AI 只能建草稿，人在面板里发（默认）；auto/off 预留
+        dispatch:
+          autonomy: confirm
