@@ -472,7 +472,6 @@ def _open_web_impl(paths, scene, port=0, mode="light", open_browser=False, app_m
             hint=["pick a real scene (serial_list 里的名字，比如 示例设备)",
                   "if you meant to clear the deleted-scene trash, it is not a scene"],
         )
-
     existing = read_instance(paths, scene)
     # H21d：实例文件可能没写成（旧版本/竞态），但页面其实在跑。
     # 先按 pages.json 登记找一次；找到就直接复用，别再起子进程去撞 refuse。
@@ -511,7 +510,6 @@ def _open_web_impl(paths, scene, port=0, mode="light", open_browser=False, app_m
             "mode": (existing.get("status") or {}).get("mode"),
             "note": "该场景已经有网页实例在跑，直接复用（不会再起第二个）",
         }
-
     # H24-2：同场景没在跑、但别的场景在跑 -> 立刻按 P1 拒绝。
     # （以前丢给子进程去 refuse，父进程要等满 12 秒才发现失败 —— 用户看到十几秒“缓冲”）
     try:
@@ -526,7 +524,6 @@ def _open_web_impl(paths, scene, port=0, mode="light", open_browser=False, app_m
         raise
     except Exception:
         pass
-
     # 1.34c：同场景**优先用上次那个端口**（显式 --port 仍然最高优先）
     if not port:
         remembered = remembered_preferred(paths, scene)
@@ -544,7 +541,6 @@ def _open_web_impl(paths, scene, port=0, mode="light", open_browser=False, app_m
     if env.get("PYTHONPATH"):
         parts.append(env["PYTHONPATH"])
     env["PYTHONPATH"] = os.pathsep.join(parts)
-
     argv = [sys.executable, "-m", "serial_bridge.cli", "web",
             "--scene", scene, "--port", str(chosen), "--mode", mode]
     # 显式把决定结果传给子进程：子进程自己也会读开关，但两边各读一次万一文件正在改
@@ -556,20 +552,38 @@ def _open_web_impl(paths, scene, port=0, mode="light", open_browser=False, app_m
     # 起子进程时，系统会给这个控制台程序**新建一个黑窗口**；用户关掉那个窗口 =
     # 杀进程 = 串口突然释放、页面失效（用户当场看到并来问"是不是中毒了"）。
     # start_new_session 是 POSIX 语义，对 Windows 窗口问题没用。
-    creation = 0x08000000 if sys.platform == "win32" else 0
-    proc = subprocess.Popen(
-        argv,
-        cwd=parts[0],
-        env=env,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        start_new_session=True,
-        creationflags=creation,
-    )
-
+    creation = 0x08000000 if sys.platform == "win32" else 0   # CREATE_NO_WINDOW
+    # B62：页面要脱离 DSH 的 Job Object，否则 DSH 一重启页面就被一起收走。
+    # Job 不允许 breakaway 时 CreateProcess 会报 ACCESS_DENIED -> 退回原 flags 重试。
+    breakaway = 0x01000000      # CREATE_BREAKAWAY_FROM_JOB
+    launch_flags = creation | breakaway if creation else 0
+    try:
+        proc = subprocess.Popen(
+            argv,
+            cwd=parts[0],
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            start_new_session=True,
+            creationflags=launch_flags,
+        )
+    except OSError as exc:
+        swallow("web_service.py:breakaway", exc)   # Job 不放行 -> 退回原 flags，不能因此起不来
+        proc = subprocess.Popen(
+            argv,
+            cwd=parts[0],
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            start_new_session=True,
+            creationflags=creation,
+        )
     _pprof('spawned %.0fms' % ((time.time() - _t0) * 1000))
     deadline = time.time() + max(3.0, float(wait_s))
     while time.time() < deadline:
@@ -637,7 +651,6 @@ def status_web(paths, scene):
 
 def close_web(paths, scene, wait_s=10.0):
     """停掉网页实例，并确认端口的**真的**放开了才返回。
-
     只等"实例文件消失"是不够的：文件是进程退出时删的，但 HTTP 端口
     可能还在收尾（实测要 ~2.5 秒）。这段时间里如果立刻返回"已停止"，
     用户马上开串口助手仍会看到端口被占——所以这里以"端口能重新绑定"为准。
@@ -649,9 +662,7 @@ def close_web(paths, scene, wait_s=10.0):
     url = info.get("url")
     port = int(info.get("port") or 0)
     pid = info.get("pid")
-
     _post(url, "/shutdown", {}, timeout=3.0)
-
     deadline = time.time() + max(3.0, float(wait_s))
     while time.time() < deadline:
         time.sleep(0.2)
@@ -669,7 +680,6 @@ def close_web(paths, scene, wait_s=10.0):
                     "released": True,
                     "note": "网页已停止，端口已释放；Windows 上串口句柄可能还要 1~2 秒"
                             "才彻底归还，立刻打开失败的话稍等一下再试"}
-
     # 兜底：进程还赖着就结束它，再确认一次
     if pid:
         try:

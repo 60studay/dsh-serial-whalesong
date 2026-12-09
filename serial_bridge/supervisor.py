@@ -322,7 +322,6 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
                     next_at = next_at + interval      # 绝对时间表：不累积漂移
                 else:
                     next_at = now + interval
-
                 # 场景可以声明 command_mode: "hex"，让定时发送的 command 按十六进制解析
                 cmd_mode = str(watch.get("command_mode")
                                or self.scene.cfg.get("command_mode") or "text").lower()
@@ -351,7 +350,6 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
                 self.autosend_stats["errors"] = self.autosend_stats.get("errors", 0) + 1
                 self.autosend_stats["last_error"] = str(exc)
                 self.shutdown_event.wait(0.5)
-
     def _existing_instance(self):
         """已有页面就返回 {url, scene, pid}；P1：不同场景也不许同时开。"""
         info, url = {}, ""
@@ -377,7 +375,6 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
             return found or ""
         except Exception as exc:  swallow("supervisor.py:p1", exc)
         return ""
-
     def _write_instance(self, url):
         try:
             os.makedirs(os.path.dirname(self._instance_file), exist_ok=True)
@@ -386,7 +383,6 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
                            "scene": self.scene.name}, handle, ensure_ascii=False)
         except OSError:
             pass
-
     def _clear_instance(self):
         try:
             os.remove(self._instance_file)
@@ -416,6 +412,11 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
                     guard_mod.tick(self.paths["runtime_root"], self.scene.name)
                 except Exception as exc:  swallow("supervisor.py:405", exc)
             tick_n += 1
+            try:
+                from . import web_idle
+                if web_idle.tick(self):      # B62：脱离进程树后靠空闲退出兜底
+                    break
+            except Exception as exc:  swallow("supervisor.py:b62-idle", exc)
             self.shutdown_event.wait(2.0)
     def _shutdown_worker(self):
         time.sleep(0.15)  # 让 /shutdown 的响应先写完
