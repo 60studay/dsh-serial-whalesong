@@ -16,9 +16,42 @@
 > an AI agent and a human share one UART line. Windows only.
 > Keywords: `serial` · `serial port` · `COM port` · `UART` · `RS232` · `USB-serial` · `CH340` · `Modbus` · `AI agent`
 
+## 安装
+
+> **重要：本插件还没有发布到 npm，所以在 DSH 插件市场里搜不到。**
+> 仓库名是 `dsh-serial-whalesong`，npm 包名是 `dsh-whalesong`，两个名字不一样。
+
+三种装法，任选一种：
+
+**A. 本地目录（最稳，不依赖网络）**
+
+1. 拿到仓库压缩包（或 `git clone`）并解压到任意目录，例如 `D:\dsh-whalesong`
+2. DSH → **插件** → **添加插件** → 选 **本地目录**，指向解压后的目录（里面有 `package.json` 的那一层）
+3. 重启 DSH
+
+**B. 从 Git 仓库装（需要机器上有 `git`）**
+
+```bash
+dsh plugin --profile <你的 profile，例如 desktop> add github:60studay/dsh-serial-whalesong
+```
+
+装完重启 DSH。仓库根目录就是包（`package.json` 在那里），不需要额外构建。
+
+**C. 已经上架之后（暂未发生）**
+
+```bash
+dsh plugin --profile <你的 profile> add dsh-whalesong
+```
+
+**环境要求**
+
+- DSH `>= 0.2.1 < 0.3.0`（`package.json` 的 `engines.dsh`）；**Windows 10+**
+- Python 3.8+：**DSH 自带的 runtime 就能用**，不需要系统另装（已在 3.8.10 / 3.9.13 / 3.12 实测）
+- 右侧栏入口是可选增强：装了 `dsh-better-sidebar` 才有；没装不影响其它功能
+
 ## 第一次用（四步）
 
-1. **装**：`npm i dsh-whalesong`（或把插件目录放进 DSH 插件路径）；支持 Windows 10+，需要 Python 3.8+（**已在 3.8.10 / 3.9.13 / 3.12 上实测通过自检与收发**；DSH 自带的 runtime 可直接用）。
+1. **装**：见上面的「安装」一节（本地目录 或 Git 仓库）；支持 Windows 10+，需要 Python 3.8+（**已在 3.8.10 / 3.9.13 / 3.12 上实测通过自检与收发**；DSH 自带的 runtime 可直接用）。
 2. **自检**：`python serial_selfcheck.py` —— 五项全 PASS 就说明环境没问题（会提示没插设备，那不算失败）。
 3. **建/启用场景**：`python bridge.py scene-create --scene 我的板子 --baud 115200 --com COM7`
    已经有的场景用 `python bridge.py scene-enable --scene 车底盘`。
