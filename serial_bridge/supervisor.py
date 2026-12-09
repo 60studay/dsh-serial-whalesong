@@ -304,12 +304,10 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
                     gaps = []
                     self.shutdown_event.wait(0.2)
                     continue
-
                 now = time.time()
                 if now < next_at:
                     self.shutdown_event.wait(min(0.2, max(0.01, next_at - now)))
                     continue
-
                 # 落后超过一个间隔 → 说明上一轮被收发耗时拖住了：跳过欠账，重新对表
                 late = now - next_at
                 if next_at > 0 and late > interval:
@@ -569,6 +567,8 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
             # 2026-11-14：值守（对面 23:20 第 1 件）
             "guard_action": self.guard_action,
             "runtime_root": lambda: self.paths["runtime_root"],
+            # E3 面板「看板」视图：只读 channel board.jsonl
+            "board_path": os.path.join(self.paths.get("log_root") or "", "channel", "board.jsonl"),
             "add_note": self.add_note,
             "scene_gate_state": self.scene_gate_state,
             "set_scene_gate": self.set_scene_gate,

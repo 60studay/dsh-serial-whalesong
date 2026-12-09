@@ -475,6 +475,8 @@
 
   <!-- R2b：逻辑拆成 ES module（js/core.js + js/layout.js + app.js 本体）。 -->
   <script type="module" src="/app.js"></script>
+  <!-- E3 v0：侧边栏「协作」面板（只在 ?surface=sidebar 的 iframe 里显示入口） -->
+  <script src="/js/peerpanel.js"></script>
 
   <!-- N6 兜底：app.js 起来之前，先用最小脚本把顶栏填对（失败就显示"连不上"） -->
   <script>

@@ -185,6 +185,19 @@ export function registerPrefsApi(ctx, { runCli, runtimeRoot = '', config = {} })
     const handler = async (req, res) => {
       try {
         const url = new URL(String(req.url ?? '/'), 'http://127.0.0.1');
+        // E3：侧边栏 iframe 跑在鲸歌页面（127.0.0.1:8898），宿主在 DSH 端口 —— 跨端口同站。
+        // 只对 /peer/* 放开 CORS，且只允许本机来源；其它接口维持原来的防跨站。
+        if (url.pathname.startsWith(`${ROUTE}/peer/`)) {
+          const origin = String(req.headers?.origin || '');
+          const local = !origin || /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(origin);
+          if (local) {
+            res.setHeader('Access-Control-Allow-Origin', origin || '*');
+            res.setHeader('Access-Control-Allow-Headers', 'content-type');
+            res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
+            res.setHeader('Vary', 'origin');
+          }
+          if (req.method === 'OPTIONS') return send(res, 204, {});
+        }
         // 防跨站
         const site = String(req.headers?.['sec-fetch-site'] ?? '');
         if (site && site !== 'same-origin' && site !== 'same-site' && site !== 'none') {
@@ -318,7 +331,7 @@ export function registerPrefsApi(ctx, { runCli, runtimeRoot = '', config = {} })
           const result = await sendMessage({
             hostCtx: ctx, runtimeRoot, rows: roster.rows,
             from: String(body.from || 'human-panel'), to: body.to,
-            kind: body.kind, text: body.text, reply_to: body.reply_to, id: body.id,
+            kind: body.kind, mode: body.mode, text: body.text, reply_to: body.reply_to, id: body.id,
             logBoard: Boolean(body.log_board),
             boardPath: boardPathFor(String(body.cwd || '')) || boardPathFor(process.cwd()),
           });

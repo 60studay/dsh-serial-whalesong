@@ -48,6 +48,8 @@ if (WEBDIR / "app.js").exists():
 # ① id 存在（静态 或 动态创建）
 html_ids = set(re.findall(r'id="([A-Za-z0-9_-]+)"', html))
 dynamic_ids = set(re.findall(r"\.id\s*=\s*'([A-Za-z0-9_-]+)'", js_text))
+# 用 innerHTML 字符串建出来的节点（id="x"）也算动态创建
+dynamic_ids |= set(re.findall(r'\bid="([A-Za-z0-9_-]+)"', js_text))
 js_ids = set(re.findall(r"getElementById\('([A-Za-z0-9_-]+)'\)", js_text))
 missing = sorted(js_ids - html_ids - dynamic_ids)
 check("getElementById 的 id 都存在（或动态创建）", not missing,

@@ -3,6 +3,10 @@
 ## 2.8（未发布）
 
 ### 新增
+- **侧边栏「协作」页签（E3 v0 面板）**：只在右侧栏（`?surface=sidebar`）且开关打开时，
+  主区变为「串口收发 | 协作」两个页签；协作内二级切换「消息 / 看板（只读 channel board.jsonl）」，
+  消息带来源徽标、失败内联红条、320~420px 不横向滚动；数据走页面同源 `/peer/*` 代理到宿主
+  （只允许本机来源），页面单独重启即可生效
 - **多智能体协作 v0（E3，实验，默认关）**：`multiAgent.enabled` 打开后才注册
   `serial_peer_list / serial_peer_whoami / serial_peer_send / serial_peer_inbox`；
   名册 `<runtime>/state/agents.json`（首次自动生成模板），消息写

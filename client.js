@@ -548,7 +548,7 @@ window.__ModuleLoader__.load({
         }
         const embedUrl = (() => {
           const sep = url.indexOf('?') >= 0 ? '&' : '?';
-          return url + sep + 'surface=sidebar';
+          return url + sep + 'surface=sidebar&host=' + encodeURIComponent(location.origin);
         })();
         // 缓冲层：iframe 首帧之前盖一层提示，避免“点了没反应/一片空白”
         return h('div', { 'data-ws-embed-wrap': '' },

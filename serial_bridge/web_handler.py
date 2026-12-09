@@ -122,11 +122,67 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return {"raw": raw}
 
     # ── 路由 ────────────────────────────────────────────────────────────────
+    def _peer_proxy(self, method, path, query):
+        """E3：把 /peer/* 转给 DSH 宿主的 /api/whalesong/peer/*（页面同源，绕开 CORS）。
+
+        只允许本机 host（127.0.0.1/localhost），避免这个代理变成开放转发器。
+        """
+        import json as _json
+        import re as _re
+        import urllib.error
+        import urllib.parse
+        import urllib.request
+        host = (query.get("host") or [""])[0].rstrip("/")
+        if not _re.match(r"^https?://(127\.0\.0\.1|localhost)(:\d+)?$", host):
+            return self._json({"ok": False, "error": "host 参数必须是本机地址"}, 400)
+        params = {key: value for key, value in query.items() if key != "host"}
+        url = host + "/api/whalesong" + path
+        if params:
+            url += "?" + urllib.parse.urlencode(params, doseq=True)
+        data = None
+        if method == "POST":
+            length = int(self.headers.get("Content-Length") or 0)
+            data = self.rfile.read(length) if length else b"{}"
+        request = urllib.request.Request(url, data=data, method=method,
+                                         headers={"Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(request, timeout=20) as resp:
+                raw, status = resp.read(), resp.status
+        except urllib.error.HTTPError as exc:
+            raw, status = exc.read(), exc.code
+        except Exception as exc:
+            return self._json({"ok": False, "error": "宿主接口不可用：%s" % exc}, 502)
+        try:
+            payload = _json.loads(raw.decode("utf-8", "replace"))
+        except ValueError:
+            return self._json({"ok": False, "error": "宿主回了非 JSON"}, 502)
+        return self._json(payload, status)
+
     def do_GET(self):
         parsed = urlparse(self.path)
         path = parsed.path
         query = parse_qs(parsed.query)
         try:
+            if path == "/peer/board":
+                import io as _io
+                try:
+                    limit = min(500, max(1, int((query.get("lines") or ["100"])[0] or 100)))
+                except ValueError:
+                    limit = 100
+                board = str(self.ctx.get("board_path") or "")
+                rows = []
+                try:
+                    with _io.open(board, "rb") as handle:
+                        handle.seek(0, 2)
+                        size = handle.tell()
+                        handle.seek(max(0, size - 200000))
+                        raw = handle.read().decode("utf-8", "replace")
+                    rows = [line for line in raw.splitlines() if line.strip()][-limit:]
+                except OSError:
+                    pass
+                return self._json({"ok": True, "path": board, "lines": rows})
+            if path.startswith("/peer/"):
+                return self._peer_proxy("GET", path, query)
             if path in ("/", "/index.html"):
                 # 1.61：**每次请求现读** index.html。以前实例启动时缓存一份，
                 # 于是"用户开着的老实例"永远看不到新加的按钮（用户实测：
@@ -322,6 +378,8 @@ class BridgeHandler(BaseHTTPRequestHandler):
         path = parsed.path
         query = parse_qs(parsed.query)
         try:
+            if path.startswith("/peer/"):
+                return self._peer_proxy("POST", path, query)
             # 图片上传走**原始字节**，必须在 `_body()` 之前处理：
             # _body() 会把 Content-Length 这么多字节当 JSON 读走，再读一次就永远等不到数据。
             if path == "/theme/image":
