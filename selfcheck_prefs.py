@@ -236,7 +236,7 @@ def main():
               "会触发 cordis 依赖检查")
         client_js = read_text(os.path.join(HERE, "client.js"))
         check("挂 plugins.bundle.config", "plugins.bundle.config" in client_js)
-        check("key = 包名", "'dsh-whalesong'" in client_js)
+        check("key = 包名", "'@stu60day/dsh-whalesong'" in client_js)
         # 注释里提一句不算"做了引导"，真去看有没有注册这个槽
         check("不做首次引导",
               "slots.inject('plugins.bundle.activation'" not in client_js

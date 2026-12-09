@@ -19,7 +19,7 @@
 ## 安装
 
 > **重要：本插件还没有发布到 npm，所以在 DSH 插件市场里搜不到。**
-> 仓库名是 `dsh-serial-whalesong`，npm 包名是 `dsh-whalesong`，两个名字不一样。
+> 仓库名是 `dsh-serial-whalesong`，npm 包名是 `@stu60day/dsh-whalesong`（带作用域），三个名字都不一样，别搜错。
 
 三种装法，任选一种：
 
@@ -37,10 +37,10 @@ dsh plugin --profile <你的 profile，例如 desktop> add github:60studay/dsh-s
 
 装完重启 DSH。仓库根目录就是包（`package.json` 在那里），不需要额外构建。
 
-**C. 已经上架之后（暂未发生）**
+**C. 从 npm 装（已发布后）**
 
 ```bash
-dsh plugin --profile <你的 profile> add dsh-whalesong
+dsh plugin --profile <你的 profile> add @stu60day/dsh-whalesong
 ```
 
 **环境要求**

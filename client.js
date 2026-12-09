@@ -20,7 +20,7 @@
 // 任何插件都救不了 —— 那是宿主的加载器行为。所以验收插桩请插在下面的标记行之后。
 try {
 window.__ModuleLoader__.load({
-  id: 'dsh-whalesong',
+  id: '@stu60day/dsh-whalesong',
   factory: (require) => {
     try {
       // ← 验收 10 的故意异常请**插在这一行之后**（插在文件第一行任何插件都救不了）
@@ -71,7 +71,7 @@ window.__ModuleLoader__.load({
         + 'window.__wsSwitch&&window.__wsSwitch()">停掉它，启动「' + esc(wanted) + '」</button>'
         + '</div></body></html>';
       // 挂载 key = 包名（DSH 按包名把这一格派发到插件详情页）
-      const PKG = 'dsh-whalesong';
+      const PKG = '@stu60day/dsh-whalesong';
       const API = '/api/whalesong';
       const jget = async (p) => (await fetch(API + p, { credentials: 'same-origin' })).json();
       const jpost = async (p, body) => (await fetch(API + p, {

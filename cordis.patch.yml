@@ -6,7 +6,7 @@
 # 加载器找不到包、插件在下次重启时静默消失。
 - insert:
     - id: whalesong
-      name: 'dsh-whalesong'
+      name: '@stu60day/dsh-whalesong'
       config:
         # 留空则自动探测（优先用 DSH 自带的 Python，其次系统 PATH 里的 python）
         pythonPath: ''
