@@ -65,7 +65,7 @@ const whoAfterBind = await defs.get('serial_peer_whoami').execute({});
 const dispatchMod = await import(pathToFileURL(ROOT + '/helpers/dispatch.js').href);
 const channelMod = await import(pathToFileURL(ROOT + '/helpers/peer_channel.js').href);
 const draftTool = await defs.get('serial_peer_draft').execute({
-  target: 'dev', title: '跑一轮自检', why: '验证草稿链路', accept: '面板看到卡片', body: 'body 原始',
+  target: 'dev', summary: '跑一轮自检', why: '验证草稿链路', accept: '面板看到卡片', body: 'body 原始',
 });
 const draftId = draftTool.draft.id;
 const pendingAfterCreate = dispatchMod.pendingCount(process.env.PEER_RUNTIME);

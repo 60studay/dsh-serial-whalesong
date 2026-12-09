@@ -21,15 +21,24 @@
   }
 
   var state = { roster: [], messages: [], board: [], drafts: [], tab: 'messages', timer: null, editing: '' };
+  // &self= 由侧栏客户端从 DSH 会话拿（client.js 拼 iframe URL 时带上）
+  var selfSession = String(params.get('self') || '');
+
+  function isSelf(row) {
+    return Boolean(selfSession && row && row.session && row.session === selfSession);
+  }
+
+  function selfAgent() {
+    return (state.roster || []).find(isSelf) || null;
+  }
 
   var style = document.createElement('style');
   style.textContent = [
-    '#wsTabs{display:flex;gap:6px;align-items:center;padding:4px 8px;border-bottom:1px solid rgba(128,128,128,.2)}',
-    '#wsTabs button{border:0;background:transparent;color:var(--muted,#8a9099);font:13px system-ui;',
-    'padding:4px 8px;border-radius:6px;cursor:pointer}',
-    '#wsTabs button[data-active="1"]{color:var(--fg,#dfe7f5);background:rgba(91,140,255,.16)}',
-    '#wsPeerView{display:flex;flex-direction:column;height:100%;min-height:0;overflow-x:hidden}',
-    '#wsPeerView[hidden]{display:none}',
+    '#panePeer{display:flex;flex-direction:column;height:100%;min-height:0;overflow-x:hidden}',
+    '#panePeer[hidden]{display:none!important}',
+    // 协作页签占满整行：隐藏右侧「串口设置」栏，否则窄栏里只剩一百多像素
+    'html[data-peer-pane="1"] #sidebar{display:none!important}',
+    '#peerBadge{margin-left:4px;font-size:10px;border-radius:999px;padding:0 5px;background:rgba(224,176,80,.25);color:#e0b050}',
     '#peerSubtabs{display:flex;gap:6px;padding:6px 8px 2px}',
     '#peerSubtabs button{border:0;background:transparent;color:var(--muted,#8a9099);font:12px system-ui;',
     'padding:3px 8px;border-radius:6px;cursor:pointer}',
@@ -52,6 +61,7 @@
     '.peer-badge[data-from="lead"]{border-color:#e0b050;color:#e0b050}',
     '.peer-badge[data-from="dev"]{border-color:#5b8cff;color:#9db8ff}',
     '.peer-badge[data-from="panel"]{border-color:#8a9099;color:#c0c6cf}',
+    '.peer-badge[data-from="human"]{border-color:#8a9099;color:#c0c6cf}',
     '#peerComposer{display:flex;flex-wrap:wrap;gap:6px;padding:6px 8px 8px;border-top:1px solid rgba(128,128,128,.2)}',
     '#peerText{flex:1 1 100%;min-height:46px;max-height:110px;resize:vertical;border-radius:8px;',
     'border:1px solid rgba(128,128,128,.35);background:transparent;color:inherit;padding:6px;font:12px/1.5 system-ui}',
@@ -62,8 +72,11 @@
     'color:inherit;padding:4px 12px;font:12px system-ui;cursor:pointer}',
     '#peerSend[disabled]{opacity:.5;cursor:default}',
     '#peerBoardView{flex:1;min-height:0;overflow:auto;padding:4px 8px}',
-    '#peerBoard{white-space:pre-wrap;word-break:break-word;font:11px/1.5 ui-monospace,Consolas,monospace;',
-    'color:var(--muted,#aab2bd);margin:0}',
+    '.peer-board-item{border:1px solid rgba(128,128,128,.25);border-radius:8px;padding:4px 8px;margin-bottom:6px;font-size:12px}',
+    '.peer-board-item .claim{white-space:pre-wrap;word-break:break-word}',
+    '.peer-board-item details{margin-top:2px;color:var(--muted,#8a9099);font-size:11px}',
+    '.peer-board-item pre{white-space:pre-wrap;word-break:break-word;margin:2px 0 0}',
+    '#peerBoard{font:inherit;color:inherit;margin:0}',
     '#peerStatus{font-size:11px;color:var(--muted,#8a9099);padding:0 8px 6px}',
     '#peerDraftsBar{display:flex;align-items:center;gap:6px;padding:2px 8px}',
     '#peerDraftsBadge{font-size:11px;border:1px solid rgba(224,176,80,.6);color:#e0b050;',
@@ -118,21 +131,25 @@
     box.innerHTML = list.map(function (row) {
       var tag = row.running ? '在跑' : (row.bound ? '空闲' : '未绑定');
       return '<span class="peer-agent" data-running="' + (row.running ? '1' : '0') + '">'
-        + esc(row.id) + ' · ' + esc(tag) + '</span>';
+        + esc(row.id) + (isSelf(row) ? '（我）' : '') + ' · ' + esc(tag) + '</span>';
     }).join('') || '<span class="peer-agent">名册为空</span>';
+    // 发送目标默认选“非自己”的第一个（把自己标出来，但默认不选自己）
+    var others = list.filter(function (row) { return !isSelf(row); });
     var keep = select.value;
-    select.innerHTML = list.map(function (row) {
+    select.innerHTML = others.map(function (row) {
       return '<option value="' + esc(row.id) + '">' + esc(row.id) + '</option>';
     }).join('');
-    if (keep) select.value = keep;
+    if (keep && others.some(function (row) { return row.id === keep; })) select.value = keep;
+    else if (others.length) select.value = others[0].id;
   }
 
   function renderMessages() {
     var box = document.getElementById('peerMessages');
     box.innerHTML = (state.messages || []).slice(-50).map(function (row) {
       var failed = row.status && row.status !== 'delivered' && row.status !== 'blocked';
+      var label = row.from === 'human' || row.from === 'panel' ? '人' : row.from;
       var badge = '<span class="peer-badge" data-from="' + esc(row.from) + '">'
-        + esc(row.from) + '</span>';
+        + esc(label) + '</span>';
       return '<div class="peer-msg" data-failed="' + (failed ? '1' : '0') + '">'
         + '<div class="peer-meta">' + badge + '→ ' + esc(row.to) + ' · ' + esc(row.kind)
         + (row.deliver_mode && row.deliver_mode !== 'queue' ? ' · ' + esc(row.deliver_mode) : '')
@@ -166,7 +183,23 @@
       .then(function (data) {
         if (!data || !data.ok) throw new Error((data && data.error) || '看板读取失败');
         state.board = data.lines || [];
-        document.getElementById('peerBoard').textContent = state.board.join('\n') || '（看板还是空的）';
+        var box = document.getElementById('peerBoard');
+        box.innerHTML = state.board.map(function (line) {
+          var row = null;
+          try { row = JSON.parse(line); } catch (error) { row = null; }
+          if (!row || typeof row !== 'object') {
+            return '<div class="peer-board-item"><div class="claim">' + esc(line) + '</div></div>';
+          }
+          var type = String(row.type || row.kind || 'note');
+          var from = String(row.from || row.source || '');
+          var claim = String(row.claim || row.text || row.title || row.message || row.summary || '');
+          var time = row.ts ? new Date(Number(row.ts) * 1000).toLocaleString() : '';
+          return '<div class="peer-board-item"><div class="peer-meta">'
+            + '<span class="peer-badge" data-from="' + esc(from) + '">' + esc(type) + '</span>'
+            + esc(from) + (time ? ' · ' + esc(time) : '') + '</div>'
+            + '<div class="claim">' + esc(claim) + '</div>'
+            + '<details><summary>原文</summary><pre>' + esc(line) + '</pre></details></div>';
+        }).join('') || '<div class="peer-board-item"><div class="claim">（看板还是空的）</div></div>';
       });
   }
 
@@ -175,6 +208,11 @@
     var count = state.drafts.length;
     badge.textContent = '待派工 ' + count;
     badge.dataset.on = count ? '1' : '0';
+    var tabBadge = document.getElementById('peerBadge');
+    if (tabBadge) {
+      tabBadge.textContent = count ? String(count) : '';
+      tabBadge.hidden = !count;
+    }
     var box = document.getElementById('peerDrafts');
     box.innerHTML = state.drafts.map(function (draft) {
       var editing = state.editing === draft.id;
@@ -252,11 +290,13 @@
   function fillDraftTargets() {
     var select = document.getElementById('draftTarget');
     if (!select) return;
+    var others = state.roster.filter(function (row) { return !isSelf(row); });
     var keep = select.value;
-    select.innerHTML = state.roster.map(function (row) {
+    select.innerHTML = others.map(function (row) {
       return '<option value="' + esc(row.id) + '">' + esc(row.id) + '</option>';
     }).join('');
-    if (keep) select.value = keep;
+    if (keep && others.some(function (row) { return row.id === keep; })) select.value = keep;
+    else if (others.length) select.value = others[0].id;
   }
 
   function createDraftFromForm() {
@@ -264,7 +304,7 @@
     var target = String(document.getElementById('draftTarget').value || '').trim();
     if (!title || !target) { setError('派工至少要有目标与标题'); return; }
     draftPost('draft', {
-      from: 'panel', target: target, title: title,
+      from: 'human', target: target, title: title,
       why: document.getElementById('draftWhy').value,
       accept: document.getElementById('draftAccept').value,
       body: document.getElementById('draftBody').value,
@@ -301,7 +341,7 @@
     setError('');
     var button = document.getElementById('peerSend');
     button.disabled = true;
-    request('send', { method: 'POST', body: JSON.stringify({ from: 'panel', to: to, kind: 'info', text: text }) })
+    request('send', { method: 'POST', body: JSON.stringify({ from: 'human', to: to, kind: 'info', text: text }) })
       .then(function (resp) { return resp.json(); })
       .then(function (data) {
         if (!data || !data.ok) throw new Error((data && (data.error || data.code)) || '发送失败');
@@ -328,21 +368,29 @@
   }
 
   function build() {
-    var main = document.querySelector('main');
-    if (!main) return;
-    var serial = document.createElement('div');
-    serial.style.cssText = 'flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden';
-    while (main.firstChild) serial.appendChild(main.firstChild);
+    var tabsBar = document.getElementById('tabs');
+    var paneChannel = document.getElementById('paneChannel');
+    var paneSerial = document.getElementById('paneSerial');
+    if (!tabsBar || !paneChannel || !paneSerial || document.getElementById('panePeer')) return;
 
-    var tabs = document.createElement('div');
-    tabs.id = 'wsTabs';
-    tabs.innerHTML = '<button type="button" data-kind="serial" data-active="1">串口收发</button>'
-      + '<button type="button" data-kind="peer" data-active="0">协作</button>';
+    // 1) 把「协作」追加进现有 #tabs（和串口收发/AI 通道同一个容器，沿用 .tab 样式）
+    var button = document.createElement('button');
+    button.className = 'tab';
+    button.type = 'button';
+    button.dataset.pane = 'peer';
+    button.textContent = '协作';
+    var tabBadge = document.createElement('span');
+    tabBadge.id = 'peerBadge';
+    tabBadge.hidden = true;
+    button.appendChild(tabBadge);
+    tabsBar.appendChild(button);
 
-    var peer = document.createElement('div');
-    peer.id = 'wsPeerView';
-    peer.hidden = true;
-    peer.innerHTML = [
+    // 2) 内容做成 #panePeer（#paneSerial / #paneChannel 的兄弟），不做浮动/固定定位
+    var pane = document.createElement('div');
+    pane.id = 'panePeer';
+    pane.className = 'pane';
+    pane.hidden = true;
+    pane.innerHTML = [
       '<div id="peerSubtabs">',
       '  <button type="button" data-kind="messages" data-active="1">消息</button>',
       '  <button type="button" data-kind="board" data-active="0">看板</button>',
@@ -366,36 +414,39 @@
       '<div id="peerRoster"></div>',
       '<div id="peerError"></div>',
       '<div id="peerMessages"></div>',
-      '<div id="peerBoardView" hidden><pre id="peerBoard"></pre></div>',
+      '<div id="peerBoardView" hidden><div id="peerBoard"></div></div>',
       '<div id="peerComposer">',
       '  <textarea id="peerText" placeholder="给另一个智能体发消息（Enter 发送，Shift+Enter 换行）"></textarea>',
       '  <div id="peerTo">发给 <select></select></div>',
       '  <button id="peerSend" type="button">发送</button>',
       '</div><div id="peerStatus"></div>',
     ].join('');
-    main.appendChild(tabs);
-    main.appendChild(serial);
-    main.appendChild(peer);
+    paneChannel.parentNode.insertBefore(pane, paneChannel.nextSibling);
 
-    tabs.querySelectorAll('button').forEach(function (button) {
-      button.addEventListener('click', function () {
-        var peerMode = button.dataset.kind === 'peer';
-        serial.hidden = peerMode;
-        peer.hidden = !peerMode;
-        tabs.querySelectorAll('button').forEach(function (node) {
-          node.dataset.active = node === button ? '1' : '0';
-        });
-        if (peerMode) {
-          refreshAll();
-          if (!state.timer) state.timer = setInterval(refreshAll, 3000);
-        } else if (state.timer) {
-          clearInterval(state.timer);
-          state.timer = null;
-        }
+    var showPane = function () {
+      paneSerial.hidden = true;
+      paneChannel.hidden = true;
+      pane.hidden = false;
+      document.documentElement.dataset.peerPane = '1';
+      [].forEach.call(tabsBar.querySelectorAll('.tab'), function (tab) {
+        tab.classList.toggle('active', tab === button);
       });
+      refreshAll();
+      if (!state.timer) state.timer = setInterval(refreshAll, 3000);
+    };
+    var hidePane = function () {
+      pane.hidden = true;
+      delete document.documentElement.dataset.peerPane;
+      if (state.timer) { clearInterval(state.timer); state.timer = null; }
+    };
+    button.addEventListener('click', showPane);
+    tabsBar.addEventListener('click', function (event) {
+      var tab = event.target.closest ? event.target.closest('.tab') : null;
+      if (tab && tab !== button) hidePane();
     });
-    peer.querySelectorAll('#peerSubtabs button').forEach(function (button) {
-      button.addEventListener('click', function () { switchPeerView(button.dataset.kind); });
+
+    pane.querySelectorAll('#peerSubtabs button').forEach(function (sub) {
+      sub.addEventListener('click', function () { switchPeerView(sub.dataset.kind); });
     });
     document.getElementById('peerSend').addEventListener('click', send);
     document.getElementById('peerText').addEventListener('keydown', function (event) {
@@ -411,16 +462,18 @@
     });
     document.getElementById('draftSave').addEventListener('click', createDraftFromForm);
     document.getElementById('peerDrafts').addEventListener('click', function (event) {
-      var button = event.target.closest('button[data-act]');
-      if (!button) return;
-      var card = button.closest('.peer-draft');
-      draftAction(button.dataset.act, card.dataset.id, card);
+      var action = event.target.closest('button[data-act]');
+      if (!action) return;
+      var card = action.closest('.peer-draft');
+      draftAction(action.dataset.act, card.dataset.id, card);
     });
+    // &tab=peer 直接落到协作页签（窄屏截图/深链用）
+    if (params.get('tab') === 'peer') showPane();
   }
 
   function boot() {
-    if (document.getElementById('wsTabs')) return;
-    // 开关没开就不出现「协作」页签（也不碰主区布局）
+    if (document.getElementById('panePeer')) return;
+    // 开关没开就不出现「协作」页签（也不碰现有页签/主区）
     request('roster').then(function (resp) { return resp.json(); }).then(function (data) {
       if (!data || !data.ok || !data.enabled) return;
       build();
@@ -429,7 +482,9 @@
       var main = document.querySelector('main');
       if (main && !state.observer) {
         state.observer = new MutationObserver(function () {
-          if (!document.getElementById('wsTabs')) { state.observer.disconnect(); state.observer = null; build(); }
+          if (!document.getElementById('panePeer')) {
+            state.observer.disconnect(); state.observer = null; build();
+          }
         });
         state.observer.observe(main, { childList: true });
       }

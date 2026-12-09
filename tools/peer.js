@@ -187,7 +187,7 @@ export function register({ register, peer }) {
     description: '建一条派工草稿，等人确认后再发（confirm 模式用，不直接发）。',
     parameters: {
       target: { type: 'string', description: '派给谁（名册 id，如 dev）' },
-      title: { type: 'string', description: '一句话标题（卡片上显示）' },
+      summary: { type: 'string', description: '一句话标题（卡片上显示；避免 JSON Schema 保留字 title）' },
       why: { type: 'string', description: '为什么派这个（可选）' },
       accept: { type: 'string', description: '验收标准（可选）' },
       body: { type: 'string', description: '正文（可选，可展开看）' },
@@ -199,7 +199,7 @@ export function register({ register, peer }) {
       const me = findSelf(roster.rows, selfSession());
       const result = createDraft(peer.runtimeRoot, {
         from: me ? me.id : 'unknown',
-        target: args && args.target, title: args && args.title,
+        target: args && args.target, title: (args && (args.summary || args.heading)) || '',
         why: args && args.why, accept: args && args.accept, body: args && args.body,
       });
       return {

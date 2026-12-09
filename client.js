@@ -463,7 +463,7 @@ window.__ModuleLoader__.load({
       // 只做原型：iframe 嵌入鲸歌页面，复用现成界面，不重写。
       const RIGHT_KIND = 'whalesong-page';
       const RIGHT_ID = 'dsh-whalesong/whale-panel';
-      function WhalePanel() {
+      function WhalePanel(props) {
         const [url, setUrl] = React.useState('');
         const [msg, setMsg] = React.useState('检查页面状态…');
         const [busy, setBusy] = React.useState(false);
@@ -548,8 +548,9 @@ window.__ModuleLoader__.load({
         }
         const embedUrl = (() => {
           const sep = url.indexOf('?') >= 0 ? '&' : '?';
-          // &v= 只用来打破 HTML 缓存：侧栏每次挂载都拿最新页面；是否过期由页面内 wsStale 提示
-          return url + sep + 'surface=sidebar&host=' + encodeURIComponent(location.origin) + '&v=' + Date.now();
+          // &v= 打破 HTML 缓存；&self= 当前会话 id（面板标「我」并默认发给别人）
+          return url + sep + 'surface=sidebar&host=' + encodeURIComponent(location.origin)
+            + '&v=' + Date.now() + (props && props.sessionId ? '&self=' + encodeURIComponent(props.sessionId) : '');
         })();
         // 缓冲层：iframe 首帧之前盖一层提示，避免“点了没反应/一片空白”
         return h('div', { 'data-ws-embed-wrap': '' },

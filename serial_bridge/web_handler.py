@@ -181,6 +181,30 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 except OSError:
                     pass
                 return self._json({"ok": True, "path": board, "lines": rows})
+            if path == "/narrow":
+                # 窄屏验收辅助：/narrow?w=360&host=...&self=...&tab=peer
+                import html as _html
+                import urllib.parse
+                try:
+                    width = min(900, max(240, int((query.get("w") or ["360"])[0] or 360)))
+                except ValueError:
+                    width = 360
+                height = min(1400, max(400, int(width * 2.9)))
+                src = "/?surface=sidebar"
+                for key in ("host", "self", "tab"):
+                    value = (query.get(key) or [""])[0]
+                    if value:
+                        src += "&" + key + "=" + urllib.parse.quote(value, safe="")
+                page = (
+                    '<!doctype html><meta charset="utf-8"><title>narrow test</title>'
+                    '<body style="margin:0;background:#333">'
+                    '<div style="width:' + str(width) + 'px;height:' + str(height)
+                    + 'px;overflow:hidden;border:1px solid #666">'
+                    '<iframe src="' + _html.escape(src, quote=True)
+                    + '" style="width:' + str(width) + 'px;height:' + str(height)
+                    + 'px;border:0;background:#111"></iframe></div></body>'
+                )
+                return self._send(200, page, "text/html; charset=utf-8")
             if path.startswith("/peer/"):
                 return self._peer_proxy("GET", path, query)
             if path in ("/", "/index.html"):
