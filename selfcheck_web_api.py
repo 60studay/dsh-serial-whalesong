@@ -277,6 +277,16 @@ def run_checks(base, original):
     if data:
         for field in ("ok", "scene", "mode", "control", "port", "watch"):
             check("GET /status  有 %s 字段" % field, field in data)
+        # 侧栏不同步三修①：static_stamp 必须覆盖 web/ 下所有 js/css（含拆出去的子文件）
+        stamp = (data.get("static_stamp") or {})
+        web_dir = os.path.join(HERE, "web")
+        expected = set()
+        for root, _dirs, files in os.walk(web_dir):
+            for name in files:
+                if name.endswith((".js", ".css", ".html")):
+                    expected.add(os.path.relpath(os.path.join(root, name), web_dir).replace(os.sep, "/"))
+        check("static_stamp 覆盖 web/ 所有 js/css/html", expected <= set(stamp),
+              "缺 %s" % sorted(expected - set(stamp))[:5])
 
     # 3. /poll
     status, text = http_get(base, "/poll")

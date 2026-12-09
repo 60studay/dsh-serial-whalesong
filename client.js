@@ -548,7 +548,8 @@ window.__ModuleLoader__.load({
         }
         const embedUrl = (() => {
           const sep = url.indexOf('?') >= 0 ? '&' : '?';
-          return url + sep + 'surface=sidebar&host=' + encodeURIComponent(location.origin);
+          // &v= 只用来打破 HTML 缓存：侧栏每次挂载都拿最新页面；是否过期由页面内 wsStale 提示
+          return url + sep + 'surface=sidebar&host=' + encodeURIComponent(location.origin) + '&v=' + Date.now();
         })();
         // 缓冲层：iframe 首帧之前盖一层提示，避免“点了没反应/一片空白”
         return h('div', { 'data-ws-embed-wrap': '' },

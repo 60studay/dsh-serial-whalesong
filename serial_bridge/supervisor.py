@@ -223,11 +223,9 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
 
     def _sync_autosend_hold(self, enabled):
         """轻模式定时发送期间把串口**一直握着**（1.8 的尾巴）。
-
         以前每一轮都是 open → write → 等回显 → close：CH340 每次打开都会拉一下
         DTR/RTS，对接着复位电路的板子等于**每 500ms 复位一次**。节奏是对的，
         但对硬件不友好。
-
         三条边界：
           · 只在**轻模式**这么做（监视模式本来就握着口，不重复动）
           · 握不住（口被别的程序占着）就退回"每轮开关"，只记一条日志，不让定时挂掉
@@ -270,21 +268,17 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
         self._hold_retry_at = time.time() + 2.0
         self.logger.append("WATCH", "定时期间没能保持端口：%s（退回每轮开关，2 秒后再试）"
                            % (last_error.message if last_error else "未知原因"))
-
     def _autosend_loop(self):
         """定时发送：独立于模式、独立于串口占用。
-
         Bug 4 的根因是它原来活在 WatchLoop 里，而 WatchLoop 只在
         「监视模式 + 控制权 ai」时启动 —— light 模式下打开开关既不发也不报错。
         放在 WebServer 层后，两种模式都按 interval_ms 发。
-
         排期规则（2026-11-08 按用户实测反馈改）：
           · **按绝对时间表**推进：`next_at += interval`，不拿"发完的时刻"当基准；
           · 落后超过一个间隔就**跳过**，不补发、不突发（用户要的是节奏稳定，
             不是"欠多少补多少"）；
           · 跳过的次数记进统计，页面上能看见——用户上次就是"凭感觉"觉得不对，
             却没有任何数字可查。
-
         还没做（下一步）：发送不等回包、light 模式发送期间保持端口不关。
         那两条要动收发通道本身（回显还要喂给规则引擎），单独一轮做。
         """
@@ -628,18 +622,24 @@ class WebServer(StatusMixin, RulesMixin, ChannelMixin, SerialMixin, PortMixin, R
             except Exception as exc:  swallow("supervisor.py:623", exc)
         return 0
     def static_stamp(self):
-        """静态文件（index.html / app.js / app.css）的 mtime 指纹。
+        """页面所有静态文件（html/js/css）的 mtime 指纹。
         1.61：实例不再缓存 HTML，但**已经加载到浏览器里的 JS** 仍是旧的；
-        页面拿它和自己的加载时间比一下，就能提示"实例/页面已过期，刷一下"。
+        页面拿它和自己的加载时间比一下，就能提示"页面已过期，刷一下"。
+        2026-12-10：只算 index.html/app.js/app.css 会漏掉拆出去的 js/css
+        （web/js/*.js、web/css/*.css），侧栏改完不提示 —— 改成整棵 web/ 递归。
         """
         stamp = {}
         web_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web")
-        for name in ("index.html", "app.js", "app.css"):
-            path = os.path.join(web_dir, name)
-            try:
-                stamp[name] = os.path.getmtime(path)
-            except OSError:
-                stamp[name] = 0
+        for root, _dirs, files in os.walk(web_dir):
+            for name in files:
+                if not name.endswith((".html", ".js", ".css")):
+                    continue
+                path = os.path.join(root, name)
+                key = os.path.relpath(path, web_dir).replace(os.sep, "/")
+                try:
+                    stamp[key] = os.path.getmtime(path)
+                except OSError:
+                    stamp[key] = 0
         return stamp
 def sys_flush():
     try:

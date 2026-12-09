@@ -202,13 +202,18 @@ class BridgeHandler(BaseHTTPRequestHandler):
                         "<script>window.__WS_STAMP=%s;window.__WS_BUILD='%s';</script>"
                         "<script>(function(){var s=window.__WS_STAMP||{},b=window.__WS_BUILD;"
                         "var el=document.getElementById('buildNo');if(el){el.textContent=b;}"
+                        "function newest(o){var m=0;for(var k in o){if(+o[k]>m)m=+o[k];}return m;}"
+                        "function show(){if(document.getElementById('wsStale'))return;"
+                        "var d=document.createElement('button');d.id='wsStale';d.type='button';"
+                        "d.textContent='有新版 · 刷新';"
+                        "d.style.cssText='position:fixed;right:10px;bottom:10px;z-index:9999;"
+                        "border:1px solid #5b8cff;background:rgba(30,40,60,.92);color:#cfe0ff;"
+                        "border-radius:999px;padding:3px 10px;font:12px system-ui;cursor:pointer;';"
+                        "d.onclick=function(){location.reload();};document.body.appendChild(d);}"
                         "setInterval(function(){fetch('/status',{cache:'no-store'}).then(function(r){return r.json();})"
                         ".then(function(d){var st=d&&d.static_stamp;if(!st)return;"
-                        "var newer=Math.max(st['index.html']||0,st['app.js']||0,st['app.css']||0);"
-                        "var mine=Math.max(s['index.html']||0,s['app.js']||0,s['app.css']||0);"
-                        "if(newer>mine+1){var tip=document.getElementById('buildNo');"
-                        "if(tip&&!tip.dataset.stale){tip.dataset.stale='1';"
-                        "tip.textContent=b+' → 有新版，刷新';}}});},3000);})();</script>"
+                        "if(newest(st)>newest(s)+1){show();var tip=document.getElementById('buildNo');"
+                        "if(tip&&!tip.dataset.stale){tip.dataset.stale='1';tip.textContent=b+' → 有新版';}}});},3000);})();</script>"
                         % (_json.dumps(stamp), build)
                     )
                     html = html.replace("</body>", inject + "</body>")
