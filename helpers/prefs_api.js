@@ -10,6 +10,7 @@
  * 三条防线照旧：没有 webServer 就跳过；同路径只注册一份；异常回 500 + 原因。
  */
 
+import { randomUUID } from 'node:crypto';
 import { promises as fsp } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -275,6 +276,48 @@ export function registerPrefsApi(ctx, { runCli, runtimeRoot = '' }) {
             // H26：桌面版（Electron）里 window.open 会变成 DSH 自己的浮窗，
             // 客户端据此把“打开页面”改走宿主系统浏览器
             desktop: Boolean(process.versions && process.versions.electron),
+          });
+        }
+
+        // E3 第 0 步探针：只读列会话；带 target 时用 sessionController.prompt
+        // 往那个会话投一句话（跨会话投递的最小验证）。不进正式工具面。
+        if (url.pathname === `${ROUTE}/peer-probe`) {
+          const targetId = String(url.searchParams.get('target') || '');
+          const text = String(url.searchParams.get('text') || 'E3 探针：如果你收到这条，回复 dsh-peer-ok');
+          const mode = String(url.searchParams.get('mode') || 'queue');
+          let sessionSvc;
+          try { sessionSvc = ctx.get('sessionController'); } catch (error) { sessionSvc = undefined; }
+          if (!sessionSvc) return send(res, 500, { ok: false, error: 'no sessionController service' });
+          let summaries = [];
+          try {
+            const listed = await sessionSvc.list({}, AbortSignal.timeout(8000));
+            summaries = (listed.items || []).map((row) => ({
+              id: String(row.sessionId),
+              running: Boolean(row.running),
+              agentAvailable: Boolean(row.agentAvailable),
+              blank: Boolean(row.blank),
+              cwd: row.cwd || '',
+              updatedAt: row.updatedAt || 0,
+            }));
+          } catch (error) {
+            return send(res, 500, { ok: false, error: 'list failed: ' + String(error?.message ?? error) });
+          }
+          if (!targetId) return send(res, 200, { ok: true, sessions: summaries.slice(0, 30) });
+          let accepted = null;
+          let errorText = '';
+          try {
+            accepted = await sessionSvc.prompt({
+              requestId: randomUUID(),
+              sessionId: targetId,
+              mode: mode === 'steer' ? 'steer' : 'queue',
+              content: [{ type: 'text', text }],
+            }, AbortSignal.timeout(15000));
+          } catch (error) {
+            errorText = String(error?.message ?? error);
+          }
+          return send(res, errorText ? 500 : 200, {
+            ok: !errorText, target: targetId, mode, accepted,
+            error: errorText, sessions: summaries.slice(0, 30),
           });
         }
 
